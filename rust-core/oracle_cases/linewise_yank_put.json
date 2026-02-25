@@ -1,0 +1,11 @@
+{
+  "name": "linewise_yank_put",
+  "initial_state": "ˇa\nb\nc\n",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "y" },
+    { "type": "key", "key": "y" },
+    { "type": "key", "key": "j" },
+    { "type": "key", "key": "p" }
+  ]
+}

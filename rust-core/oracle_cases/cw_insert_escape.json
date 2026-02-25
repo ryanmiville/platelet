@@ -1,0 +1,12 @@
+{
+  "name": "cw_insert_escape",
+  "initial_state": "ˇalpha beta",
+  "initial_mode": "normal",
+  "expected_match": false,
+  "steps": [
+    { "type": "key", "key": "c" },
+    { "type": "key", "key": "w" },
+    { "type": "text", "text": "z" },
+    { "type": "key", "key": "escape" }
+  ]
+}

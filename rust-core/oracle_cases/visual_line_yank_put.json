@@ -1,0 +1,11 @@
+{
+  "name": "visual_line_yank_put",
+  "initial_state": "a\nˇb\nc\n",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "v", "shift": true },
+    { "type": "key", "key": "j" },
+    { "type": "key", "key": "y" },
+    { "type": "key", "key": "p" }
+  ]
+}

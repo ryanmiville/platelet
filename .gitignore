@@ -1,0 +1,6 @@
+.DS_Store
+/.build
+/macos/.build
+/DerivedData
+/target
+/rust-core/target
