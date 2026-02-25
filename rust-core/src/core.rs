@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "ffi")]
 use std::ffi::{CStr, CString};
+#[cfg(feature = "ffi")]
 use std::os::raw::c_char;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -1453,10 +1455,12 @@ fn leading_whitespace_prefix<'a>(text: &'a str, line_start: usize, line_end: usi
     &text[line_start..end_offset]
 }
 
+#[cfg(feature = "ffi")]
 pub struct EngineHandle {
     engine: Engine,
 }
 
+#[cfg(feature = "ffi")]
 #[unsafe(no_mangle)]
 pub extern "C" fn rymi_engine_new() -> *mut EngineHandle {
     Box::into_raw(Box::new(EngineHandle {
@@ -1464,6 +1468,7 @@ pub extern "C" fn rymi_engine_new() -> *mut EngineHandle {
     }))
 }
 
+#[cfg(feature = "ffi")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rymi_engine_free(handle: *mut EngineHandle) {
     if handle.is_null() {
@@ -1474,11 +1479,13 @@ pub unsafe extern "C" fn rymi_engine_free(handle: *mut EngineHandle) {
     }
 }
 
+#[cfg(feature = "ffi")]
 #[derive(Serialize)]
 struct ErrorMessage<'a> {
     error: &'a str,
 }
 
+#[cfg(feature = "ffi")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rymi_engine_apply_json(
     handle: *mut EngineHandle,
@@ -1514,6 +1521,7 @@ pub unsafe extern "C" fn rymi_engine_apply_json(
     to_c_string(&operations)
 }
 
+#[cfg(feature = "ffi")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn rymi_string_free(value: *mut c_char) {
     if value.is_null() {
@@ -1524,6 +1532,7 @@ pub unsafe extern "C" fn rymi_string_free(value: *mut c_char) {
     }
 }
 
+#[cfg(feature = "ffi")]
 fn to_c_string<T: Serialize>(value: &T) -> *mut c_char {
     let serialized = match serde_json::to_string(value) {
         Ok(result) => result,

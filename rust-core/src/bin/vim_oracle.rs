@@ -1,3 +1,5 @@
+#![cfg(feature = "oracle-neovim")]
+
 use std::{
     ffi::OsStr,
     fs,
@@ -9,9 +11,9 @@ use async_trait::async_trait;
 use nvim_rs::{
     Handler, Neovim, UiAttachOptions, Value, create::tokio::new_child_cmd, error::LoopError,
 };
-use rymi_notes_core::{Engine, InputEvent, Mode};
 use serde::Deserialize;
 use tokio::process::{Child, ChildStdin, Command};
+use vim_headless_core::{Engine, InputEvent, Mode};
 
 #[derive(Clone, Debug, Deserialize)]
 struct OracleCase {
@@ -499,7 +501,7 @@ impl NvimSession {
             .get_current_buf()
             .await
             .map_err(|error| error.to_string())?;
-        let text = buffer
+        let text: String = buffer
             .get_lines(0, -1, false)
             .await
             .map_err(|error| error.to_string())?
