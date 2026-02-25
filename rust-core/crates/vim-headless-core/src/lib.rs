@@ -183,6 +183,9 @@ impl Engine {
 
         if self.mode == Mode::Insert {
             return if key == "escape" {
+                if let Some(previous_offset) = previous_char_offset(&self.text, self.cursor) {
+                    self.cursor = previous_offset;
+                }
                 self.mode = Mode::Normal;
                 self.clamp_cursor_for_mode();
                 self.reset_pending_state();
@@ -1020,17 +1023,32 @@ impl Engine {
     }
 
     fn change_words_from_cursor(&mut self, count: usize) -> Vec<EditOperation> {
-        let operations = self.delete_words_from_cursor(count);
-        if operations.len() == 1 {
-            return operations;
+        let end = change_word_target(&self.text, self.cursor, count.max(1));
+        if self.cursor >= end {
+            return vec![EditOperation::Noop];
         }
+
+        self.push_undo_snapshot();
+        let removed_text = self.text[self.cursor..end].to_string();
+        self.text.replace_range(self.cursor..end, "");
+        self.register = removed_text;
+        self.register_is_linewise = false;
+        self.clamp_cursor_for_mode();
+
+        let mut operations = vec![
+            EditOperation::Delete {
+                start: self.cursor,
+                end,
+            },
+            EditOperation::SetCursor { index: self.cursor },
+        ];
+
         self.mode = Mode::Insert;
         self.visual_anchor = None;
-        let mut updated_operations = operations;
-        updated_operations.push(EditOperation::SetMode {
+        operations.push(EditOperation::SetMode {
             mode: self.mode.clone(),
         });
-        updated_operations
+        operations
     }
 
     fn change_to_line_end(&mut self, count: usize) -> Vec<EditOperation> {
@@ -1427,6 +1445,57 @@ fn word_forward_target(text: &str, cursor: usize, count: usize) -> usize {
                 break;
             };
             target = next_offset;
+        }
+    }
+
+    target
+}
+
+fn change_word_target(text: &str, cursor: usize, count: usize) -> usize {
+    let mut target = cursor;
+
+    for step in 0..count {
+        if target >= text.len() {
+            break;
+        }
+
+        if let Some(character) = char_at_offset(text, target) {
+            if is_word_char(character) {
+                while let Some(current_character) = char_at_offset(text, target) {
+                    if !is_word_char(current_character) {
+                        break;
+                    }
+                    let Some(next_offset) = next_char_offset(text, target) else {
+                        target = text.len();
+                        break;
+                    };
+                    target = next_offset;
+                }
+            } else {
+                while let Some(current_character) = char_at_offset(text, target) {
+                    if is_word_char(current_character) {
+                        break;
+                    }
+                    let Some(next_offset) = next_char_offset(text, target) else {
+                        target = text.len();
+                        break;
+                    };
+                    target = next_offset;
+                }
+            }
+        }
+
+        if step + 1 < count {
+            while let Some(current_character) = char_at_offset(text, target) {
+                if is_word_char(current_character) {
+                    break;
+                }
+                let Some(next_offset) = next_char_offset(text, target) else {
+                    target = text.len();
+                    break;
+                };
+                target = next_offset;
+            }
         }
     }
 
@@ -1933,7 +2002,26 @@ mod tests {
 
         key(&mut engine, "c", false, false);
         key(&mut engine, "w", false, false);
-        assert_eq!(engine.text, "two");
+        assert_eq!(engine.text, " two");
+        assert_eq!(engine.mode, Mode::Insert);
+        assert_eq!(engine.cursor, 0);
+    }
+
+    #[test]
+    fn c2w_changes_two_words_and_enters_insert() {
+        let mut engine = Engine {
+            mode: Mode::Normal,
+            ..Engine::default()
+        };
+        let _ = engine.apply(InputEvent::SetText {
+            text: String::from("one two three"),
+            cursor: 0,
+        });
+
+        key(&mut engine, "2", false, false);
+        key(&mut engine, "c", false, false);
+        key(&mut engine, "w", false, false);
+        assert_eq!(engine.text, " three");
         assert_eq!(engine.mode, Mode::Insert);
         assert_eq!(engine.cursor, 0);
     }
