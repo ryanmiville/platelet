@@ -25,6 +25,7 @@ impl Engine {
                 self.mode = Mode::Normal;
                 self.clamp_cursor_for_mode();
                 self.reset_pending_state();
+                self.selected_register = None;
                 vec![
                     EditOperation::SetMode {
                         mode: self.mode.clone(),
@@ -41,12 +42,24 @@ impl Engine {
             self.visual_anchor = None;
             self.clamp_cursor_for_mode();
             self.reset_pending_state();
+            self.selected_register = None;
             return vec![
                 EditOperation::SetMode {
                     mode: self.mode.clone(),
                 },
                 EditOperation::SetCursor { index: self.cursor },
             ];
+        }
+
+        if self.waiting_for_register {
+            self.waiting_for_register = false;
+            self.selected_register = key.chars().next();
+            return vec![EditOperation::Noop];
+        }
+
+        if key == "\"" {
+            self.waiting_for_register = true;
+            return vec![EditOperation::Noop];
         }
 
         if self.is_visual_mode() {

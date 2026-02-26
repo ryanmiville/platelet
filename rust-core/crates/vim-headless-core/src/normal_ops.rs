@@ -29,8 +29,7 @@ impl Engine {
         self.push_undo_snapshot();
         let removed_text = self.text[self.cursor..end].to_string();
         self.text.replace_range(self.cursor..end, "");
-        self.register = removed_text;
-        self.register_is_linewise = false;
+        self.write_delete_register(removed_text, false);
         self.clamp_cursor_for_mode();
 
         vec![
@@ -52,8 +51,7 @@ impl Engine {
         self.push_undo_snapshot();
         let removed_text = self.text[self.cursor..end].to_string();
         self.text.replace_range(self.cursor..end, "");
-        self.register = removed_text;
-        self.register_is_linewise = false;
+        self.write_delete_register(removed_text, false);
         self.clamp_cursor_for_mode();
 
         vec![
@@ -78,8 +76,7 @@ impl Engine {
         self.push_undo_snapshot();
         let removed_text = self.text[self.cursor..end].to_string();
         self.text.replace_range(self.cursor..end, "");
-        self.register = removed_text;
-        self.register_is_linewise = false;
+        self.write_delete_register(removed_text, false);
         self.clamp_cursor_for_mode();
 
         vec![
@@ -125,8 +122,7 @@ impl Engine {
         }
 
         self.cursor = start;
-        self.register = removed_text;
-        self.register_is_linewise = true;
+        self.write_delete_register(removed_text, true);
         self.mode = Mode::Insert;
         self.visual_anchor = None;
         if record_insert {
@@ -157,8 +153,7 @@ impl Engine {
         self.push_undo_snapshot();
         let removed_text = self.text[self.cursor..end].to_string();
         self.text.replace_range(self.cursor..end, "");
-        self.register = removed_text;
-        self.register_is_linewise = false;
+        self.write_delete_register(removed_text, false);
         self.clamp_cursor_for_mode();
 
         let mut operations = vec![
@@ -201,8 +196,7 @@ impl Engine {
         self.push_undo_snapshot();
         let removed_text = self.text[self.cursor..end].to_string();
         self.text.replace_range(self.cursor..end, "");
-        self.register = removed_text;
-        self.register_is_linewise = false;
+        self.write_delete_register(removed_text, false);
 
         let mut operations = vec![EditOperation::Delete {
             start: self.cursor,
@@ -238,8 +232,7 @@ impl Engine {
         let removed_text = self.text[start..end].to_string();
         self.text.replace_range(start..end, "");
         self.cursor = start.min(self.text.len());
-        self.register = removed_text;
-        self.register_is_linewise = true;
+        self.write_delete_register(removed_text, true);
         self.clamp_cursor_for_mode();
 
         vec![
@@ -254,19 +247,19 @@ impl Engine {
         }
 
         let (start, end) = line_span_for_count(&self.text, self.cursor, count.max(1));
-        self.register = self.text[start..end].to_string();
-        self.register_is_linewise = true;
+        self.write_yank_register(self.text[start..end].to_string(), true);
         vec![EditOperation::Noop]
     }
 
     pub(crate) fn paste_after(&mut self) -> Vec<EditOperation> {
-        if self.register.is_empty() {
+        let register = self.read_register_for_paste();
+        if register.text.is_empty() {
             return vec![EditOperation::Noop];
         }
 
         self.push_undo_snapshot();
 
-        let insertion_point = if self.register_is_linewise {
+        let insertion_point = if register.linewise {
             let line_end = line_end_offset(&self.text, self.cursor);
             if line_end < self.text.len() {
                 line_end + 1
@@ -277,7 +270,7 @@ impl Engine {
             next_char_offset(&self.text, self.cursor).unwrap_or(self.text.len())
         };
 
-        let inserted_text = self.register.clone();
+        let inserted_text = register.text;
         self.text.insert_str(insertion_point, &inserted_text);
         self.cursor = insertion_point.min(self.text.len());
         self.clamp_cursor_for_mode();
@@ -292,19 +285,20 @@ impl Engine {
     }
 
     pub(crate) fn paste_before(&mut self) -> Vec<EditOperation> {
-        if self.register.is_empty() {
+        let register = self.read_register_for_paste();
+        if register.text.is_empty() {
             return vec![EditOperation::Noop];
         }
 
         self.push_undo_snapshot();
 
-        let insertion_point = if self.register_is_linewise {
+        let insertion_point = if register.linewise {
             line_start_offset(&self.text, self.cursor)
         } else {
             self.cursor
         };
 
-        let inserted_text = self.register.clone();
+        let inserted_text = register.text;
         self.text.insert_str(insertion_point, &inserted_text);
         self.cursor = insertion_point.min(self.text.len());
         self.clamp_cursor_for_mode();

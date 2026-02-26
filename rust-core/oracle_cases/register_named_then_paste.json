@@ -1,0 +1,15 @@
+{
+  "name": "register_named_then_paste",
+  "initial_state": "ˇabc def",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "\"" },
+    { "type": "key", "key": "a" },
+    { "type": "key", "key": "x" },
+    { "type": "key", "key": "w" },
+    { "type": "key", "key": "x" },
+    { "type": "key", "key": "\"" },
+    { "type": "key", "key": "a" },
+    { "type": "key", "key": "p" }
+  ]
+}

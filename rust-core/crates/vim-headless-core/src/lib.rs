@@ -3,11 +3,13 @@ mod insert_ops;
 mod key_dispatch;
 mod motion;
 mod normal_ops;
+mod registers;
 mod repeat;
 mod text_primitives;
 mod visual;
 mod word_targets;
 
+use crate::registers::Registers;
 use crate::repeat::{InsertRecording, InsertRepeatOrigin, RepeatableChange};
 use crate::text_primitives::{last_character_offset_in_line, line_end_offset, line_start_offset};
 
@@ -84,8 +86,9 @@ pub struct Engine {
     pending_operator: Option<PendingOperatorState>,
     pending_count: Option<usize>,
     waiting_for_second_g: bool,
-    register: String,
-    register_is_linewise: bool,
+    waiting_for_register: bool,
+    selected_register: Option<char>,
+    registers: Registers,
     visual_anchor: Option<usize>,
     last_change: Option<RepeatableChange>,
     insert_recording: Option<InsertRecording>,
@@ -102,8 +105,9 @@ impl Default for Engine {
             pending_operator: None,
             pending_count: None,
             waiting_for_second_g: false,
-            register: String::new(),
-            register_is_linewise: false,
+            waiting_for_register: false,
+            selected_register: None,
+            registers: Registers::default(),
             visual_anchor: None,
             last_change: None,
             insert_recording: None,
@@ -206,6 +210,11 @@ impl Engine {
         self.pending_operator = None;
         self.pending_count = None;
         self.waiting_for_second_g = false;
+        self.waiting_for_register = false;
+    }
+
+    fn consume_selected_register(&mut self) -> Option<char> {
+        self.selected_register.take()
     }
 
     fn enter_insert_before(&mut self, record: bool) -> Vec<EditOperation> {

@@ -61,16 +61,15 @@ impl Engine {
         self.push_undo_snapshot();
         let removed_text = self.text[start..end].to_string();
         self.text.replace_range(start..end, "");
-        self.register = removed_text;
-        self.register_is_linewise = was_linewise;
+        self.write_delete_register(removed_text, was_linewise);
 
         if was_linewise {
             self.set_last_change(RepeatableChange::DeleteLines {
-                count: line_count_in_linewise_range(&self.register),
+                count: line_count_in_linewise_range(&self.read_unnamed_register().text),
             });
         } else {
             self.set_last_change(RepeatableChange::DeleteChars {
-                count: self.register.chars().count().max(1),
+                count: self.read_unnamed_register().text.chars().count().max(1),
             });
         }
 
@@ -109,8 +108,10 @@ impl Engine {
             return vec![EditOperation::Noop];
         }
 
-        self.register = self.text[start..end].to_string();
-        self.register_is_linewise = self.mode == Mode::VisualLine;
+        self.write_yank_register(
+            self.text[start..end].to_string(),
+            self.mode == Mode::VisualLine,
+        );
         self.cursor = start.min(self.text.len());
         self.mode = Mode::Normal;
         self.visual_anchor = None;
@@ -125,7 +126,8 @@ impl Engine {
     }
 
     pub(crate) fn paste_over_visual_selection(&mut self) -> Vec<EditOperation> {
-        if self.register.is_empty() {
+        let register = self.read_register_for_paste();
+        if register.text.is_empty() {
             return vec![EditOperation::Noop];
         }
 
@@ -139,7 +141,7 @@ impl Engine {
         self.push_undo_snapshot();
         self.text.replace_range(start..end, "");
 
-        let inserted_text = self.register.clone();
+        let inserted_text = register.text;
         self.text.insert_str(start, &inserted_text);
         self.cursor = start.min(self.text.len());
         self.mode = Mode::Normal;
