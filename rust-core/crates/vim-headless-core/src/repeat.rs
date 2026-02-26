@@ -32,6 +32,7 @@ pub(crate) enum InsertRepeatOrigin {
     OpenLineBelow,
     OpenLineAbove,
     ChangeWords { count: usize },
+    ChangeWordObject { around: bool, count: usize },
     ChangeLines { count: usize },
     ChangeToLineEnd { count: usize },
 }
@@ -102,6 +103,9 @@ impl Engine {
             InsertRepeatOrigin::OpenLineAbove => self.open_line_above(),
             InsertRepeatOrigin::ChangeWords { count } => {
                 self.change_words_from_cursor_internal(count, false)
+            }
+            InsertRepeatOrigin::ChangeWordObject { around, count } => {
+                self.change_word_object_internal(around, count, false)
             }
             InsertRepeatOrigin::ChangeLines { count } => {
                 self.change_current_lines_internal(count, false)

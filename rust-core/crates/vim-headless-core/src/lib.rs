@@ -5,6 +5,7 @@ mod motion;
 mod normal_ops;
 mod registers;
 mod repeat;
+mod text_objects;
 mod text_primitives;
 mod visual;
 mod word_targets;
@@ -84,6 +85,7 @@ pub struct Engine {
     pub cursor: usize,
     pub mode: Mode,
     pending_operator: Option<PendingOperatorState>,
+    pending_text_object: Option<char>,
     pending_count: Option<usize>,
     waiting_for_second_g: bool,
     waiting_for_register: bool,
@@ -103,6 +105,7 @@ impl Default for Engine {
             cursor: 0,
             mode: Mode::Insert,
             pending_operator: None,
+            pending_text_object: None,
             pending_count: None,
             waiting_for_second_g: false,
             waiting_for_register: false,
@@ -208,6 +211,7 @@ impl Engine {
 
     fn reset_pending_state(&mut self) {
         self.pending_operator = None;
+        self.pending_text_object = None;
         self.pending_count = None;
         self.waiting_for_second_g = false;
         self.waiting_for_register = false;

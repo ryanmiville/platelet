@@ -1,0 +1,12 @@
+{
+  "name": "ciw_insert_escape",
+  "initial_state": "one ˇtwo three",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "c" },
+    { "type": "key", "key": "i" },
+    { "type": "key", "key": "w" },
+    { "type": "text", "text": "XX" },
+    { "type": "key", "key": "escape" }
+  ]
+}

@@ -122,25 +122,74 @@ impl Engine {
         }
 
         if let Some(pending_operator) = self.pending_operator.clone() {
+            if self.pending_text_object.is_none() && (key == "i" || key == "a") {
+                self.pending_text_object = Some(key.chars().next().unwrap_or('i'));
+                return vec![EditOperation::Noop];
+            }
+
+            let pending_text_object = self.pending_text_object.take();
             self.pending_operator = None;
             self.pending_count = None;
-            let operations = match (pending_operator.operator, key.as_str()) {
-                (PendingOperator::Delete, "d") => {
+
+            let operations = match (pending_operator.operator, pending_text_object, key.as_str()) {
+                (PendingOperator::Delete, None, "d") => {
                     self.set_last_change(RepeatableChange::DeleteLines {
                         count: pending_operator.count,
                     });
                     self.delete_current_lines(pending_operator.count)
                 }
-                (PendingOperator::Delete, "w") => {
+                (PendingOperator::Delete, None, "w") => {
                     self.set_last_change(RepeatableChange::DeleteWords {
                         count: pending_operator.count,
                     });
                     self.delete_words_from_cursor(pending_operator.count)
                 }
-                (PendingOperator::Yank, "y") => self.yank_current_lines(pending_operator.count),
-                (PendingOperator::Change, "c") => self.change_current_lines(pending_operator.count),
-                (PendingOperator::Change, "w") => {
+                (PendingOperator::Delete, Some('i'), "w") => {
+                    if let Some((start, end)) = crate::text_objects::word_object_range(
+                        &self.text,
+                        self.cursor,
+                        false,
+                        pending_operator.count,
+                    ) {
+                        self.set_last_change(RepeatableChange::DeleteChars {
+                            count: end.saturating_sub(start),
+                        });
+                    }
+                    self.delete_word_object(false, pending_operator.count)
+                }
+                (PendingOperator::Delete, Some('a'), "w") => {
+                    if let Some((start, end)) = crate::text_objects::word_object_range(
+                        &self.text,
+                        self.cursor,
+                        true,
+                        pending_operator.count,
+                    ) {
+                        self.set_last_change(RepeatableChange::DeleteChars {
+                            count: end.saturating_sub(start),
+                        });
+                    }
+                    self.delete_word_object(true, pending_operator.count)
+                }
+                (PendingOperator::Yank, None, "y") => {
+                    self.yank_current_lines(pending_operator.count)
+                }
+                (PendingOperator::Yank, Some('i'), "w") => {
+                    self.yank_word_object(false, pending_operator.count)
+                }
+                (PendingOperator::Yank, Some('a'), "w") => {
+                    self.yank_word_object(true, pending_operator.count)
+                }
+                (PendingOperator::Change, None, "c") => {
+                    self.change_current_lines(pending_operator.count)
+                }
+                (PendingOperator::Change, None, "w") => {
                     self.change_words_from_cursor(pending_operator.count)
+                }
+                (PendingOperator::Change, Some('i'), "w") => {
+                    self.change_word_object_internal(false, pending_operator.count, true)
+                }
+                (PendingOperator::Change, Some('a'), "w") => {
+                    self.change_word_object_internal(true, pending_operator.count, true)
                 }
                 _ => vec![EditOperation::Noop],
             };

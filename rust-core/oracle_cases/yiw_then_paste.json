@@ -1,0 +1,12 @@
+{
+  "name": "yiw_then_paste",
+  "initial_state": "one ˇtwo three",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "y" },
+    { "type": "key", "key": "i" },
+    { "type": "key", "key": "w" },
+    { "type": "key", "key": "w" },
+    { "type": "key", "key": "p" }
+  ]
+}

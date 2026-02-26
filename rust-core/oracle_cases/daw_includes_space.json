@@ -1,0 +1,10 @@
+{
+  "name": "daw_includes_space",
+  "initial_state": "one ˇtwo three",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "d" },
+    { "type": "key", "key": "a" },
+    { "type": "key", "key": "w" }
+  ]
+}

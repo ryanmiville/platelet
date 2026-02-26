@@ -1,0 +1,14 @@
+{
+  "name": "dot_repeat_ciw",
+  "initial_state": "one ˇtwo three",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "c" },
+    { "type": "key", "key": "i" },
+    { "type": "key", "key": "w" },
+    { "type": "text", "text": "xx" },
+    { "type": "key", "key": "escape" },
+    { "type": "key", "key": "w" },
+    { "type": "key", "key": "." }
+  ]
+}
