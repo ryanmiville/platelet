@@ -1,0 +1,11 @@
+{
+  "name": "dot_repeat_visual_char_delete",
+  "initial_state": "ˇabcd",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "v" },
+    { "type": "key", "key": "l" },
+    { "type": "key", "key": "d" },
+    { "type": "key", "key": "." }
+  ]
+}

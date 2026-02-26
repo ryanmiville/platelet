@@ -637,6 +637,7 @@ impl Engine {
         let Some((start, end)) = self.active_visual_range() else {
             return vec![EditOperation::Noop];
         };
+        let was_linewise = self.mode == Mode::VisualLine;
         if start >= end {
             self.mode = Mode::Normal;
             self.visual_anchor = None;
@@ -649,7 +650,18 @@ impl Engine {
         let removed_text = self.text[start..end].to_string();
         self.text.replace_range(start..end, "");
         self.register = removed_text;
-        self.register_is_linewise = self.mode == Mode::VisualLine;
+        self.register_is_linewise = was_linewise;
+
+        if was_linewise {
+            self.set_last_change(RepeatableChange::DeleteLines {
+                count: line_count_in_linewise_range(&self.register),
+            });
+        } else {
+            self.set_last_change(RepeatableChange::DeleteChars {
+                count: self.register.chars().count().max(1),
+            });
+        }
+
         self.cursor = start.min(self.text.len());
         self.mode = Mode::Normal;
         self.visual_anchor = None;
@@ -1551,6 +1563,19 @@ fn word_class(character: char) -> WordClass {
         WordClass::Word
     } else {
         WordClass::Punctuation
+    }
+}
+
+fn line_count_in_linewise_range(text: &str) -> usize {
+    if text.is_empty() {
+        return 1;
+    }
+
+    let newline_count = text.bytes().filter(|byte| *byte == b'\n').count();
+    if text.ends_with('\n') {
+        newline_count.max(1)
+    } else {
+        newline_count + 1
     }
 }
 

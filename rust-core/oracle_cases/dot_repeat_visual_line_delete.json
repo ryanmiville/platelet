@@ -1,0 +1,11 @@
+{
+  "name": "dot_repeat_visual_line_delete",
+  "initial_state": "ˇa\nb\nc\n",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "v", "shift": true },
+    { "type": "key", "key": "j" },
+    { "type": "key", "key": "d" },
+    { "type": "key", "key": "." }
+  ]
+}
