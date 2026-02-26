@@ -280,6 +280,10 @@ impl Engine {
             }
         }
 
+        if self.pending_operator.is_none() {
+            self.selected_register = None;
+        }
+
         operations
     }
 }

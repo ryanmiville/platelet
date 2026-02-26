@@ -1,7 +1,7 @@
 use crate::{
     text_primitives::{
         line_end_for_count, line_end_offset, line_span_for_count, line_start_offset,
-        next_char_offset,
+        next_char_offset, previous_char_offset,
     },
     word_targets::{change_word_target, clamp_word_delete_end_to_line, next_word_start_target},
     EditOperation, Engine, Mode,
@@ -272,7 +272,12 @@ impl Engine {
 
         let inserted_text = register.text;
         self.text.insert_str(insertion_point, &inserted_text);
-        self.cursor = insertion_point.min(self.text.len());
+        if register.linewise {
+            self.cursor = insertion_point.min(self.text.len());
+        } else {
+            let after_insert = insertion_point.saturating_add(inserted_text.len());
+            self.cursor = previous_char_offset(&self.text, after_insert).unwrap_or(insertion_point);
+        }
         self.clamp_cursor_for_mode();
 
         vec![
@@ -300,7 +305,12 @@ impl Engine {
 
         let inserted_text = register.text;
         self.text.insert_str(insertion_point, &inserted_text);
-        self.cursor = insertion_point.min(self.text.len());
+        if register.linewise {
+            self.cursor = insertion_point.min(self.text.len());
+        } else {
+            let after_insert = insertion_point.saturating_add(inserted_text.len());
+            self.cursor = previous_char_offset(&self.text, after_insert).unwrap_or(insertion_point);
+        }
         self.clamp_cursor_for_mode();
 
         vec![

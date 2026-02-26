@@ -1,0 +1,17 @@
+{
+  "name": "register_prefix_clears_after_non_register_cmd",
+  "initial_state": "ˇabc",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "\"" },
+    { "type": "key", "key": "a" },
+    { "type": "key", "key": "x" },
+    { "type": "key", "key": "\"" },
+    { "type": "key", "key": "a" },
+    { "type": "key", "key": "l" },
+    { "type": "key", "key": "x" },
+    { "type": "key", "key": "\"" },
+    { "type": "key", "key": "a" },
+    { "type": "key", "key": "p" }
+  ]
+}

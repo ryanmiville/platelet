@@ -1,0 +1,17 @@
+{
+  "name": "register_explicit_yank_does_not_set_zero",
+  "initial_state": "ˇa\nb\n",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "\"" },
+    { "type": "key", "key": "a" },
+    { "type": "key", "key": "y" },
+    { "type": "key", "key": "y" },
+    { "type": "key", "key": "j" },
+    { "type": "key", "key": "d" },
+    { "type": "key", "key": "d" },
+    { "type": "key", "key": "\"" },
+    { "type": "key", "key": "0" },
+    { "type": "key", "key": "p" }
+  ]
+}

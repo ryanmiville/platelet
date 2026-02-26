@@ -1,0 +1,9 @@
+{
+  "name": "count_b_across_newlines",
+  "initial_state": "one\n\ntwo thˇree",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "2" },
+    { "type": "key", "key": "b" }
+  ]
+}
