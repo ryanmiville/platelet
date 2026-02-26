@@ -1,0 +1,12 @@
+{
+  "name": "dot_repeat_shift_o_insert",
+  "initial_state": "ab\nˇcd\n",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "o", "shift": true },
+    { "type": "text", "text": "yy" },
+    { "type": "key", "key": "escape" },
+    { "type": "key", "key": "j" },
+    { "type": "key", "key": "." }
+  ]
+}

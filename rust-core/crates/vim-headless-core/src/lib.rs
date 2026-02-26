@@ -74,7 +74,13 @@ enum RepeatableChange {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 enum InsertRepeatOrigin {
     InsertBefore,
+    InsertAfter,
+    InsertLineEnd,
+    OpenLineBelow,
+    OpenLineAbove,
     ChangeWords { count: usize },
+    ChangeLines { count: usize },
+    ChangeToLineEnd { count: usize },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -345,16 +351,24 @@ impl Engine {
             }
             "a" => {
                 if shift {
-                    self.enter_insert_at_line_end()
+                    let operations = self.enter_insert_at_line_end();
+                    self.start_insert_recording(InsertRepeatOrigin::InsertLineEnd);
+                    operations
                 } else {
-                    self.enter_insert_after_cursor()
+                    let operations = self.enter_insert_after_cursor();
+                    self.start_insert_recording(InsertRepeatOrigin::InsertAfter);
+                    operations
                 }
             }
             "o" => {
                 if shift {
-                    self.open_line_above()
+                    let operations = self.open_line_above();
+                    self.start_insert_recording(InsertRepeatOrigin::OpenLineAbove);
+                    operations
                 } else {
-                    self.open_line_below()
+                    let operations = self.open_line_below();
+                    self.start_insert_recording(InsertRepeatOrigin::OpenLineBelow);
+                    operations
                 }
             }
             "h" => {
@@ -541,8 +555,18 @@ impl Engine {
 
         let mut operations = match origin.clone() {
             InsertRepeatOrigin::InsertBefore => self.enter_insert_before(false),
+            InsertRepeatOrigin::InsertAfter => self.enter_insert_after_cursor(),
+            InsertRepeatOrigin::InsertLineEnd => self.enter_insert_at_line_end(),
+            InsertRepeatOrigin::OpenLineBelow => self.open_line_below(),
+            InsertRepeatOrigin::OpenLineAbove => self.open_line_above(),
             InsertRepeatOrigin::ChangeWords { count } => {
                 self.change_words_from_cursor_internal(count, false)
+            }
+            InsertRepeatOrigin::ChangeLines { count } => {
+                self.change_current_lines_internal(count, false)
+            }
+            InsertRepeatOrigin::ChangeToLineEnd { count } => {
+                self.change_to_line_end_internal(count, false)
             }
         };
 
@@ -1144,17 +1168,51 @@ impl Engine {
     }
 
     fn change_current_lines(&mut self, count: usize) -> Vec<EditOperation> {
-        let operations = self.delete_current_lines(count);
-        if operations.len() == 1 {
-            return operations;
+        self.change_current_lines_internal(count, true)
+    }
+
+    fn change_current_lines_internal(
+        &mut self,
+        count: usize,
+        record_insert: bool,
+    ) -> Vec<EditOperation> {
+        if self.text.is_empty() {
+            return vec![EditOperation::Noop];
         }
+
+        let (start, end) = line_span_for_count(&self.text, self.cursor, count.max(1));
+        if start >= end {
+            return vec![EditOperation::Noop];
+        }
+
+        self.push_undo_snapshot();
+
+        let removed_text = self.text[start..end].to_string();
+        let preserve_blank_line = removed_text.ends_with('\n') || end < self.text.len();
+        self.text.replace_range(start..end, "");
+        let mut operations = vec![EditOperation::Delete { start, end }];
+
+        if preserve_blank_line {
+            self.text.insert(start, '\n');
+            operations.push(EditOperation::Insert {
+                index: start,
+                text: String::from("\n"),
+            });
+        }
+
+        self.cursor = start;
+        self.register = removed_text;
+        self.register_is_linewise = true;
         self.mode = Mode::Insert;
         self.visual_anchor = None;
-        let mut updated_operations = operations;
-        updated_operations.push(EditOperation::SetMode {
+        if record_insert {
+            self.start_insert_recording(InsertRepeatOrigin::ChangeLines { count });
+        }
+        operations.push(EditOperation::SetMode {
             mode: self.mode.clone(),
         });
-        updated_operations
+        operations.push(EditOperation::SetCursor { index: self.cursor });
+        operations
     }
 
     fn change_words_from_cursor(&mut self, count: usize) -> Vec<EditOperation> {
@@ -1199,17 +1257,44 @@ impl Engine {
     }
 
     fn change_to_line_end(&mut self, count: usize) -> Vec<EditOperation> {
-        let operations = self.delete_to_line_end(count);
-        if operations.len() == 1 {
-            return operations;
+        self.change_to_line_end_internal(count, true)
+    }
+
+    fn change_to_line_end_internal(
+        &mut self,
+        count: usize,
+        record_insert: bool,
+    ) -> Vec<EditOperation> {
+        if self.text.is_empty() {
+            return vec![EditOperation::Noop];
         }
+
+        let end = line_end_for_count(&self.text, self.cursor, count.max(1));
+        if self.cursor >= end {
+            return vec![EditOperation::Noop];
+        }
+
+        self.push_undo_snapshot();
+        let removed_text = self.text[self.cursor..end].to_string();
+        self.text.replace_range(self.cursor..end, "");
+        self.register = removed_text;
+        self.register_is_linewise = false;
+
+        let mut operations = vec![EditOperation::Delete {
+            start: self.cursor,
+            end,
+        }];
+
         self.mode = Mode::Insert;
         self.visual_anchor = None;
-        let mut updated_operations = operations;
-        updated_operations.push(EditOperation::SetMode {
+        if record_insert {
+            self.start_insert_recording(InsertRepeatOrigin::ChangeToLineEnd { count });
+        }
+        operations.push(EditOperation::SetMode {
             mode: self.mode.clone(),
         });
-        updated_operations
+        operations.push(EditOperation::SetCursor { index: self.cursor });
+        operations
     }
 
     fn delete_current_lines(&mut self, count: usize) -> Vec<EditOperation> {
@@ -2360,7 +2445,7 @@ mod tests {
         key(&mut engine, "c", true, false);
         assert_eq!(engine.text, "abc \nnext");
         assert_eq!(engine.mode, Mode::Insert);
-        assert_eq!(engine.cursor, 3);
+        assert_eq!(engine.cursor, 4);
     }
 
     #[test]

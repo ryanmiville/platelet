@@ -1,0 +1,12 @@
+{
+  "name": "dot_repeat_shift_a_insert",
+  "initial_state": "ˇab\ncd",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "a", "shift": true },
+    { "type": "text", "text": "!" },
+    { "type": "key", "key": "escape" },
+    { "type": "key", "key": "j" },
+    { "type": "key", "key": "." }
+  ]
+}
