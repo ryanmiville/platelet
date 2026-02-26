@@ -58,6 +58,32 @@ struct PendingOperatorState {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+enum RepeatableChange {
+    DeleteChars { count: usize },
+    DeleteWords { count: usize },
+    DeleteLines { count: usize },
+    DeleteToLineEnd { count: usize },
+    PasteAfter,
+    PasteBefore,
+    Insert {
+        origin: InsertRepeatOrigin,
+        text: String,
+    },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+enum InsertRepeatOrigin {
+    InsertBefore,
+    ChangeWords { count: usize },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+struct InsertRecording {
+    origin: InsertRepeatOrigin,
+    text: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 struct Snapshot {
     text: String,
     cursor: usize,
@@ -74,6 +100,8 @@ pub struct Engine {
     register: String,
     register_is_linewise: bool,
     visual_anchor: Option<usize>,
+    last_change: Option<RepeatableChange>,
+    insert_recording: Option<InsertRecording>,
     undo_stack: Vec<Snapshot>,
     redo_stack: Vec<Snapshot>,
 }
@@ -90,6 +118,8 @@ impl Default for Engine {
             register: String::new(),
             register_is_linewise: false,
             visual_anchor: None,
+            last_change: None,
+            insert_recording: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
         }
@@ -162,6 +192,15 @@ impl Engine {
             return vec![EditOperation::Noop];
         }
 
+        self.insert_record_text(&text);
+        self.insert_text(text)
+    }
+
+    fn insert_text(&mut self, text: String) -> Vec<EditOperation> {
+        if self.mode != Mode::Insert {
+            return vec![EditOperation::Noop];
+        }
+
         let safe_cursor = self.cursor.min(self.text.len());
         self.text.insert_str(safe_cursor, &text);
         self.cursor = safe_cursor + text.len();
@@ -183,6 +222,7 @@ impl Engine {
 
         if self.mode == Mode::Insert {
             return if key == "escape" {
+                self.finalize_insert_recording();
                 if let Some(previous_offset) = previous_char_offset(&self.text, self.cursor) {
                     self.cursor = previous_offset;
                 }
@@ -275,9 +315,17 @@ impl Engine {
         if let Some(pending_operator) = self.pending_operator.clone() {
             self.pending_operator = None;
             self.pending_count = None;
-            return match (pending_operator.operator, key.as_str()) {
-                (PendingOperator::Delete, "d") => self.delete_current_lines(pending_operator.count),
+            let operations = match (pending_operator.operator, key.as_str()) {
+                (PendingOperator::Delete, "d") => {
+                    self.set_last_change(RepeatableChange::DeleteLines {
+                        count: pending_operator.count,
+                    });
+                    self.delete_current_lines(pending_operator.count)
+                }
                 (PendingOperator::Delete, "w") => {
+                    self.set_last_change(RepeatableChange::DeleteWords {
+                        count: pending_operator.count,
+                    });
                     self.delete_words_from_cursor(pending_operator.count)
                 }
                 (PendingOperator::Yank, "y") => self.yank_current_lines(pending_operator.count),
@@ -287,17 +335,13 @@ impl Engine {
                 }
                 _ => vec![EditOperation::Noop],
             };
+            return operations;
         }
 
         let mut operations = match key.as_str() {
             "i" if shift => self.enter_insert_at_line_indent(),
             "i" => {
-                self.mode = Mode::Insert;
-                self.visual_anchor = None;
-                self.reset_pending_state();
-                vec![EditOperation::SetMode {
-                    mode: self.mode.clone(),
-                }]
+                self.enter_insert_before(true)
             }
             "a" => {
                 if shift {
@@ -356,10 +400,12 @@ impl Engine {
             }
             "x" => {
                 let count = self.take_count_or_one();
+                self.set_last_change(RepeatableChange::DeleteChars { count });
                 self.delete_chars_under_cursor(count)
             }
             "d" if shift => {
                 let count = self.take_count_or_one();
+                self.set_last_change(RepeatableChange::DeleteToLineEnd { count });
                 self.delete_to_line_end(count)
             }
             "d" => {
@@ -392,11 +438,14 @@ impl Engine {
             }
             "p" => {
                 if shift {
+                    self.set_last_change(RepeatableChange::PasteBefore);
                     self.paste_before()
                 } else {
+                    self.set_last_change(RepeatableChange::PasteAfter);
                     self.paste_after()
                 }
             }
+            "." => self.repeat_last_change(),
             "u" => self.undo(),
             "v" => {
                 self.enter_visual_mode(shift);
@@ -423,6 +472,95 @@ impl Engine {
         self.pending_operator = None;
         self.pending_count = None;
         self.waiting_for_second_g = false;
+    }
+
+    fn set_last_change(&mut self, change: RepeatableChange) {
+        self.last_change = Some(change);
+    }
+
+    fn start_insert_recording(&mut self, origin: InsertRepeatOrigin) {
+        self.insert_recording = Some(InsertRecording {
+            origin,
+            text: String::new(),
+        });
+    }
+
+    fn insert_record_text(&mut self, text: &str) {
+        if let Some(recording) = &mut self.insert_recording {
+            recording.text.push_str(text);
+        }
+    }
+
+    fn finalize_insert_recording(&mut self) {
+        let Some(recording) = self.insert_recording.take() else {
+            return;
+        };
+
+        self.set_last_change(RepeatableChange::Insert {
+            origin: recording.origin,
+            text: recording.text,
+        });
+    }
+
+    fn enter_insert_before(&mut self, record: bool) -> Vec<EditOperation> {
+        self.mode = Mode::Insert;
+        self.visual_anchor = None;
+        self.reset_pending_state();
+        if record {
+            self.start_insert_recording(InsertRepeatOrigin::InsertBefore);
+        }
+        vec![EditOperation::SetMode {
+            mode: self.mode.clone(),
+        }]
+    }
+
+    fn repeat_last_change(&mut self) -> Vec<EditOperation> {
+        let Some(change) = self.last_change.clone() else {
+            return vec![EditOperation::Noop];
+        };
+
+        match change {
+            RepeatableChange::DeleteChars { count } => self.delete_chars_under_cursor(count),
+            RepeatableChange::DeleteWords { count } => self.delete_words_from_cursor(count),
+            RepeatableChange::DeleteLines { count } => self.delete_current_lines(count),
+            RepeatableChange::DeleteToLineEnd { count } => self.delete_to_line_end(count),
+            RepeatableChange::PasteAfter => self.paste_after(),
+            RepeatableChange::PasteBefore => self.paste_before(),
+            RepeatableChange::Insert { origin, text } => {
+                self.replay_insert_change(origin, text)
+            }
+        }
+    }
+
+    fn replay_insert_change(
+        &mut self,
+        origin: InsertRepeatOrigin,
+        text: String,
+    ) -> Vec<EditOperation> {
+        self.insert_recording = None;
+
+        let mut operations = match origin.clone() {
+            InsertRepeatOrigin::InsertBefore => self.enter_insert_before(false),
+            InsertRepeatOrigin::ChangeWords { count } => {
+                self.change_words_from_cursor_internal(count, false)
+            }
+        };
+
+        operations.extend(self.insert_text(text.clone()));
+
+        if let Some(previous_offset) = previous_char_offset(&self.text, self.cursor) {
+            self.cursor = previous_offset;
+        }
+        self.mode = Mode::Normal;
+        self.clamp_cursor_for_mode();
+        self.reset_pending_state();
+        operations.push(EditOperation::SetMode {
+            mode: self.mode.clone(),
+        });
+        operations.push(EditOperation::SetCursor { index: self.cursor });
+
+        self.set_last_change(RepeatableChange::Insert { origin, text });
+        operations
     }
 
     fn take_count_or_one(&mut self) -> usize {
@@ -782,40 +920,7 @@ impl Engine {
     }
 
     fn move_word_forward(&mut self, count: usize) -> Vec<EditOperation> {
-        for _ in 0..count {
-            if self.cursor >= self.text.len() {
-                break;
-            }
-
-            let mut cursor = self.cursor;
-            if let Some(character) = char_at_offset(&self.text, cursor) {
-                if is_word_char(character) {
-                    while let Some(character) = char_at_offset(&self.text, cursor) {
-                        if !is_word_char(character) {
-                            break;
-                        }
-                        let Some(next_offset) = next_char_offset(&self.text, cursor) else {
-                            cursor = self.text.len();
-                            break;
-                        };
-                        cursor = next_offset;
-                    }
-                }
-            }
-
-            while let Some(character) = char_at_offset(&self.text, cursor) {
-                if is_word_char(character) {
-                    break;
-                }
-                let Some(next_offset) = next_char_offset(&self.text, cursor) else {
-                    cursor = self.text.len();
-                    break;
-                };
-                cursor = next_offset;
-            }
-
-            self.cursor = cursor;
-        }
+        self.cursor = next_word_start_target(&self.text, self.cursor, count.max(1));
 
         self.clamp_cursor_for_mode();
         vec![EditOperation::SetCursor { index: self.cursor }]
@@ -860,15 +965,29 @@ impl Engine {
     }
 
     fn move_word_end(&mut self, count: usize) -> Vec<EditOperation> {
-        for _ in 0..count {
-            if self.text.is_empty() {
-                break;
+        if self.text.is_empty() {
+            return vec![EditOperation::SetCursor { index: self.cursor }];
+        }
+
+        let mut cursor = self.cursor.min(self.text.len().saturating_sub(1));
+
+        for step in 0..count {
+            if let Some(character) = char_at_offset(&self.text, cursor)
+                && !character.is_whitespace()
+            {
+                if let Some(next_offset) = next_char_offset(&self.text, cursor)
+                    && next_offset < self.text.len()
+                {
+                    if let Some(next_character) = char_at_offset(&self.text, next_offset)
+                        && word_class(next_character) != word_class(character)
+                    {
+                        cursor = next_offset;
+                    }
+                }
             }
 
-            let mut cursor = self.cursor.min(self.text.len().saturating_sub(1));
-
             while let Some(character) = char_at_offset(&self.text, cursor) {
-                if is_word_char(character) {
+                if !character.is_whitespace() {
                     break;
                 }
                 let Some(next_offset) = next_char_offset(&self.text, cursor) else {
@@ -880,21 +999,36 @@ impl Engine {
                 cursor = next_offset;
             }
 
+            let Some(character) = char_at_offset(&self.text, cursor) else {
+                break;
+            };
+            let class = word_class(character);
+
             while let Some(next_offset) = next_char_offset(&self.text, cursor) {
                 if next_offset >= self.text.len() {
                     break;
                 }
-                let Some(character) = char_at_offset(&self.text, next_offset) else {
+                let Some(next_character) = char_at_offset(&self.text, next_offset) else {
                     break;
                 };
-                if !is_word_char(character) {
+                if word_class(next_character) != class {
                     break;
                 }
                 cursor = next_offset;
             }
 
-            self.cursor = cursor;
+            if step + 1 < count {
+                let Some(next_offset) = next_char_offset(&self.text, cursor) else {
+                    break;
+                };
+                if next_offset >= self.text.len() {
+                    break;
+                }
+                cursor = next_offset;
+            }
         }
+
+        self.cursor = cursor;
 
         self.clamp_cursor_for_mode();
         vec![EditOperation::SetCursor { index: self.cursor }]
@@ -961,7 +1095,8 @@ impl Engine {
     }
 
     fn delete_words_from_cursor(&mut self, count: usize) -> Vec<EditOperation> {
-        let end = word_forward_target(&self.text, self.cursor, count.max(1));
+        let motion_end = word_forward_target(&self.text, self.cursor, count.max(1));
+        let end = clamp_word_delete_end_to_line(&self.text, self.cursor, motion_end);
         if self.cursor >= end {
             return vec![EditOperation::Noop];
         }
@@ -1023,7 +1158,16 @@ impl Engine {
     }
 
     fn change_words_from_cursor(&mut self, count: usize) -> Vec<EditOperation> {
-        let end = change_word_target(&self.text, self.cursor, count.max(1));
+        self.change_words_from_cursor_internal(count, true)
+    }
+
+    fn change_words_from_cursor_internal(
+        &mut self,
+        count: usize,
+        record_insert: bool,
+    ) -> Vec<EditOperation> {
+        let motion_end = change_word_target(&self.text, self.cursor, count.max(1));
+        let end = clamp_word_delete_end_to_line(&self.text, self.cursor, motion_end);
         if self.cursor >= end {
             return vec![EditOperation::Noop];
         }
@@ -1045,6 +1189,9 @@ impl Engine {
 
         self.mode = Mode::Insert;
         self.visual_anchor = None;
+        if record_insert {
+            self.start_insert_recording(InsertRepeatOrigin::ChangeWords { count });
+        }
         operations.push(EditOperation::SetMode {
             mode: self.mode.clone(),
         });
@@ -1305,6 +1452,23 @@ fn is_word_char(character: char) -> bool {
     character.is_ascii_alphanumeric() || character == '_'
 }
 
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum WordClass {
+    Whitespace,
+    Word,
+    Punctuation,
+}
+
+fn word_class(character: char) -> WordClass {
+    if character.is_whitespace() {
+        WordClass::Whitespace
+    } else if is_word_char(character) {
+        WordClass::Word
+    } else {
+        WordClass::Punctuation
+    }
+}
+
 fn line_start_offset(text: &str, from_offset: usize) -> usize {
     if text.is_empty() {
         return 0;
@@ -1414,6 +1578,10 @@ fn line_end_for_count(text: &str, cursor: usize, count: usize) -> usize {
 }
 
 fn word_forward_target(text: &str, cursor: usize, count: usize) -> usize {
+    next_word_start_target(text, cursor, count)
+}
+
+fn next_word_start_target(text: &str, cursor: usize, count: usize) -> usize {
     let mut target = cursor;
 
     for _ in 0..count {
@@ -1421,23 +1589,47 @@ fn word_forward_target(text: &str, cursor: usize, count: usize) -> usize {
             break;
         }
 
-        if let Some(character) = char_at_offset(text, target) {
-            if is_word_char(character) {
-                while let Some(character) = char_at_offset(text, target) {
-                    if !is_word_char(character) {
-                        break;
-                    }
-                    let Some(next_offset) = next_char_offset(text, target) else {
-                        target = text.len();
-                        break;
-                    };
-                    target = next_offset;
+        let Some(character) = char_at_offset(text, target) else {
+            break;
+        };
+
+        if character.is_whitespace() {
+            while let Some(current_character) = char_at_offset(text, target) {
+                if !current_character.is_whitespace() {
+                    break;
                 }
+                let Some(next_offset) = next_char_offset(text, target) else {
+                    target = text.len();
+                    break;
+                };
+                target = next_offset;
             }
+            continue;
         }
 
-        while let Some(character) = char_at_offset(text, target) {
-            if is_word_char(character) {
+        let class = word_class(character);
+        let mut moved_to_next = false;
+        while let Some(next_offset) = next_char_offset(text, target) {
+            if next_offset >= text.len() {
+                break;
+            }
+            let Some(next_character) = char_at_offset(text, next_offset) else {
+                break;
+            };
+            if word_class(next_character) != class {
+                target = next_offset;
+                moved_to_next = true;
+                break;
+            }
+            target = next_offset;
+        }
+
+        if !moved_to_next {
+            break;
+        }
+
+        while let Some(current_character) = char_at_offset(text, target) {
+            if !current_character.is_whitespace() {
                 break;
             }
             let Some(next_offset) = next_char_offset(text, target) else {
@@ -1459,35 +1651,25 @@ fn change_word_target(text: &str, cursor: usize, count: usize) -> usize {
             break;
         }
 
-        if let Some(character) = char_at_offset(text, target) {
-            if is_word_char(character) {
-                while let Some(current_character) = char_at_offset(text, target) {
-                    if !is_word_char(current_character) {
-                        break;
-                    }
-                    let Some(next_offset) = next_char_offset(text, target) else {
-                        target = text.len();
-                        break;
-                    };
-                    target = next_offset;
-                }
-            } else {
-                while let Some(current_character) = char_at_offset(text, target) {
-                    if is_word_char(current_character) {
-                        break;
-                    }
-                    let Some(next_offset) = next_char_offset(text, target) else {
-                        target = text.len();
-                        break;
-                    };
-                    target = next_offset;
-                }
+        let Some(character) = char_at_offset(text, target) else {
+            break;
+        };
+
+        let class = word_class(character);
+        while let Some(current_character) = char_at_offset(text, target) {
+            if word_class(current_character) != class {
+                break;
             }
+            let Some(next_offset) = next_char_offset(text, target) else {
+                target = text.len();
+                break;
+            };
+            target = next_offset;
         }
 
         if step + 1 < count {
             while let Some(current_character) = char_at_offset(text, target) {
-                if is_word_char(current_character) {
+                if !current_character.is_whitespace() {
                     break;
                 }
                 let Some(next_offset) = next_char_offset(text, target) else {
@@ -1500,6 +1682,18 @@ fn change_word_target(text: &str, cursor: usize, count: usize) -> usize {
     }
 
     target
+}
+
+fn clamp_word_delete_end_to_line(text: &str, start: usize, end: usize) -> usize {
+    if start >= end || end > text.len() {
+        return end;
+    }
+
+    if let Some(newline_offset) = text[start..end].find('\n') {
+        return start + newline_offset;
+    }
+
+    end
 }
 
 fn first_non_whitespace_offset(text: &str, line_start: usize, line_end: usize) -> Option<usize> {
@@ -1717,6 +1911,42 @@ mod tests {
         key(&mut engine, "2", false, false);
         key(&mut engine, "w", false, false);
         assert_eq!(engine.cursor, 12);
+    }
+
+    #[test]
+    fn e_treats_punctuation_as_separate_word() {
+        let mut engine = Engine {
+            mode: Mode::Normal,
+            ..Engine::default()
+        };
+        let _ = engine.apply(InputEvent::SetText {
+            text: String::from("foo, bar"),
+            cursor: 0,
+        });
+
+        key(&mut engine, "e", false, false);
+        assert_eq!(engine.cursor, 2);
+        key(&mut engine, "e", false, false);
+        assert_eq!(engine.cursor, 3);
+        key(&mut engine, "e", false, false);
+        assert_eq!(engine.cursor, 7);
+    }
+
+    #[test]
+    fn w_treats_punctuation_as_separate_word() {
+        let mut engine = Engine {
+            mode: Mode::Normal,
+            ..Engine::default()
+        };
+        let _ = engine.apply(InputEvent::SetText {
+            text: String::from("foo, bar"),
+            cursor: 0,
+        });
+
+        key(&mut engine, "w", false, false);
+        assert_eq!(engine.cursor, 3);
+        key(&mut engine, "w", false, false);
+        assert_eq!(engine.cursor, 5);
     }
 
     #[test]
@@ -1990,6 +2220,60 @@ mod tests {
     }
 
     #[test]
+    fn dw_does_not_delete_newline_at_end_of_line() {
+        let mut engine = Engine {
+            mode: Mode::Normal,
+            ..Engine::default()
+        };
+        let _ = engine.apply(InputEvent::SetText {
+            text: String::from("foo\nbar"),
+            cursor: 0,
+        });
+
+        key(&mut engine, "d", false, false);
+        key(&mut engine, "w", false, false);
+        assert_eq!(engine.text, "\nbar");
+        assert_eq!(engine.cursor, 0);
+    }
+
+    #[test]
+    fn dot_repeats_delete_char() {
+        let mut engine = Engine {
+            mode: Mode::Normal,
+            ..Engine::default()
+        };
+        let _ = engine.apply(InputEvent::SetText {
+            text: String::from("abcdef"),
+            cursor: 0,
+        });
+
+        key(&mut engine, "x", false, false);
+        key(&mut engine, ".", false, false);
+
+        assert_eq!(engine.text, "cdef");
+        assert_eq!(engine.cursor, 0);
+    }
+
+    #[test]
+    fn dot_repeats_delete_word() {
+        let mut engine = Engine {
+            mode: Mode::Normal,
+            ..Engine::default()
+        };
+        let _ = engine.apply(InputEvent::SetText {
+            text: String::from("one two three"),
+            cursor: 0,
+        });
+
+        key(&mut engine, "d", false, false);
+        key(&mut engine, "w", false, false);
+        key(&mut engine, ".", false, false);
+
+        assert_eq!(engine.text, "three");
+        assert_eq!(engine.cursor, 0);
+    }
+
+    #[test]
     fn cw_changes_word_and_enters_insert() {
         let mut engine = Engine {
             mode: Mode::Normal,
@@ -2024,6 +2308,26 @@ mod tests {
         assert_eq!(engine.text, " three");
         assert_eq!(engine.mode, Mode::Insert);
         assert_eq!(engine.cursor, 0);
+    }
+
+    #[test]
+    fn cw_on_punctuation_preserves_following_space() {
+        let mut engine = Engine {
+            mode: Mode::Normal,
+            ..Engine::default()
+        };
+        let _ = engine.apply(InputEvent::SetText {
+            text: String::from("todo: alpha"),
+            cursor: 4,
+        });
+
+        key(&mut engine, "c", false, false);
+        key(&mut engine, "w", false, false);
+        text(&mut engine, "beta");
+        key(&mut engine, "escape", false, false);
+
+        assert_eq!(engine.text, "todobeta alpha");
+        assert_eq!(engine.mode, Mode::Normal);
     }
 
     #[test]
@@ -2212,7 +2516,7 @@ mod tests {
             ],
         );
 
-        assert_eq!(engine.text, "todo:beta !");
+        assert_eq!(engine.text, "todobeta alpha!");
         assert_eq!(engine.mode, Mode::Normal);
     }
 

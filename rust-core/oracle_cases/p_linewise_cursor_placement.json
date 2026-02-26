@@ -1,0 +1,10 @@
+{
+  "name": "P_linewise_cursor_placement",
+  "initial_state": "a\nˇb\n",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "y" },
+    { "type": "key", "key": "y" },
+    { "type": "key", "key": "p", "shift": true }
+  ]
+}

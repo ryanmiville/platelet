@@ -1,0 +1,9 @@
+{
+  "name": "P_char_cursor_placement",
+  "initial_state": "aˇbc",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "x" },
+    { "type": "key", "key": "p", "shift": true }
+  ]
+}

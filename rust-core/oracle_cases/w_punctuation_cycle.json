@@ -1,0 +1,10 @@
+{
+  "name": "w_punctuation_cycle",
+  "initial_state": "ˇfoo, bar",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "w" },
+    { "type": "key", "key": "w" },
+    { "type": "key", "key": "w" }
+  ]
+}
