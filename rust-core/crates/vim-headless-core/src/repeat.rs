@@ -1,0 +1,130 @@
+use serde::{Deserialize, Serialize};
+
+use crate::{text_primitives::previous_char_offset, EditOperation, Engine, Mode};
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub(crate) enum RepeatableChange {
+    DeleteChars {
+        count: usize,
+    },
+    DeleteWords {
+        count: usize,
+    },
+    DeleteLines {
+        count: usize,
+    },
+    DeleteToLineEnd {
+        count: usize,
+    },
+    PasteAfter,
+    PasteBefore,
+    Insert {
+        origin: InsertRepeatOrigin,
+        text: String,
+    },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub(crate) enum InsertRepeatOrigin {
+    InsertBefore,
+    InsertAfter,
+    InsertLineEnd,
+    OpenLineBelow,
+    OpenLineAbove,
+    ChangeWords { count: usize },
+    ChangeLines { count: usize },
+    ChangeToLineEnd { count: usize },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub(crate) struct InsertRecording {
+    pub(crate) origin: InsertRepeatOrigin,
+    pub(crate) text: String,
+}
+
+impl Engine {
+    pub(crate) fn set_last_change(&mut self, change: RepeatableChange) {
+        self.last_change = Some(change);
+    }
+
+    pub(crate) fn start_insert_recording(&mut self, origin: InsertRepeatOrigin) {
+        self.insert_recording = Some(InsertRecording {
+            origin,
+            text: String::new(),
+        });
+    }
+
+    pub(crate) fn insert_record_text(&mut self, text: &str) {
+        if let Some(recording) = &mut self.insert_recording {
+            recording.text.push_str(text);
+        }
+    }
+
+    pub(crate) fn finalize_insert_recording(&mut self) {
+        let Some(recording) = self.insert_recording.take() else {
+            return;
+        };
+
+        self.set_last_change(RepeatableChange::Insert {
+            origin: recording.origin,
+            text: recording.text,
+        });
+    }
+
+    pub(crate) fn repeat_last_change(&mut self) -> Vec<EditOperation> {
+        let Some(change) = self.last_change.clone() else {
+            return vec![EditOperation::Noop];
+        };
+
+        match change {
+            RepeatableChange::DeleteChars { count } => self.delete_chars_under_cursor(count),
+            RepeatableChange::DeleteWords { count } => self.delete_words_from_cursor(count),
+            RepeatableChange::DeleteLines { count } => self.delete_current_lines(count),
+            RepeatableChange::DeleteToLineEnd { count } => self.delete_to_line_end(count),
+            RepeatableChange::PasteAfter => self.paste_after(),
+            RepeatableChange::PasteBefore => self.paste_before(),
+            RepeatableChange::Insert { origin, text } => self.replay_insert_change(origin, text),
+        }
+    }
+
+    fn replay_insert_change(
+        &mut self,
+        origin: InsertRepeatOrigin,
+        text: String,
+    ) -> Vec<EditOperation> {
+        self.insert_recording = None;
+
+        let mut operations = match origin.clone() {
+            InsertRepeatOrigin::InsertBefore => self.enter_insert_before(false),
+            InsertRepeatOrigin::InsertAfter => self.enter_insert_after_cursor(),
+            InsertRepeatOrigin::InsertLineEnd => self.enter_insert_at_line_end(),
+            InsertRepeatOrigin::OpenLineBelow => self.open_line_below(),
+            InsertRepeatOrigin::OpenLineAbove => self.open_line_above(),
+            InsertRepeatOrigin::ChangeWords { count } => {
+                self.change_words_from_cursor_internal(count, false)
+            }
+            InsertRepeatOrigin::ChangeLines { count } => {
+                self.change_current_lines_internal(count, false)
+            }
+            InsertRepeatOrigin::ChangeToLineEnd { count } => {
+                self.change_to_line_end_internal(count, false)
+            }
+        };
+
+        operations.extend(self.insert_text(text.clone()));
+
+        if let Some(previous_offset) = previous_char_offset(&self.text, self.cursor) {
+            self.cursor = previous_offset;
+        }
+        self.mode = Mode::Normal;
+        self.clamp_cursor_for_mode();
+        self.reset_pending_state();
+        operations.push(EditOperation::SetMode {
+            mode: self.mode.clone(),
+        });
+        operations.push(EditOperation::SetCursor { index: self.cursor });
+
+        self.set_last_change(RepeatableChange::Insert { origin, text });
+        operations
+    }
+}
