@@ -4,6 +4,98 @@ use crate::{
 };
 
 impl Engine {
+    fn apply_pending_operator_object(
+        &mut self,
+        pending_operator: PendingOperatorState,
+        around: bool,
+        object: crate::text_objects::Object,
+    ) -> Vec<EditOperation> {
+        match pending_operator.operator {
+            PendingOperator::Delete => {
+                match object {
+                    crate::text_objects::Object::Word => {
+                        self.set_last_change(RepeatableChange::DeleteWordObject {
+                            around,
+                            count: pending_operator.count,
+                        });
+                    }
+                    crate::text_objects::Object::Delimited { open, close } => {
+                        self.set_last_change(RepeatableChange::DeleteDelimitedObject {
+                            around,
+                            count: pending_operator.count,
+                            open,
+                            close,
+                        });
+                    }
+                    crate::text_objects::Object::Sentence => {
+                        self.set_last_change(RepeatableChange::DeleteSentenceObject {
+                            around,
+                            count: pending_operator.count,
+                        });
+                    }
+                    crate::text_objects::Object::Quote { .. }
+                    | crate::text_objects::Object::Paragraph => {}
+                }
+
+                match object {
+                    crate::text_objects::Object::Word => {
+                        self.delete_word_object(around, pending_operator.count)
+                    }
+                    crate::text_objects::Object::Delimited { open, close } => {
+                        self.delete_delimited_object(around, pending_operator.count, open, close)
+                    }
+                    crate::text_objects::Object::Quote { quote } => {
+                        self.delete_quote_object(around, pending_operator.count, quote)
+                    }
+                    crate::text_objects::Object::Paragraph => {
+                        self.delete_paragraph_object(around, pending_operator.count)
+                    }
+                    crate::text_objects::Object::Sentence => {
+                        self.delete_sentence_object(around, pending_operator.count)
+                    }
+                }
+            }
+            PendingOperator::Yank => match object {
+                crate::text_objects::Object::Word => self.yank_word_object(around, pending_operator.count),
+                crate::text_objects::Object::Delimited { open, close } => {
+                    self.yank_delimited_object(around, pending_operator.count, open, close)
+                }
+                crate::text_objects::Object::Quote { quote } => {
+                    self.yank_quote_object(around, pending_operator.count, quote)
+                }
+                crate::text_objects::Object::Paragraph => {
+                    self.yank_paragraph_object(around, pending_operator.count)
+                }
+                crate::text_objects::Object::Sentence => {
+                    self.yank_sentence_object(around, pending_operator.count)
+                }
+            },
+            PendingOperator::Change => match object {
+                crate::text_objects::Object::Word => {
+                    self.change_word_object_internal(around, pending_operator.count, true)
+                }
+                crate::text_objects::Object::Delimited { open, close } => {
+                    self.change_delimited_object_internal(
+                        around,
+                        pending_operator.count,
+                        open,
+                        close,
+                        true,
+                    )
+                }
+                crate::text_objects::Object::Quote { quote } => {
+                    self.change_quote_object_internal(around, pending_operator.count, quote, true)
+                }
+                crate::text_objects::Object::Paragraph => {
+                    self.change_paragraph_object_internal(around, pending_operator.count, true)
+                }
+                crate::text_objects::Object::Sentence => {
+                    self.change_sentence_object_internal(around, pending_operator.count, true)
+                }
+            },
+        }
+    }
+
     pub(crate) fn apply_key_press(
         &mut self,
         key: String,
@@ -79,80 +171,9 @@ impl Engine {
         if self.is_visual_mode() {
             if let Some(object_kind) = self.pending_visual_object.take() {
                 let around = object_kind == 'a';
-                let range = match key.as_str() {
-                    "w" => {
-                        crate::text_objects::word_object_range(&self.text, self.cursor, around, 1)
-                    }
-                    "(" => {
-                        crate::text_objects::paren_object_range(&self.text, self.cursor, around, 1)
-                    }
-                    ")" | "b" => crate::text_objects::delimiter_object_range(
-                        &self.text,
-                        self.cursor,
-                        around,
-                        1,
-                        '(',
-                        ')',
-                    ),
-                    "[" | "]" => crate::text_objects::delimiter_object_range(
-                        &self.text,
-                        self.cursor,
-                        around,
-                        1,
-                        '[',
-                        ']',
-                    ),
-                    "{" | "}" | "B" => crate::text_objects::delimiter_object_range(
-                        &self.text,
-                        self.cursor,
-                        around,
-                        1,
-                        '{',
-                        '}',
-                    ),
-                    "<" | ">" => crate::text_objects::delimiter_object_range(
-                        &self.text,
-                        self.cursor,
-                        around,
-                        1,
-                        '<',
-                        '>',
-                    ),
-                    "\"" => crate::text_objects::quote_object_range(
-                        &self.text,
-                        self.cursor,
-                        around,
-                        1,
-                        '"',
-                    ),
-                    "'" => crate::text_objects::quote_object_range(
-                        &self.text,
-                        self.cursor,
-                        around,
-                        1,
-                        '\'',
-                    ),
-                    "`" => crate::text_objects::quote_object_range(
-                        &self.text,
-                        self.cursor,
-                        around,
-                        1,
-                        '`',
-                    ),
-                    "p" => crate::text_objects::paragraph_object_range(
-                        &self.text,
-                        self.cursor,
-                        around,
-                        1,
-                    ),
-                    "s" => crate::text_objects::sentence_object_range(
-                        &self.text,
-                        self.cursor,
-                        around,
-                        1,
-                    ),
-                    _ => None,
-                };
+                let range = crate::text_objects::object_from_key(key.as_str()).and_then(|object| {
+                    crate::text_objects::object_range(&self.text, self.cursor, object, around, 1)
+                });
 
                 if let Some((start, end)) = range {
                     self.mode = Mode::VisualChar;
@@ -243,6 +264,13 @@ impl Engine {
             let pending_text_object = self.pending_text_object.take();
             self.pending_operator = None;
             self.pending_count = None;
+
+            if let Some(object_kind) = pending_text_object
+                && let Some(object) = crate::text_objects::object_from_key(key.as_str())
+            {
+                let around = object_kind == 'a';
+                return self.apply_pending_operator_object(pending_operator, around, object);
+            }
 
             let operations = match (pending_operator.operator, pending_text_object, key.as_str()) {
                 (PendingOperator::Delete, None, "d") => {

@@ -5,6 +5,61 @@ use crate::{
     },
 };
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Object {
+    Word,
+    Delimited { open: char, close: char },
+    Quote { quote: char },
+    Paragraph,
+    Sentence,
+}
+
+pub(crate) fn object_from_key(key: &str) -> Option<Object> {
+    match key {
+        "w" => Some(Object::Word),
+        "(" | ")" | "b" => Some(Object::Delimited {
+            open: '(',
+            close: ')',
+        }),
+        "[" | "]" => Some(Object::Delimited {
+            open: '[',
+            close: ']',
+        }),
+        "{" | "}" | "B" => Some(Object::Delimited {
+            open: '{',
+            close: '}',
+        }),
+        "<" | ">" => Some(Object::Delimited {
+            open: '<',
+            close: '>',
+        }),
+        "\"" => Some(Object::Quote { quote: '"' }),
+        "'" => Some(Object::Quote { quote: '\'' }),
+        "`" => Some(Object::Quote { quote: '`' }),
+        "p" => Some(Object::Paragraph),
+        "s" => Some(Object::Sentence),
+        _ => None,
+    }
+}
+
+pub(crate) fn object_range(
+    text: &str,
+    cursor: usize,
+    object: Object,
+    around: bool,
+    count: usize,
+) -> Option<(usize, usize)> {
+    match object {
+        Object::Word => word_object_range(text, cursor, around, count),
+        Object::Delimited { open, close } => {
+            delimiter_object_range(text, cursor, around, count, open, close)
+        }
+        Object::Quote { quote } => quote_object_range(text, cursor, around, count, quote),
+        Object::Paragraph => paragraph_object_range(text, cursor, around, count),
+        Object::Sentence => sentence_object_range(text, cursor, around, count),
+    }
+}
+
 pub(crate) fn word_object_range(
     text: &str,
     cursor: usize,
@@ -153,15 +208,6 @@ pub(crate) fn word_object_range(
     }
 
     Some((start, end.max(start)))
-}
-
-pub(crate) fn paren_object_range(
-    text: &str,
-    cursor: usize,
-    around: bool,
-    count: usize,
-) -> Option<(usize, usize)> {
-    delimiter_object_range(text, cursor, around, count, '(', ')')
 }
 
 pub(crate) fn delimiter_object_range(
