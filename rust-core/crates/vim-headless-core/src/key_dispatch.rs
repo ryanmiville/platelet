@@ -216,32 +216,9 @@ impl Engine {
                 return operations;
             }
 
-            let operations =
-                match (pending_operator.operator, pending_object_operator, key.as_str()) {
-                (PendingOperator::Delete, None, "d") => {
-                    self.set_last_change(RepeatableChange::DeleteLines {
-                        count: pending_operator.count,
-                    });
-                    self.delete_current_lines(pending_operator.count)
-                }
-                (PendingOperator::Delete, None, "w") => {
-                    self.set_last_change(RepeatableChange::DeleteWords {
-                        count: pending_operator.count,
-                    });
-                    self.delete_words_from_cursor(pending_operator.count)
-                }
-                (PendingOperator::Yank, None, "y") => {
-                    self.yank_current_lines(pending_operator.count)
-                }
-                (PendingOperator::Change, None, "c") => {
-                    self.change_current_lines(pending_operator.count)
-                }
-                (PendingOperator::Change, None, "w") => {
-                    self.change_words_from_cursor(pending_operator.count)
-                }
-                _ => vec![EditOperation::Noop],
-            };
-            return operations;
+            return self
+                .normal_motion_or_line_op(pending_operator, pending_object_operator, key.as_str())
+                .unwrap_or_else(|| vec![EditOperation::Noop]);
         }
 
         let mut operations = match key.as_str() {

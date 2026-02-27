@@ -98,6 +98,38 @@ impl Engine {
         Some(self.apply_object_operation(operation))
     }
 
+    pub(crate) fn normal_motion_or_line_op(
+        &mut self,
+        pending_operator: PendingOperatorState,
+        pending_object_operator: Option<PendingObjectOperator>,
+        key: &str,
+    ) -> Option<Vec<EditOperation>> {
+        if pending_object_operator.is_some() {
+            return None;
+        }
+
+        match (pending_operator.operator, key) {
+            (PendingOperator::Delete, "d") => {
+                self.set_last_change(RepeatableChange::DeleteLines {
+                    count: pending_operator.count,
+                });
+                Some(self.delete_current_lines(pending_operator.count))
+            }
+            (PendingOperator::Delete, "w") => {
+                self.set_last_change(RepeatableChange::DeleteWords {
+                    count: pending_operator.count,
+                });
+                Some(self.delete_words_from_cursor(pending_operator.count))
+            }
+            (PendingOperator::Yank, "y") => Some(self.yank_current_lines(pending_operator.count)),
+            (PendingOperator::Change, "c") => Some(self.change_current_lines(pending_operator.count)),
+            (PendingOperator::Change, "w") => {
+                Some(self.change_words_from_cursor(pending_operator.count))
+            }
+            _ => None,
+        }
+    }
+
     pub(crate) fn apply_object_operation(&mut self, operation: ObjectOperation) -> Vec<EditOperation> {
         let around = operation.around();
         let count = operation.count();
