@@ -403,39 +403,11 @@ impl Engine {
         count: usize,
         quote: char,
     ) -> Vec<EditOperation> {
-        let Some((mut start, mut end)) =
+        let Some((start, end)) =
             crate::text_objects::quote_object_range(&self.text, self.cursor, around, count, quote)
         else {
             return vec![EditOperation::Noop];
         };
-        if around {
-            if crate::text_primitives::char_at_offset(&self.text, end)
-                .is_some_and(|character| character.is_whitespace() && character != '\n')
-            {
-                while let Some(character) = crate::text_primitives::char_at_offset(&self.text, end) {
-                    if !character.is_whitespace() || character == '\n' {
-                        break;
-                    }
-                    let Some(next) = next_char_offset(&self.text, end) else {
-                        end = self.text.len();
-                        break;
-                    };
-                    end = next;
-                }
-            } else if let Some(previous) = previous_char_offset(&self.text, start) {
-                let mut scan = previous;
-                while let Some(character) = crate::text_primitives::char_at_offset(&self.text, scan) {
-                    if !character.is_whitespace() || character == '\n' {
-                        break;
-                    }
-                    start = scan;
-                    let Some(prev) = previous_char_offset(&self.text, scan) else {
-                        break;
-                    };
-                    scan = prev;
-                }
-            }
-        }
         if start >= end {
             return vec![EditOperation::Noop];
         }
@@ -445,18 +417,6 @@ impl Engine {
         self.text.replace_range(start..end, "");
         self.write_delete_register(removed_text, false);
         self.cursor = start.min(self.text.len());
-        if around {
-            while let Some(character) = crate::text_primitives::char_at_offset(&self.text, self.cursor)
-            {
-                if !character.is_whitespace() || character == '\n' {
-                    break;
-                }
-                let Some(next) = next_char_offset(&self.text, self.cursor) else {
-                    break;
-                };
-                self.cursor = next;
-            }
-        }
         self.clamp_cursor_for_mode();
 
         vec![
@@ -472,39 +432,11 @@ impl Engine {
         quote: char,
         record_insert: bool,
     ) -> Vec<EditOperation> {
-        let Some((mut start, mut end)) =
+        let Some((start, end)) =
             crate::text_objects::quote_object_range(&self.text, self.cursor, around, count, quote)
         else {
             return vec![EditOperation::Noop];
         };
-        if around {
-            if crate::text_primitives::char_at_offset(&self.text, end)
-                .is_some_and(|character| character.is_whitespace() && character != '\n')
-            {
-                while let Some(character) = crate::text_primitives::char_at_offset(&self.text, end) {
-                    if !character.is_whitespace() || character == '\n' {
-                        break;
-                    }
-                    let Some(next) = next_char_offset(&self.text, end) else {
-                        end = self.text.len();
-                        break;
-                    };
-                    end = next;
-                }
-            } else if let Some(previous) = previous_char_offset(&self.text, start) {
-                let mut scan = previous;
-                while let Some(character) = crate::text_primitives::char_at_offset(&self.text, scan) {
-                    if !character.is_whitespace() || character == '\n' {
-                        break;
-                    }
-                    start = scan;
-                    let Some(prev) = previous_char_offset(&self.text, scan) else {
-                        break;
-                    };
-                    scan = prev;
-                }
-            }
-        }
         if start >= end {
             return vec![EditOperation::Noop];
         }
