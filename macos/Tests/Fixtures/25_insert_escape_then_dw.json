@@ -1,0 +1,14 @@
+{
+  "name": "insert_escape_then_dw",
+  "initial_text": "one two",
+  "initial_cursor": 0,
+  "initial_mode": "insert",
+  "steps": [
+    { "type": "key", "key": "escape" },
+    { "type": "key", "key": "d" },
+    { "type": "key", "key": "w" }
+  ],
+  "expected_text": "two",
+  "expected_cursor": 0,
+  "expected_mode": "normal"
+}

@@ -1,0 +1,16 @@
+{
+  "name": "c_shift_t_insert_escape",
+  "initial_text": "abcdef",
+  "initial_cursor": 5,
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "c" },
+    { "type": "key", "key": "t", "shift": true },
+    { "type": "key", "key": "c" },
+    { "type": "text", "text": "Q" },
+    { "type": "key", "key": "escape" }
+  ],
+  "expected_text": "abcQf",
+  "expected_cursor": 3,
+  "expected_mode": "normal"
+}

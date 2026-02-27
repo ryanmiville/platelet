@@ -1,0 +1,15 @@
+{
+  "name": "vi_quote_delete",
+  "initial_text": "\"abc\" x",
+  "initial_cursor": 1,
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "v" },
+    { "type": "key", "key": "i" },
+    { "type": "key", "key": "\"" },
+    { "type": "key", "key": "d" }
+  ],
+  "expected_text": "\"\" x",
+  "expected_cursor": 1,
+  "expected_mode": "normal"
+}

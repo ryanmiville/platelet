@@ -1,0 +1,13 @@
+{
+  "name": "f_not_found_noop",
+  "initial_text": "abcdef",
+  "initial_cursor": 2,
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "f" },
+    { "type": "key", "key": "z" }
+  ],
+  "expected_text": "abcdef",
+  "expected_cursor": 2,
+  "expected_mode": "normal"
+}

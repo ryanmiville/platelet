@@ -1,0 +1,14 @@
+{
+  "name": "dfx_basic",
+  "initial_text": "abcde",
+  "initial_cursor": 1,
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "d" },
+    { "type": "key", "key": "f" },
+    { "type": "key", "key": "d" }
+  ],
+  "expected_text": "ae",
+  "expected_cursor": 1,
+  "expected_mode": "normal"
+}

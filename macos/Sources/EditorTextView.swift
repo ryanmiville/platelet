@@ -32,7 +32,7 @@ struct EditorTextView: NSViewRepresentable {
         textView.string = text
         textView.onKeyDown = { event in
             let keyEvent = KeyPressEvent(
-                key: keyName(for: event),
+                key: KeyMapping.keyName(for: event),
                 shift: event.modifierFlags.contains(.shift),
                 control: event.modifierFlags.contains(.control),
                 option: event.modifierFlags.contains(.option),
@@ -71,23 +71,6 @@ struct EditorTextView: NSViewRepresentable {
             onCursorChange: onCursorChange,
             onKeyPress: onKeyPress
         )
-    }
-
-    private func keyName(for event: NSEvent) -> String {
-        switch event.keyCode {
-        case 53:
-            return "escape"
-        case 123:
-            return "left"
-        case 124:
-            return "right"
-        case 125:
-            return "down"
-        case 126:
-            return "up"
-        default:
-            return event.charactersIgnoringModifiers ?? ""
-        }
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {

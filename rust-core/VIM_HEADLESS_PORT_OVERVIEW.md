@@ -168,6 +168,16 @@ When deviating, keep the algorithm and state machine behavior equivalent wheneve
     - Swift FFI scenario test harness driving real `RustEditorCoreBridge`
     - fixture-driven bridge scenarios under `macos/Tests/Fixtures`
     - one-command loop script `scripts/test-bridge-fast` running Swift tests + bridge-sensitive Rust oracle subset
+15. Added bridge key-mapping extraction and unit coverage:
+    - extracted key normalization into `macos/Sources/KeyMapping.swift`
+    - added table-driven key-mapping tests (`KeyMappingTests`) for special keys and default character passthrough
+    - upgraded bridge scenario test diagnostics with per-step state traces for faster triage
+16. Expanded Swift bridge scenario coverage from baseline set to 35 fixtures:
+    - added shifted operator-find, count+find, register-prefix, quote-object, mode-transition, and boundary/not-found chains
+    - validated expanded suite under `swift test --package-path macos` and `scripts/test-bridge-fast`
+17. Added AppModel adapter state-sync tests:
+    - `AppModelStateSyncTests` now covers visual-selection clear on escape, selection clear on non-visual cursor updates, and register-prefixed find chain flow through `AppModel`
+    - added test-friendly AppModel init options (`storageURL`, `persistenceEnabled`) to avoid filesystem coupling in tests
 
 ## Phase A Status: Completed
 
@@ -191,8 +201,8 @@ When deviating, keep the algorithm and state machine behavior equivalent wheneve
 
 ## Next Phase D: Host Adapter Hardening
 
-1. Expand Swift bridge scenario coverage (shifted keys, register chains, object disambiguation, find/repeat chains).
-2. Add pure key-mapping tests by extracting key normalization into a testable helper.
+1. Add pure event-path tests around `EditorTextView` key event translation (NSEvent modifiers -> `KeyPressEvent`) for high-risk shifted and punctuation keys.
+2. Keep bridge scenario expansion bug-driven (promote real app issues to fixture cases).
 3. Keep FFI boundary stable and minimal.
 
 ## Guidance for Future Agent Sessions

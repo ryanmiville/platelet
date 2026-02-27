@@ -1,0 +1,14 @@
+{
+  "name": "dtx_basic",
+  "initial_text": "abcde",
+  "initial_cursor": 1,
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "d" },
+    { "type": "key", "key": "t" },
+    { "type": "key", "key": "d" }
+  ],
+  "expected_text": "ade",
+  "expected_cursor": 1,
+  "expected_mode": "normal"
+}

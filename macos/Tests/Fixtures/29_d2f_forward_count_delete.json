@@ -1,0 +1,15 @@
+{
+  "name": "d2f_forward_count_delete",
+  "initial_text": "abcbdbef",
+  "initial_cursor": 1,
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "d" },
+    { "type": "key", "key": "2" },
+    { "type": "key", "key": "f" },
+    { "type": "key", "key": "b" }
+  ],
+  "expected_text": "aef",
+  "expected_cursor": 1,
+  "expected_mode": "normal"
+}

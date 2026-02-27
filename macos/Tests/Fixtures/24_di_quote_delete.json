@@ -1,0 +1,14 @@
+{
+  "name": "di_quote_delete",
+  "initial_text": "\"abc\" x",
+  "initial_cursor": 1,
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "d" },
+    { "type": "key", "key": "i" },
+    { "type": "key", "key": "\"" }
+  ],
+  "expected_text": "\"\" x",
+  "expected_cursor": 1,
+  "expected_mode": "normal"
+}

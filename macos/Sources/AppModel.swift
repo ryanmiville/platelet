@@ -21,18 +21,26 @@ final class AppModel: ObservableObject {
     @Published var selection: EditorSelection?
 
     private let storageURL: URL
+    private let persistenceEnabled: Bool
     private let bridge: EditorCoreBridge
     private let traceEnabled: Bool
 
-    init(bridge: EditorCoreBridge? = RustEditorCoreBridge()) {
-        self.storageURL = AppModel.defaultStorageURL()
+    init(
+        bridge: EditorCoreBridge? = RustEditorCoreBridge(),
+        storageURL: URL? = nil,
+        persistenceEnabled: Bool = true
+    ) {
+        self.storageURL = storageURL ?? AppModel.defaultStorageURL()
+        self.persistenceEnabled = persistenceEnabled
         self.bridge = bridge ?? MockEditorCoreBridge()
         self.traceEnabled = ProcessInfo.processInfo.environment["RYMI_TRACE_KEYS"] == "1"
         self.text = ""
         self.mode = .insert
         self.cursorIndex = 0
         self.selection = nil
-        load()
+        if persistenceEnabled {
+            load()
+        }
         apply(self.bridge.setBufferText(text, cursor: cursorIndex))
     }
 
@@ -160,6 +168,11 @@ final class AppModel: ObservableObject {
     }
 
     private func load() {
+        guard persistenceEnabled else {
+            text = ""
+            cursorIndex = 0
+            return
+        }
         do {
             try FileManager.default.createDirectory(
                 at: storageURL.deletingLastPathComponent(),
@@ -174,6 +187,9 @@ final class AppModel: ObservableObject {
     }
 
     private func save() {
+        guard persistenceEnabled else {
+            return
+        }
         do {
             try text.write(to: storageURL, atomically: true, encoding: .utf8)
         } catch {

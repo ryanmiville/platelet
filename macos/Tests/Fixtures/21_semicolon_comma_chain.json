@@ -1,0 +1,15 @@
+{
+  "name": "semicolon_comma_chain",
+  "initial_text": "abcabcabc",
+  "initial_cursor": 1,
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "f" },
+    { "type": "key", "key": "a" },
+    { "type": "key", "key": ";" },
+    { "type": "key", "key": "," }
+  ],
+  "expected_text": "abcabcabc",
+  "expected_cursor": 3,
+  "expected_mode": "normal"
+}

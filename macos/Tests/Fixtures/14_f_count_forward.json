@@ -1,0 +1,14 @@
+{
+  "name": "f_count_forward",
+  "initial_text": "abcbcb",
+  "initial_cursor": 1,
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "2" },
+    { "type": "key", "key": "f" },
+    { "type": "key", "key": "b" }
+  ],
+  "expected_text": "abcbcb",
+  "expected_cursor": 5,
+  "expected_mode": "normal"
+}

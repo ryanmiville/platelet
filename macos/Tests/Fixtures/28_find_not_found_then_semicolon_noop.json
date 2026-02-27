@@ -1,0 +1,14 @@
+{
+  "name": "find_not_found_then_semicolon_noop",
+  "initial_text": "abcabc",
+  "initial_cursor": 1,
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "f" },
+    { "type": "key", "key": "z" },
+    { "type": "key", "key": ";" }
+  ],
+  "expected_text": "abcabc",
+  "expected_cursor": 1,
+  "expected_mode": "normal"
+}

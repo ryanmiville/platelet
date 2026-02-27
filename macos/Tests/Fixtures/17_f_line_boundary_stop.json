@@ -1,0 +1,13 @@
+{
+  "name": "f_line_boundary_stop",
+  "initial_text": "abcd\naaaaa",
+  "initial_cursor": 2,
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "f" },
+    { "type": "key", "key": "a" }
+  ],
+  "expected_text": "abcd\naaaaa",
+  "expected_cursor": 2,
+  "expected_mode": "normal"
+}

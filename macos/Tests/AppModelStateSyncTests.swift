@@ -1,0 +1,91 @@
+import XCTest
+@testable import RyMiNotesApp
+
+@MainActor
+final class AppModelStateSyncTests: XCTestCase {
+    func testVisualSelectionClearsOnEscape() {
+        guard let bridge = RustEditorCoreBridge() else {
+            XCTFail("failed to init RustEditorCoreBridge")
+            return
+        }
+        let model = AppModel(
+            bridge: bridge,
+            storageURL: temporaryStorageURL(),
+            persistenceEnabled: false
+        )
+
+        model.setTextFromUI("abcdef", cursor: 1)
+        _ = model.handleKeyPress(key("escape"))
+        _ = model.handleKeyPress(key("v"))
+        _ = model.handleKeyPress(key("l"))
+
+        XCTAssertEqual(model.mode, .visualChar)
+        XCTAssertNotNil(model.selection)
+
+        _ = model.handleKeyPress(key("escape"))
+        XCTAssertEqual(model.mode, .normal)
+        XCTAssertNil(model.selection)
+    }
+
+    func testCursorUpdateFromCoreClearsSelectionOutsideVisualModes() {
+        guard let bridge = RustEditorCoreBridge() else {
+            XCTFail("failed to init RustEditorCoreBridge")
+            return
+        }
+        let model = AppModel(
+            bridge: bridge,
+            storageURL: temporaryStorageURL(),
+            persistenceEnabled: false
+        )
+
+        model.setTextFromUI("abcdef", cursor: 1)
+        _ = model.handleKeyPress(key("escape"))
+        _ = model.handleKeyPress(key("v"))
+        _ = model.handleKeyPress(key("l"))
+        XCTAssertNotNil(model.selection)
+
+        _ = model.handleKeyPress(key("d"))
+        XCTAssertEqual(model.mode, .normal)
+        XCTAssertNil(model.selection)
+    }
+
+    func testRegisterPrefixedFindChainAppliesThroughAppModel() {
+        guard let bridge = RustEditorCoreBridge() else {
+            XCTFail("failed to init RustEditorCoreBridge")
+            return
+        }
+        let model = AppModel(
+            bridge: bridge,
+            storageURL: temporaryStorageURL(),
+            persistenceEnabled: false
+        )
+
+        model.setTextFromUI("abcde", cursor: 1)
+        _ = model.handleKeyPress(key("escape"))
+        model.setCursorFromUI(1)
+
+        _ = model.handleKeyPress(key("\""))
+        _ = model.handleKeyPress(key("a"))
+        _ = model.handleKeyPress(key("d"))
+        _ = model.handleKeyPress(key("f"))
+        _ = model.handleKeyPress(key("d"))
+        _ = model.handleKeyPress(key("\""))
+        _ = model.handleKeyPress(key("a"))
+        _ = model.handleKeyPress(key("p"))
+
+        XCTAssertEqual(model.text, "aebcd")
+        XCTAssertEqual(model.cursorIndex, 4)
+        XCTAssertEqual(model.mode, .normal)
+    }
+
+    private func key(_ key: String, shift: Bool = false, control: Bool = false) -> KeyPressEvent {
+        KeyPressEvent(key: key, shift: shift, control: control, option: false, command: false)
+    }
+
+    private func temporaryStorageURL() -> URL {
+        FileManager.default.temporaryDirectory
+            .appendingPathComponent("rymi-notes-tests")
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("md")
+    }
+}

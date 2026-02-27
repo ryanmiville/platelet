@@ -89,6 +89,25 @@ impl ObjectOperation {
 }
 
 impl Engine {
+    fn pop_normal_operator_stack(&mut self) -> (Option<Operator>, Option<Operator>, Option<Operator>) {
+        match self.maybe_pop_operator() {
+            Some(Operator::Object { around }) => {
+                let object_operator = Some(Operator::Object { around });
+                match self.maybe_pop_operator() {
+                    Some(base_operator @ (Operator::Delete { .. } | Operator::Yank { .. } | Operator::Change { .. })) => {
+                        (Some(base_operator), object_operator, None)
+                    }
+                    Some(waiting_operator) => (None, None, Some(waiting_operator)),
+                    None => (None, None, None),
+                }
+            }
+            Some(base_operator @ (Operator::Delete { .. } | Operator::Yank { .. } | Operator::Change { .. })) => {
+                (Some(base_operator), None, None)
+            }
+            None => (None, None, None),
+        }
+    }
+
     pub(crate) fn normal_find_operator(&mut self, pending: PendingFindOperator, target: char) -> Vec<EditOperation> {
         match pending.operator {
             Operator::Delete { count: operator_count } => {
@@ -241,37 +260,18 @@ impl Engine {
     }
 
     pub(crate) fn normal_operator(&mut self, key: &str) -> Vec<EditOperation> {
-        let mut waiting_operator: Option<Operator> = None;
-
         // Zed-shape pop flow: Object op sits above Delete/Yank/Change.
-        let operations = match self.maybe_pop_operator() {
-            Some(Operator::Object { around }) => {
-                let object_operator = Some(Operator::Object { around });
-                match self.maybe_pop_operator() {
-                    Some(base_operator @ (Operator::Delete { .. } | Operator::Yank { .. } | Operator::Change { .. })) => {
-                        if let Some(operations) = self.normal_object(base_operator, object_operator, key) {
-                            operations
-                        } else {
-                            self.normal_motion(base_operator, object_operator, key)
-                                .unwrap_or_else(|| vec![EditOperation::Noop])
-                        }
-                    }
-                    Some(operator) => {
-                        waiting_operator = Some(operator);
-                        vec![EditOperation::Noop]
-                    }
-                    None => vec![EditOperation::Noop],
-                }
+        let (base_operator, object_operator, waiting_operator) = self.pop_normal_operator_stack();
+
+        let operations = if let Some(base_operator) = base_operator {
+            if let Some(operations) = self.normal_object(base_operator, object_operator, key) {
+                operations
+            } else {
+                self.normal_motion(base_operator, object_operator, key)
+                    .unwrap_or_else(|| vec![EditOperation::Noop])
             }
-            Some(base_operator @ (Operator::Delete { .. } | Operator::Yank { .. } | Operator::Change { .. })) => {
-                if let Some(operations) = self.normal_object(base_operator, None, key) {
-                    operations
-                } else {
-                    self.normal_motion(base_operator, None, key)
-                        .unwrap_or_else(|| vec![EditOperation::Noop])
-                }
-            }
-            None => vec![EditOperation::Noop],
+        } else {
+            vec![EditOperation::Noop]
         };
 
         self.clear_operator();

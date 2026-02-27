@@ -1,0 +1,13 @@
+{
+  "name": "shift_t_not_found_noop",
+  "initial_text": "abcdef",
+  "initial_cursor": 5,
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "t", "shift": true },
+    { "type": "key", "key": "z" }
+  ],
+  "expected_text": "abcdef",
+  "expected_cursor": 5,
+  "expected_mode": "normal"
+}

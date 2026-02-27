@@ -79,6 +79,10 @@ private final class BridgeHarness {
         }
     }
 
+    var snapshotDescription: String {
+        "text=\(text.debugDescription), cursor=\(cursor), mode=\(mode.rawValue)"
+    }
+
     private func apply(_ operations: [EditOperation]) {
         for operation in operations {
             switch operation {
@@ -158,14 +162,30 @@ final class BridgeScenarioTests: XCTestCase {
                 mode: initialMode
             )
 
-            for step in scenario.steps {
+            var trace: [String] = ["start -> \(harness.snapshotDescription)"]
+
+            for (index, step) in scenario.steps.enumerated() {
                 harness.run(step: step)
+                trace.append("step \(index) \(renderStep(step)) -> \(harness.snapshotDescription)")
             }
 
-            XCTAssertEqual(harness.text, scenario.expectedText, "text mismatch: \(scenario.name)")
-            XCTAssertEqual(harness.cursor, scenario.expectedCursor, "cursor mismatch: \(scenario.name)")
-            XCTAssertEqual(harness.mode, scenario.expectedMode == "normal" ? .normal : .insert, "mode mismatch: \(scenario.name)")
+            let expectedMode: EditorMode = scenario.expectedMode == "normal" ? .normal : .insert
+            let diagnostics = "scenario=\(scenario.name)\n\(trace.joined(separator: "\n"))"
+
+            XCTAssertEqual(harness.text, scenario.expectedText, "text mismatch\n\(diagnostics)")
+            XCTAssertEqual(harness.cursor, scenario.expectedCursor, "cursor mismatch\n\(diagnostics)")
+            XCTAssertEqual(harness.mode, expectedMode, "mode mismatch\n\(diagnostics)")
         }
+    }
+
+    private func renderStep(_ step: BridgeScenario.Step) -> String {
+        if step.type == "key" {
+            return "key(\(step.key ?? ""), shift=\(step.shift ?? false), ctrl=\(step.control ?? false), opt=\(step.option ?? false), cmd=\(step.command ?? false))"
+        }
+        if step.type == "text" {
+            return "text(\((step.text ?? "").debugDescription))"
+        }
+        return step.type
     }
 
     private func loadScenarios() throws -> [BridgeScenario] {
