@@ -80,6 +80,12 @@ enum PendingObjectOperator {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+enum PendingOperatorToken {
+    Operator(PendingOperatorState),
+    Object(PendingObjectOperator),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 struct Snapshot {
     text: String,
     cursor: usize,
@@ -90,8 +96,7 @@ pub struct Engine {
     pub text: String,
     pub cursor: usize,
     pub mode: Mode,
-    pending_operator: Option<PendingOperatorState>,
-    pending_object_operator: Option<PendingObjectOperator>,
+    pending_operators: Vec<PendingOperatorToken>,
     pending_count: Option<usize>,
     waiting_for_second_g: bool,
     waiting_for_register: bool,
@@ -111,8 +116,7 @@ impl Default for Engine {
             text: String::new(),
             cursor: 0,
             mode: Mode::Insert,
-            pending_operator: None,
-            pending_object_operator: None,
+            pending_operators: Vec::new(),
             pending_count: None,
             waiting_for_second_g: false,
             waiting_for_register: false,
@@ -218,8 +222,7 @@ impl Engine {
     }
 
     fn reset_pending_state(&mut self) {
-        self.pending_operator = None;
-        self.pending_object_operator = None;
+        self.pending_operators.clear();
         self.pending_count = None;
         self.waiting_for_second_g = false;
         self.waiting_for_register = false;
