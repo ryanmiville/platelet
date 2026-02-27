@@ -1,4 +1,5 @@
 use crate::{
+    normal_ops::{ObjectOperation, ObjectScope},
     EditOperation, Engine, InsertRepeatOrigin, Mode, PendingOperator, PendingOperatorState,
     RepeatableChange,
 };
@@ -175,9 +176,10 @@ impl Engine {
 
             if let Some(object_kind) = pending_text_object
                 && let Some(object) = crate::text_objects::object_from_key(key.as_str())
+                && let Some(scope) = ObjectScope::from_pending_kind(object_kind)
+                && let Some(operation) = ObjectOperation::from_pending(pending_operator.clone(), object, scope)
             {
-                let around = object_kind == 'a';
-                return self.apply_pending_operator_object(pending_operator, around, object);
+                return self.apply_object_operation(operation);
             }
 
             let operations = match (pending_operator.operator, pending_text_object, key.as_str()) {
