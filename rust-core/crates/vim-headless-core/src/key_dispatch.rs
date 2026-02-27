@@ -1,6 +1,5 @@
 use crate::{
-    EditOperation, Engine, FindMotion, InsertRepeatOrigin, Mode, Operator, PendingFindOperator,
-    RepeatableChange,
+    EditOperation, Engine, InsertRepeatOrigin, Mode, Operator, RepeatableChange,
 };
 
 impl Engine {
@@ -16,30 +15,12 @@ impl Engine {
             return vec![EditOperation::Noop];
         }
 
-        if self.waiting_for_find_motion.is_some() {
-            if key == "escape" {
-                self.waiting_for_find_motion = None;
-                self.pending_count = None;
-                return vec![EditOperation::Noop];
-            }
-            let Some(target) = key.chars().next() else {
-                self.waiting_for_find_motion = None;
-                self.pending_count = None;
-                return vec![EditOperation::Noop];
-            };
-            return self.apply_pending_find_motion(target);
+        if let Some(operations) = self.handle_pending_find_input(&key) {
+            return operations;
         }
 
-        if let Some(pending_find_operator) = self.waiting_for_find_operator.take() {
-            if key == "escape" {
-                self.pending_count = None;
-                return vec![EditOperation::Noop];
-            }
-            let Some(target) = key.chars().next() else {
-                self.pending_count = None;
-                return vec![EditOperation::Noop];
-            };
-            return self.apply_pending_find_operator(pending_find_operator, target);
+        if let Some(operations) = self.handle_pending_find_operator_input(&key) {
+            return operations;
         }
 
         let uppercase_alpha = key.len() == 1
@@ -202,25 +183,12 @@ impl Engine {
                 let Some(operator) = self.maybe_pop_operator() else {
                     return vec![EditOperation::Noop];
                 };
-                let motion = if key == "f" {
-                    if shift {
-                        FindMotion::BackwardTo
-                    } else {
-                        FindMotion::ForwardTo
-                    }
-                } else if shift {
-                    FindMotion::BackwardAfter
-                } else {
-                    FindMotion::ForwardBefore
+                let Some(motion) = Self::parse_find_motion_key(key.as_str(), shift) else {
+                    self.push_operator(operator);
+                    return vec![EditOperation::Noop];
                 };
                 let motion_count = self.take_count_or_one();
-                self.waiting_for_find_operator = Some(PendingFindOperator {
-                    operator,
-                    motion,
-                    count: motion_count,
-                });
-                self.clear_operator();
-                return vec![EditOperation::Noop];
+                return self.begin_operator_find_motion(operator, motion, motion_count);
             }
             self.pending_count = None;
             return self.normal_operator(key.as_str());
@@ -280,18 +248,14 @@ impl Engine {
                 self.move_word_end(count)
             }
             "f" => {
-                let motion = if shift {
-                    FindMotion::BackwardTo
-                } else {
-                    FindMotion::ForwardTo
+                let Some(motion) = Self::parse_find_motion_key("f", shift) else {
+                    return vec![EditOperation::Noop];
                 };
                 self.begin_find_motion(motion)
             }
             "t" => {
-                let motion = if shift {
-                    FindMotion::BackwardAfter
-                } else {
-                    FindMotion::ForwardBefore
+                let Some(motion) = Self::parse_find_motion_key("t", shift) else {
+                    return vec![EditOperation::Noop];
                 };
                 self.begin_find_motion(motion)
             }

@@ -1,0 +1,10 @@
+{
+  "name": "t_count_overshoot_noop",
+  "initial_state": "aˇbcabc",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "5" },
+    { "type": "key", "key": "t" },
+    { "type": "key", "key": "a" }
+  ]
+}

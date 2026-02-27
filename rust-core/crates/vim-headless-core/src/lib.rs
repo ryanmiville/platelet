@@ -80,6 +80,7 @@ pub(crate) enum FindMotion {
 pub(crate) struct LastFind {
     motion: FindMotion,
     target: char,
+    found_offset: usize,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]

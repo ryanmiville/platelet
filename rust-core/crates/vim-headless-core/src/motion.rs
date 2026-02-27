@@ -4,10 +4,67 @@ use crate::{
         next_char_offset, offset_for_column, previous_char_offset,
     },
     word_targets::{next_word_end_target, next_word_start_target, previous_word_start_target},
-    EditOperation, Engine, FindMotion, LastFind,
+    EditOperation, Engine, FindMotion, LastFind, Operator, PendingFindOperator,
 };
 
 impl Engine {
+    pub(crate) fn parse_find_motion_key(key: &str, shift: bool) -> Option<FindMotion> {
+        match (key, shift) {
+            ("f", false) => Some(FindMotion::ForwardTo),
+            ("f", true) => Some(FindMotion::BackwardTo),
+            ("t", false) => Some(FindMotion::ForwardBefore),
+            ("t", true) => Some(FindMotion::BackwardAfter),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn handle_pending_find_input(&mut self, key: &str) -> Option<Vec<EditOperation>> {
+        if self.waiting_for_find_motion.is_none() {
+            return None;
+        }
+
+        if key == "escape" {
+            self.waiting_for_find_motion = None;
+            self.pending_count = None;
+            return Some(vec![EditOperation::Noop]);
+        }
+
+        let target = key.chars().next()?;
+        Some(self.apply_pending_find_motion(target))
+    }
+
+    pub(crate) fn handle_pending_find_operator_input(
+        &mut self,
+        key: &str,
+    ) -> Option<Vec<EditOperation>> {
+        let pending_find_operator = self.waiting_for_find_operator.take()?;
+        if key == "escape" {
+            self.pending_count = None;
+            return Some(vec![EditOperation::Noop]);
+        }
+
+        let Some(target) = key.chars().next() else {
+            self.pending_count = None;
+            return Some(vec![EditOperation::Noop]);
+        };
+        Some(self.apply_pending_find_operator(pending_find_operator, target))
+    }
+
+    pub(crate) fn begin_operator_find_motion(
+        &mut self,
+        operator: Operator,
+        motion: FindMotion,
+        count: usize,
+    ) -> Vec<EditOperation> {
+        self.waiting_for_find_operator = Some(PendingFindOperator {
+            operator,
+            motion,
+            count,
+        });
+        self.clear_operator();
+        vec![EditOperation::Noop]
+    }
+
     pub(crate) fn begin_find_motion(&mut self, motion: FindMotion) -> Vec<EditOperation> {
         self.waiting_for_find_motion = Some(motion);
         vec![EditOperation::Noop]
@@ -30,7 +87,13 @@ impl Engine {
         } else {
             last_find.motion
         };
-        self.find_motion(motion, last_find.target, count.max(1), false)
+        self.find_motion_from_search_cursor(
+            motion,
+            last_find.target,
+            count.max(1),
+            true,
+            last_find.found_offset,
+        )
     }
 
     pub(crate) fn find_target_index(
@@ -65,10 +128,22 @@ impl Engine {
         count: usize,
         record_last_find: bool,
     ) -> Vec<EditOperation> {
+        self.find_motion_from_search_cursor(motion, target, count, record_last_find, self.cursor)
+    }
+
+    fn find_motion_from_search_cursor(
+        &mut self,
+        motion: FindMotion,
+        target: char,
+        count: usize,
+        record_last_find: bool,
+        initial_search_cursor: usize,
+    ) -> Vec<EditOperation> {
         let mut cursor = self.cursor;
-        let mut search_cursor = self.cursor;
+        let mut search_cursor = initial_search_cursor;
         let line_start = line_start_offset(&self.text, self.cursor);
         let line_end = line_end_offset(&self.text, self.cursor);
+        let mut last_found_offset = None;
 
         for _ in 0..count.max(1) {
             let found = match motion {
@@ -83,6 +158,7 @@ impl Engine {
             let Some(found_offset) = found else {
                 return vec![EditOperation::Noop];
             };
+            last_found_offset = Some(found_offset);
 
             cursor = match motion {
                 FindMotion::ForwardTo | FindMotion::BackwardTo => found_offset,
@@ -97,7 +173,11 @@ impl Engine {
         self.cursor = cursor;
         self.clamp_cursor_for_mode();
         if record_last_find {
-            self.last_find = Some(LastFind { motion, target });
+            self.last_find = Some(LastFind {
+                motion,
+                target,
+                found_offset: last_found_offset.unwrap_or(self.cursor),
+            });
         }
         vec![EditOperation::SetCursor { index: self.cursor }]
     }

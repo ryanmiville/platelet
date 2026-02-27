@@ -1,0 +1,9 @@
+{
+  "name": "F_not_found_noop",
+  "initial_state": "abcdˇef",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "F" },
+    { "type": "key", "key": "z" }
+  ]
+}
