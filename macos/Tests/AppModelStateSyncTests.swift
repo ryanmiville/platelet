@@ -143,6 +143,60 @@ final class AppModelStateSyncTests: XCTestCase {
         XCTAssertEqual(model.mode, .normal)
     }
 
+    func testRegisterPrefixDoesNotLeakAcrossVisualEscape() {
+        guard let bridge = RustEditorCoreBridge() else {
+            XCTFail("failed to init RustEditorCoreBridge")
+            return
+        }
+        let model = AppModel(
+            bridge: bridge,
+            storageURL: temporaryStorageURL(),
+            persistenceEnabled: false
+        )
+
+        model.setTextFromUI("one two", cursor: 0)
+        _ = model.handleKeyPress(key("escape"))
+
+        _ = model.handleKeyPress(key("\""))
+        _ = model.handleKeyPress(key("a"))
+        _ = model.handleKeyPress(key("v"))
+        _ = model.handleKeyPress(key("escape"))
+
+        _ = model.handleKeyPress(key("y"))
+        _ = model.handleKeyPress(key("w"))
+        _ = model.handleKeyPress(key("\""))
+        _ = model.handleKeyPress(key("a"))
+        _ = model.handleKeyPress(key("p"))
+
+        XCTAssertEqual(model.text, "one two")
+        XCTAssertEqual(model.cursorIndex, 0)
+        XCTAssertEqual(model.mode, .normal)
+    }
+
+    func testInvalidVisualObjectKeyThenEscapeResetsCleanly() {
+        guard let bridge = RustEditorCoreBridge() else {
+            XCTFail("failed to init RustEditorCoreBridge")
+            return
+        }
+        let model = AppModel(
+            bridge: bridge,
+            storageURL: temporaryStorageURL(),
+            persistenceEnabled: false
+        )
+
+        model.setTextFromUI("\"abc\" x", cursor: 1)
+        _ = model.handleKeyPress(key("escape"))
+
+        _ = model.handleKeyPress(key("v"))
+        _ = model.handleKeyPress(key("i"))
+        _ = model.handleKeyPress(key("z"))
+        _ = model.handleKeyPress(key("escape"))
+
+        XCTAssertEqual(model.text, "\"abc\" x")
+        XCTAssertEqual(model.mode, .normal)
+        XCTAssertNil(model.selection)
+    }
+
     private func key(_ key: String, shift: Bool = false, control: Bool = false) -> KeyPressEvent {
         KeyPressEvent(key: key, shift: shift, control: control, option: false, command: false)
     }

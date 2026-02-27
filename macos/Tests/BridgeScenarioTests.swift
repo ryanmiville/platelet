@@ -57,6 +57,7 @@ private final class BridgeHarness {
                 option: false,
                 command: false
             )))
+            apply(bridge.setBufferText(text, cursor: cursor))
         }
     }
 
@@ -148,12 +149,11 @@ private final class BridgeHarness {
 
 final class BridgeScenarioTests: XCTestCase {
     func testBridgeScenarios() throws {
-        guard let bridge = RustEditorCoreBridge() else {
-            XCTFail("failed to init RustEditorCoreBridge")
-            return
-        }
-
         for scenario in try loadScenarios() {
+            guard let bridge = RustEditorCoreBridge() else {
+                XCTFail("failed to init RustEditorCoreBridge: \(scenario.name)")
+                return
+            }
             let initialMode: EditorMode = scenario.initialMode == "normal" ? .normal : .insert
             let harness = BridgeHarness(
                 bridge: bridge,

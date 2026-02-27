@@ -172,15 +172,18 @@ When deviating, keep the algorithm and state machine behavior equivalent wheneve
     - extracted key normalization into `macos/Sources/KeyMapping.swift`
     - added table-driven key-mapping tests (`KeyMappingTests`) for special keys and default character passthrough
     - upgraded bridge scenario test diagnostics with per-step state traces for faster triage
-16. Expanded Swift bridge scenario coverage from baseline set to 38 fixtures:
+16. Expanded Swift bridge scenario coverage from baseline set to 40 fixtures:
     - added shifted operator-find, count+find, register-prefix, quote-object, mode-transition, and boundary/not-found chains
     - validated expanded suite under `swift test --package-path macos` and `scripts/test-bridge-fast`
 17. Added AppModel adapter state-sync tests:
-    - `AppModelStateSyncTests` now covers visual-selection clear on escape, selection clear on non-visual cursor updates, and register-prefixed find chain flow through `AppModel`
+    - `AppModelStateSyncTests` now covers visual-selection/visual-line clear on escape, visual-line delete/change transitions, selection clear on non-visual cursor updates, and register-prefixed find chain flow through `AppModel`
     - added test-friendly AppModel init options (`storageURL`, `persistenceEnabled`) to avoid filesystem coupling in tests
 18. Added explicit event-path key translation coverage:
     - extracted `KeyEventTranslator` to translate keycode/modifiers into `KeyPressEvent`
     - added `KeyEventTranslatorTests` for shifted punctuation and special-key modifier propagation
+19. Stabilized bridge scenario runner isolation:
+    - fresh `RustEditorCoreBridge` per scenario in `BridgeScenarioTests`
+    - normal-mode scenario bootstrap now restores requested cursor after initial escape setup
 
 ## Phase A Status: Completed
 

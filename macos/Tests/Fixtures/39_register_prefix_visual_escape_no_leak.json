@@ -1,0 +1,20 @@
+{
+  "name": "register_prefix_visual_escape_no_leak",
+  "initial_text": "one two",
+  "initial_cursor": 0,
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "\"" },
+    { "type": "key", "key": "a" },
+    { "type": "key", "key": "v" },
+    { "type": "key", "key": "escape" },
+    { "type": "key", "key": "y" },
+    { "type": "key", "key": "w" },
+    { "type": "key", "key": "\"" },
+    { "type": "key", "key": "a" },
+    { "type": "key", "key": "p" }
+  ],
+  "expected_text": "one two",
+  "expected_cursor": 0,
+  "expected_mode": "normal"
+}
