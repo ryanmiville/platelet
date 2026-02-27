@@ -1,11 +1,11 @@
 {
-  "name": "dot_repeat_dfx",
-  "initial_state": "aˇbcde abcde",
+  "name": "dot_repeat_dFx",
+  "initial_state": "abcdeˇf abcdef",
   "initial_mode": "normal",
   "steps": [
     { "type": "key", "key": "d" },
-    { "type": "key", "key": "f" },
-    { "type": "key", "key": "d" },
+    { "type": "key", "key": "F" },
+    { "type": "key", "key": "c" },
     { "type": "key", "key": "w" },
     { "type": "key", "key": "." }
   ]

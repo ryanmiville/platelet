@@ -1,11 +1,11 @@
 {
-  "name": "d2fx_count",
-  "initial_state": "aˇbcbdbef",
+  "name": "d2Fx_count",
+  "initial_state": "abcaXbYˇbZ",
   "initial_mode": "normal",
   "steps": [
     { "type": "key", "key": "d" },
     { "type": "key", "key": "2" },
-    { "type": "key", "key": "f" },
+    { "type": "key", "key": "F" },
     { "type": "key", "key": "b" }
   ]
 }

@@ -165,8 +165,18 @@ impl Engine {
         let Some((start, end)) = self.find_motion_range(motion, target, operator_count, motion_count) else {
             return vec![EditOperation::Noop];
         };
+        let effective_count = operator_count.max(1).saturating_mul(motion_count.max(1));
+        let Some(found) = self.find_target_index(motion, target, effective_count) else {
+            return vec![EditOperation::Noop];
+        };
         self.write_yank_register(self.text[start..end].to_string(), false);
-        vec![EditOperation::Noop]
+        self.cursor = match motion {
+            FindMotion::ForwardTo | FindMotion::BackwardTo => found,
+            FindMotion::ForwardBefore => previous_char_offset(&self.text, found).unwrap_or(self.cursor),
+            FindMotion::BackwardAfter => next_char_offset(&self.text, found).unwrap_or(found),
+        };
+        self.clamp_cursor_for_mode();
+        vec![EditOperation::SetCursor { index: self.cursor }]
     }
 
     fn delete_range_charwise(&mut self, start: usize, end: usize) -> Vec<EditOperation> {
@@ -194,7 +204,7 @@ impl Engine {
     ) -> Option<(usize, usize)> {
         let effective_count = operator_count.max(1).saturating_mul(motion_count.max(1));
         let found = self.find_target_index(motion, target, effective_count)?;
-        let cursor_end = next_char_offset(&self.text, self.cursor).unwrap_or(self.text.len());
+        let cursor_end_exclusive = self.cursor.min(self.text.len());
 
         match motion {
             FindMotion::ForwardTo => {
@@ -203,12 +213,13 @@ impl Engine {
             }
             FindMotion::ForwardBefore => Some((self.cursor, found.max(self.cursor))),
             FindMotion::BackwardTo => {
-                let start = found.min(self.cursor);
-                Some((start, cursor_end.max(start)))
+                let start = found.min(cursor_end_exclusive);
+                Some((start, cursor_end_exclusive.max(start)))
             }
             FindMotion::BackwardAfter => {
                 let start = next_char_offset(&self.text, found).unwrap_or(found);
-                Some((start.min(cursor_end), cursor_end.max(start)))
+                let start = start.min(cursor_end_exclusive);
+                Some((start, cursor_end_exclusive.max(start)))
             }
         }
     }

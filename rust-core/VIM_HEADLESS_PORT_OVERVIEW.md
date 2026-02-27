@@ -76,7 +76,7 @@ The oracle loop is the main confidence engine. We prefer shipping behavior chang
 
 ### Current parity snapshot
 
-- Oracle cases: **124/124 passing**
+- Oracle cases: **130/130 passing**
 - Core unit tests: **37/37 passing**
 - FFI wrapper tests: **2/2 passing**
 
@@ -134,7 +134,7 @@ When deviating, keep the algorithm and state machine behavior equivalent wheneve
    - words, delimiters, quotes, paragraphs, sentences
 4. Added repeat support for object-driven changes/deletes where needed.
 5. Fixed bridge-facing key behavior issue (`A`/`I` in app) via uppercase normalization + correct register capture order.
-6. Expanded oracle suite from early baseline to **124** passing cases.
+6. Expanded oracle suite from early baseline to **130** passing cases.
 7. Completed Phase A hardening slice for object/repeat edge cases:
    - added escaped-quote, counted-object, mixed-nested-delimiter, and dot-repeat object parity cases
    - fixed count-aware delimiter object targeting (`d2i(`, `c2a{` class)
@@ -155,12 +155,17 @@ When deviating, keep the algorithm and state machine behavior equivalent wheneve
     - normal-mode `f/F/t/T` + `;`/`,` repeat
     - operator-pending find motions (`d/c/y` + `f/F/t/T`)
     - repeat support for operator-find edits (`.` parity via typed replay intents)
+12. Hardened find-motion edge behavior under oracle:
+    - not-found no-op behavior
+    - line-boundary stop behavior
+    - count overshoot no-op behavior
+    - reverse/forward repeat interplay after `t/T` + `;`/`,`
 
 ## Phase A Status: Completed
 
 - Added oracle coverage for escaped quotes, count-heavy objects, mixed nested delimiters, and missing object dot-repeat flows.
 - Closed parity gaps discovered by new cases (counted delimiter object depth + quote around-change repeat semantics).
-- Current full loop status: oracle **124/124**, core **37/37**, wrapper **2/2**.
+- Current full loop status: oracle **130/130**, core **37/37**, wrapper **2/2**.
 
 ## Next Phase B: Zed-Lift Pass (Now Feasible)
 

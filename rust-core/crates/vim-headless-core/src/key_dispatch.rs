@@ -183,7 +183,7 @@ impl Engine {
                 let Some(operator) = self.maybe_pop_operator() else {
                     return vec![EditOperation::Noop];
                 };
-                let Some(motion) = Self::parse_find_motion_key(key.as_str(), shift) else {
+                let Some(motion) = Self::find_motion_from_key(key.as_str(), shift) else {
                     self.push_operator(operator);
                     return vec![EditOperation::Noop];
                 };
@@ -248,13 +248,13 @@ impl Engine {
                 self.move_word_end(count)
             }
             "f" => {
-                let Some(motion) = Self::parse_find_motion_key("f", shift) else {
+                let Some(motion) = Self::find_motion_from_key("f", shift) else {
                     return vec![EditOperation::Noop];
                 };
                 self.begin_find_motion(motion)
             }
             "t" => {
-                let Some(motion) = Self::parse_find_motion_key("t", shift) else {
+                let Some(motion) = Self::find_motion_from_key("t", shift) else {
                     return vec![EditOperation::Noop];
                 };
                 self.begin_find_motion(motion)

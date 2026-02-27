@@ -1,11 +1,11 @@
 {
-  "name": "yfx_then_p",
-  "initial_state": "aˇbcde",
+  "name": "yFx_then_p",
+  "initial_state": "abcdeˇf",
   "initial_mode": "normal",
   "steps": [
     { "type": "key", "key": "y" },
-    { "type": "key", "key": "f" },
-    { "type": "key", "key": "d" },
+    { "type": "key", "key": "F" },
+    { "type": "key", "key": "c" },
     { "type": "key", "key": "p" }
   ]
 }

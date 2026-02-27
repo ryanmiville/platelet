@@ -8,7 +8,7 @@ use crate::{
 };
 
 impl Engine {
-    pub(crate) fn parse_find_motion_key(key: &str, shift: bool) -> Option<FindMotion> {
+    pub(crate) fn find_motion_from_key(key: &str, shift: bool) -> Option<FindMotion> {
         match (key, shift) {
             ("f", false) => Some(FindMotion::ForwardTo),
             ("f", true) => Some(FindMotion::BackwardTo),

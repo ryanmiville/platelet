@@ -398,20 +398,20 @@ pub(crate) fn sentence_object_range(
 
     if !around
         && count == 1
-        && let Some((space_start, space_end)) = sentence_gap_range(text, clamped)
+        && let Some((space_start, space_end)) = sentence_separating_whitespace_range(text, clamped)
     {
         return Some((space_start, space_end));
     }
 
-    let start = sentence_start(text, clamped);
-    let mut end = sentence_end(text, clamped)?;
+    let start = start_of_sentence(text, clamped);
+    let mut end = end_of_sentence(text, clamped)?;
 
     if around {
         for _ in 1..count.max(1) {
-            let Some(next_start) = next_sentence_start(text, end) else {
+            let Some(next_start) = start_of_next_sentence(text, end) else {
                 break;
             };
-            let Some(next_end) = sentence_end(text, next_start) else {
+            let Some(next_end) = end_of_sentence(text, next_start) else {
                 break;
             };
             end = next_end;
@@ -419,7 +419,7 @@ pub(crate) fn sentence_object_range(
     } else {
         let mut remaining_units = count.max(1).saturating_sub(1);
         while remaining_units > 0 {
-            let whitespace_end = next_sentence_start(text, end).unwrap_or(text.len());
+            let whitespace_end = start_of_next_sentence(text, end).unwrap_or(text.len());
             if whitespace_end > end {
                 end = whitespace_end;
                 remaining_units = remaining_units.saturating_sub(1);
@@ -428,7 +428,7 @@ pub(crate) fn sentence_object_range(
                 }
             }
 
-            let Some(next_end) = sentence_end(text, end) else {
+            let Some(next_end) = end_of_sentence(text, end) else {
                 break;
             };
             end = next_end;
@@ -475,7 +475,7 @@ pub(crate) fn sentence_object_range(
     Some((around_start, around_end.max(around_start)))
 }
 
-fn sentence_gap_range(text: &str, cursor: usize) -> Option<(usize, usize)> {
+fn sentence_separating_whitespace_range(text: &str, cursor: usize) -> Option<(usize, usize)> {
     if !char_at_offset(text, cursor)
         .is_some_and(|character| character.is_whitespace() && character != '\n')
     {
@@ -541,7 +541,7 @@ fn next_non_whitespace_offset(text: &str, from: usize) -> Option<usize> {
     None
 }
 
-fn sentence_start(text: &str, from: usize) -> usize {
+fn start_of_sentence(text: &str, from: usize) -> usize {
     let mut start = None;
     let mut previous_end = from;
     let mut scan = Some(from);
@@ -562,7 +562,7 @@ fn sentence_start(text: &str, from: usize) -> usize {
     start.unwrap_or(previous_end)
 }
 
-fn next_sentence_start(text: &str, from: usize) -> Option<usize> {
+fn start_of_next_sentence(text: &str, from: usize) -> Option<usize> {
     let mut cursor = from;
     while let Some(character) = char_at_offset(text, cursor) {
         if !character.is_whitespace() {
@@ -574,7 +574,7 @@ fn next_sentence_start(text: &str, from: usize) -> Option<usize> {
     None
 }
 
-fn sentence_end(text: &str, from: usize) -> Option<usize> {
+fn end_of_sentence(text: &str, from: usize) -> Option<usize> {
     let mut cursor = from;
     loop {
         let character = char_at_offset(text, cursor)?;
