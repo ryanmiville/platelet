@@ -1,0 +1,10 @@
+{
+  "name": "di_double_quote_escaped",
+  "initial_state": "say \"he\\\"lˇlo\" now",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "d" },
+    { "type": "key", "key": "i" },
+    { "type": "key", "key": "\"" }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "name": "vi_sentence_then_delete",
+  "initial_state": "One. Twˇo! Three?",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "v" },
+    { "type": "key", "key": "i" },
+    { "type": "key", "key": "s" },
+    { "type": "key", "key": "d" }
+  ]
+}

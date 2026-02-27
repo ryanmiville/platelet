@@ -1,0 +1,12 @@
+{
+  "name": "ci_sentence_insert_escape",
+  "initial_state": "One. Twˇo! Three?",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "c" },
+    { "type": "key", "key": "i" },
+    { "type": "key", "key": "s" },
+    { "type": "text", "text": "ZZ" },
+    { "type": "key", "key": "escape" }
+  ]
+}

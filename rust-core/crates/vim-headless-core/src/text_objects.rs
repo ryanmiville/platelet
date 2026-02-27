@@ -171,49 +171,45 @@ pub(crate) fn delimiter_object_range(
     open_delimiter: char,
     close_delimiter: char,
 ) -> Option<(usize, usize)> {
-    let (open, close) = find_enclosing_pair(text, cursor, open_delimiter, close_delimiter)?;
+    let (open, close) = find_enclosing_pair(text, cursor, open_delimiter, close_delimiter)
+        .or_else(|| find_next_pair_from(text, cursor, open_delimiter, close_delimiter))?;
     if around {
-        let mut start = open;
-        let mut end = next_char_offset(text, close).unwrap_or(text.len());
-
-        let left_whitespace = previous_char_offset(text, open)
-            .and_then(|offset| char_at_offset(text, offset))
-            .is_some_and(|character| character.is_whitespace() && character != '\n');
-        let right_whitespace = char_at_offset(text, end)
-            .is_some_and(|character| character.is_whitespace() && character != '\n');
-
-        if left_whitespace && right_whitespace {
-            if let Some(previous) = previous_char_offset(text, open) {
-                start = previous;
-            }
-        } else if right_whitespace {
-            while let Some(character) = char_at_offset(text, end) {
-                if !character.is_whitespace() || character == '\n' {
-                    break;
-                }
-                let Some(next) = next_char_offset(text, end) else {
-                    end = text.len();
-                    break;
-                };
-                end = next;
-            }
-        } else {
-            while let Some(previous) = previous_char_offset(text, start) {
-                let Some(character) = char_at_offset(text, previous) else {
-                    break;
-                };
-                if !character.is_whitespace() || character == '\n' {
-                    break;
-                }
-                start = previous;
-            }
-        }
-
-        return Some((start, end.max(start)));
+        let end = next_char_offset(text, close).unwrap_or(text.len());
+        return Some((open, end.max(open)));
     }
 
     let start = next_char_offset(text, open).unwrap_or(open);
     Some((start, close.max(start)))
+}
+
+fn find_next_pair_from(
+    text: &str,
+    cursor: usize,
+    open: char,
+    close: char,
+) -> Option<(usize, usize)> {
+    if text.is_empty() {
+        return None;
+    }
+
+    let mut scan = cursor.min(text.len().saturating_sub(1));
+    loop {
+        if char_at_offset(text, scan) == Some(open)
+            && let Some(match_close) = find_matching_close(text, scan, open, close)
+        {
+            return Some((scan, match_close));
+        }
+
+        let Some(next) = next_char_offset(text, scan) else {
+            break;
+        };
+        if next >= text.len() {
+            break;
+        }
+        scan = next;
+    }
+
+    None
 }
 
 pub(crate) fn quote_object_range(
@@ -311,6 +307,103 @@ pub(crate) fn paragraph_object_range(
     Some((line_start, end.max(line_start)))
 }
 
+pub(crate) fn sentence_object_range(
+    text: &str,
+    cursor: usize,
+    around: bool,
+    _count: usize,
+) -> Option<(usize, usize)> {
+    if text.is_empty() {
+        return None;
+    }
+
+    let clamped = cursor.min(text.len().saturating_sub(1));
+    let start = sentence_start(text, clamped);
+    let end = sentence_end(text, clamped)?;
+    if start >= end {
+        return None;
+    }
+
+    if !around {
+        return Some((start, end));
+    }
+
+    let mut around_start = start;
+    let mut around_end = end;
+
+    let right_whitespace = char_at_offset(text, around_end)
+        .is_some_and(|character| character.is_whitespace() && character != '\n');
+    if right_whitespace {
+        while let Some(character) = char_at_offset(text, around_end) {
+            if !character.is_whitespace() || character == '\n' {
+                break;
+            }
+            let Some(next) = next_char_offset(text, around_end) else {
+                around_end = text.len();
+                break;
+            };
+            around_end = next;
+        }
+    } else {
+        while let Some(previous) = previous_char_offset(text, around_start) {
+            let Some(character) = char_at_offset(text, previous) else {
+                break;
+            };
+            if !character.is_whitespace() || character == '\n' {
+                break;
+            }
+            around_start = previous;
+        }
+    }
+
+    Some((around_start, around_end.max(around_start)))
+}
+
+fn sentence_start(text: &str, from: usize) -> usize {
+    let mut cursor = from;
+    while let Some(previous) = previous_char_offset(text, cursor) {
+        let Some(character) = char_at_offset(text, previous) else {
+            break;
+        };
+        if is_sentence_delimiter(character) {
+            let mut start = next_char_offset(text, previous).unwrap_or(text.len());
+            while let Some(space) = char_at_offset(text, start) {
+                if !space.is_whitespace() || space == '\n' {
+                    break;
+                }
+                let Some(next) = next_char_offset(text, start) else {
+                    return text.len();
+                };
+                start = next;
+            }
+            return start;
+        }
+        cursor = previous;
+    }
+    0
+}
+
+fn sentence_end(text: &str, from: usize) -> Option<usize> {
+    let mut cursor = from;
+    loop {
+        let character = char_at_offset(text, cursor)?;
+        if is_sentence_delimiter(character) {
+            return Some(next_char_offset(text, cursor).unwrap_or(text.len()));
+        }
+        let Some(next) = next_char_offset(text, cursor) else {
+            return Some(text.len());
+        };
+        if next >= text.len() {
+            return Some(text.len());
+        }
+        cursor = next;
+    }
+}
+
+fn is_sentence_delimiter(character: char) -> bool {
+    matches!(character, '.' | '!' | '?')
+}
+
 fn is_blank_line(text: &str, line_start: usize, line_end: usize) -> bool {
     text[line_start..line_end].chars().all(|character| character.is_whitespace())
 }
@@ -337,7 +430,7 @@ fn next_line_start(text: &str, current_line_end: usize) -> Option<usize> {
 
 fn find_quote_left(text: &str, start: usize, quote: char) -> Option<usize> {
     let mut cursor = start;
-    if char_at_offset(text, cursor) == Some(quote) {
+    if char_at_offset(text, cursor) == Some(quote) && !is_escaped_quote(text, cursor) {
         return Some(cursor);
     }
 
@@ -345,7 +438,7 @@ fn find_quote_left(text: &str, start: usize, quote: char) -> Option<usize> {
         if char_at_offset(text, previous) == Some('\n') {
             break;
         }
-        if char_at_offset(text, previous) == Some(quote) {
+        if char_at_offset(text, previous) == Some(quote) && !is_escaped_quote(text, previous) {
             return Some(previous);
         }
         cursor = previous;
@@ -356,7 +449,7 @@ fn find_quote_left(text: &str, start: usize, quote: char) -> Option<usize> {
 
 fn find_quote_right(text: &str, start: usize, quote: char) -> Option<usize> {
     let mut cursor = start;
-    if char_at_offset(text, cursor) == Some(quote) {
+    if char_at_offset(text, cursor) == Some(quote) && !is_escaped_quote(text, cursor) {
         return Some(cursor);
     }
 
@@ -367,13 +460,28 @@ fn find_quote_right(text: &str, start: usize, quote: char) -> Option<usize> {
         if char_at_offset(text, next) == Some('\n') {
             break;
         }
-        if char_at_offset(text, next) == Some(quote) {
+        if char_at_offset(text, next) == Some(quote) && !is_escaped_quote(text, next) {
             return Some(next);
         }
         cursor = next;
     }
 
     None
+}
+
+fn is_escaped_quote(text: &str, offset: usize) -> bool {
+    let mut backslash_count = 0usize;
+    let mut cursor = offset;
+
+    while let Some(previous) = previous_char_offset(text, cursor) {
+        if char_at_offset(text, previous) != Some('\\') {
+            break;
+        }
+        backslash_count += 1;
+        cursor = previous;
+    }
+
+    backslash_count % 2 == 1
 }
 
 fn find_enclosing_pair(text: &str, cursor: usize, open: char, close: char) -> Option<(usize, usize)> {

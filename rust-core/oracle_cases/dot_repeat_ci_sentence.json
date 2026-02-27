@@ -1,0 +1,14 @@
+{
+  "name": "dot_repeat_ci_sentence",
+  "initial_state": "One. Twˇo! Three?",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "c" },
+    { "type": "key", "key": "i" },
+    { "type": "key", "key": "s" },
+    { "type": "text", "text": "ZZ" },
+    { "type": "key", "key": "escape" },
+    { "type": "key", "key": "w" },
+    { "type": "key", "key": "." }
+  ]
+}

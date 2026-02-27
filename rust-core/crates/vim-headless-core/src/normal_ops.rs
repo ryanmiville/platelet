@@ -10,6 +10,87 @@ use crate::{
 };
 
 impl Engine {
+    pub(crate) fn delete_sentence_object(
+        &mut self,
+        around: bool,
+        count: usize,
+    ) -> Vec<EditOperation> {
+        let Some((start, end)) =
+            crate::text_objects::sentence_object_range(&self.text, self.cursor, around, count)
+        else {
+            return vec![EditOperation::Noop];
+        };
+        if start >= end {
+            return vec![EditOperation::Noop];
+        }
+
+        self.push_undo_snapshot();
+        let removed_text = self.text[start..end].to_string();
+        self.text.replace_range(start..end, "");
+        self.write_delete_register(removed_text, false);
+        self.cursor = start.min(self.text.len());
+        self.clamp_cursor_for_mode();
+
+        vec![
+            EditOperation::Delete { start, end },
+            EditOperation::SetCursor { index: self.cursor },
+        ]
+    }
+
+    pub(crate) fn change_sentence_object_internal(
+        &mut self,
+        around: bool,
+        count: usize,
+        record_insert: bool,
+    ) -> Vec<EditOperation> {
+        let Some((start, end)) =
+            crate::text_objects::sentence_object_range(&self.text, self.cursor, around, count)
+        else {
+            return vec![EditOperation::Noop];
+        };
+        if start >= end {
+            return vec![EditOperation::Noop];
+        }
+
+        self.push_undo_snapshot();
+        let removed_text = self.text[start..end].to_string();
+        self.text.replace_range(start..end, "");
+        self.write_delete_register(removed_text, false);
+        self.cursor = start.min(self.text.len());
+
+        self.mode = Mode::Insert;
+        self.visual_anchor = None;
+        if record_insert {
+            self.start_insert_recording(InsertRepeatOrigin::ChangeSentenceObject { around, count });
+        }
+
+        vec![
+            EditOperation::Delete { start, end },
+            EditOperation::SetCursor { index: self.cursor },
+            EditOperation::SetMode {
+                mode: self.mode.clone(),
+            },
+        ]
+    }
+
+    pub(crate) fn yank_sentence_object(
+        &mut self,
+        around: bool,
+        count: usize,
+    ) -> Vec<EditOperation> {
+        let Some((start, end)) =
+            crate::text_objects::sentence_object_range(&self.text, self.cursor, around, count)
+        else {
+            return vec![EditOperation::Noop];
+        };
+        if start >= end {
+            return vec![EditOperation::Noop];
+        }
+
+        self.write_yank_register(self.text[start..end].to_string(), false);
+        vec![EditOperation::Noop]
+    }
+
     pub(crate) fn delete_paragraph_object(
         &mut self,
         around: bool,

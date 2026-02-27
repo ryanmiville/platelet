@@ -14,6 +14,11 @@ pub(crate) enum RepeatableChange {
         around: bool,
         count: usize,
     },
+    DeleteDelimitedObject {
+        around: bool,
+        open: char,
+        close: char,
+    },
     DeleteLines {
         count: usize,
     },
@@ -58,6 +63,10 @@ pub(crate) enum InsertRepeatOrigin {
         quote: char,
     },
     ChangeParagraphObject {
+        around: bool,
+        count: usize,
+    },
+    ChangeSentenceObject {
         around: bool,
         count: usize,
     },
@@ -115,6 +124,11 @@ impl Engine {
             RepeatableChange::DeleteWordObject { around, count } => {
                 self.delete_word_object(around, count)
             }
+            RepeatableChange::DeleteDelimitedObject {
+                around,
+                open,
+                close,
+            } => self.delete_delimited_object(around, open, close),
             RepeatableChange::DeleteLines { count } => self.delete_current_lines(count),
             RepeatableChange::DeleteToLineEnd { count } => self.delete_to_line_end(count),
             RepeatableChange::PasteAfter => self.paste_after(),
@@ -158,6 +172,9 @@ impl Engine {
             } => self.change_quote_object_internal(around, count, quote, false),
             InsertRepeatOrigin::ChangeParagraphObject { around, count } => {
                 self.change_paragraph_object_internal(around, count, false)
+            }
+            InsertRepeatOrigin::ChangeSentenceObject { around, count } => {
+                self.change_sentence_object_internal(around, count, false)
             }
             InsertRepeatOrigin::ChangeLines { count } => {
                 self.change_current_lines_internal(count, false)
