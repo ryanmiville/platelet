@@ -3,6 +3,71 @@ import XCTest
 
 @MainActor
 final class AppModelStateSyncTests: XCTestCase {
+    func testVisualLineSelectionClearsOnEscape() {
+        guard let bridge = RustEditorCoreBridge() else {
+            XCTFail("failed to init RustEditorCoreBridge")
+            return
+        }
+        let model = AppModel(
+            bridge: bridge,
+            storageURL: temporaryStorageURL(),
+            persistenceEnabled: false
+        )
+
+        model.setTextFromUI("a\nb\nc\n", cursor: 2)
+        _ = model.handleKeyPress(key("escape"))
+        _ = model.handleKeyPress(key("v", shift: true))
+
+        XCTAssertEqual(model.mode, .visualLine)
+        XCTAssertNotNil(model.selection)
+
+        _ = model.handleKeyPress(key("escape"))
+        XCTAssertEqual(model.mode, .normal)
+        XCTAssertNil(model.selection)
+    }
+
+    func testVisualLineDeleteClearsSelectionAndReturnsNormal() {
+        guard let bridge = RustEditorCoreBridge() else {
+            XCTFail("failed to init RustEditorCoreBridge")
+            return
+        }
+        let model = AppModel(
+            bridge: bridge,
+            storageURL: temporaryStorageURL(),
+            persistenceEnabled: false
+        )
+
+        model.setTextFromUI("a\nb\nc\n", cursor: 2)
+        _ = model.handleKeyPress(key("escape"))
+        _ = model.handleKeyPress(key("v", shift: true))
+        _ = model.handleKeyPress(key("d"))
+
+        XCTAssertEqual(model.text, "b\nc\n")
+        XCTAssertEqual(model.mode, .normal)
+        XCTAssertNil(model.selection)
+    }
+
+    func testVisualLineChangeEntersInsertAndClearsSelection() {
+        guard let bridge = RustEditorCoreBridge() else {
+            XCTFail("failed to init RustEditorCoreBridge")
+            return
+        }
+        let model = AppModel(
+            bridge: bridge,
+            storageURL: temporaryStorageURL(),
+            persistenceEnabled: false
+        )
+
+        model.setTextFromUI("a\nb\nc\n", cursor: 2)
+        _ = model.handleKeyPress(key("escape"))
+        _ = model.handleKeyPress(key("v", shift: true))
+        _ = model.handleKeyPress(key("c"))
+
+        XCTAssertEqual(model.text, "b\nc\n")
+        XCTAssertEqual(model.mode, .insert)
+        XCTAssertNil(model.selection)
+    }
+
     func testVisualSelectionClearsOnEscape() {
         guard let bridge = RustEditorCoreBridge() else {
             XCTFail("failed to init RustEditorCoreBridge")

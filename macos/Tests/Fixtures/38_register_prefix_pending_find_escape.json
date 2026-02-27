@@ -1,0 +1,17 @@
+{
+  "name": "register_prefix_pending_find_escape",
+  "initial_text": "ab cd",
+  "initial_cursor": 0,
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "\"" },
+    { "type": "key", "key": "a" },
+    { "type": "key", "key": "d" },
+    { "type": "key", "key": "f" },
+    { "type": "key", "key": "escape" },
+    { "type": "key", "key": "w" }
+  ],
+  "expected_text": "ab cd",
+  "expected_cursor": 3,
+  "expected_mode": "normal"
+}

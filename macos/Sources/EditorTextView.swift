@@ -31,13 +31,7 @@ struct EditorTextView: NSViewRepresentable {
         textView.delegate = context.coordinator
         textView.string = text
         textView.onKeyDown = { event in
-            let keyEvent = KeyPressEvent(
-                key: KeyMapping.keyName(for: event),
-                shift: event.modifierFlags.contains(.shift),
-                control: event.modifierFlags.contains(.control),
-                option: event.modifierFlags.contains(.option),
-                command: event.modifierFlags.contains(.command)
-            )
+            let keyEvent = KeyEventTranslator.keyPressEvent(for: event)
             return onKeyPress(keyEvent)
         }
 

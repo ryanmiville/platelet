@@ -22,3 +22,27 @@ enum KeyMapping {
         keyName(keyCode: event.keyCode, charactersIgnoringModifiers: event.charactersIgnoringModifiers)
     }
 }
+
+enum KeyEventTranslator {
+    static func keyPressEvent(
+        keyCode: UInt16,
+        charactersIgnoringModifiers: String?,
+        modifierFlags: NSEvent.ModifierFlags
+    ) -> KeyPressEvent {
+        KeyPressEvent(
+            key: KeyMapping.keyName(keyCode: keyCode, charactersIgnoringModifiers: charactersIgnoringModifiers),
+            shift: modifierFlags.contains(.shift),
+            control: modifierFlags.contains(.control),
+            option: modifierFlags.contains(.option),
+            command: modifierFlags.contains(.command)
+        )
+    }
+
+    static func keyPressEvent(for event: NSEvent) -> KeyPressEvent {
+        keyPressEvent(
+            keyCode: event.keyCode,
+            charactersIgnoringModifiers: event.charactersIgnoringModifiers,
+            modifierFlags: event.modifierFlags
+        )
+    }
+}
