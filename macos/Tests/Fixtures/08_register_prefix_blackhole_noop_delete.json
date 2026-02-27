@@ -1,0 +1,16 @@
+{
+  "name": "register_prefix_blackhole_noop_delete",
+  "initial_text": "abc",
+  "initial_cursor": 0,
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "\"" },
+    { "type": "key", "key": "_" },
+    { "type": "key", "key": "d" },
+    { "type": "key", "key": "f" },
+    { "type": "key", "key": "z" }
+  ],
+  "expected_text": "abc",
+  "expected_cursor": 0,
+  "expected_mode": "normal"
+}

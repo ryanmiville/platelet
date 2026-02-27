@@ -1,0 +1,12 @@
+{
+  "name": "escape_to_normal",
+  "initial_text": "",
+  "initial_cursor": 0,
+  "initial_mode": "insert",
+  "steps": [
+    { "type": "key", "key": "escape" }
+  ],
+  "expected_text": "",
+  "expected_cursor": 0,
+  "expected_mode": "normal"
+}

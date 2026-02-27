@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cargo build --manifest-path rust-core/Cargo.toml
+swift test --package-path macos
+for case_path in \
+  rust-core/oracle_cases/dfx_basic.json \
+  rust-core/oracle_cases/dFx_basic.json \
+  rust-core/oracle_cases/cTx_insert_escape.json \
+  rust-core/oracle_cases/semicolon_after_t_forward.json \
+  rust-core/oracle_cases/f_forward_multibyte_basic.json \
+  rust-core/oracle_cases/register_named_dfx_then_paste.json; do
+  cargo run --manifest-path rust-core/Cargo.toml --features oracle-neovim --bin vim_oracle -- "$case_path"
+done

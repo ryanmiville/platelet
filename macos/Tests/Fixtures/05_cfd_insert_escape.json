@@ -1,0 +1,16 @@
+{
+  "name": "cfd_insert_escape",
+  "initial_text": "abcdef",
+  "initial_cursor": 0,
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "c" },
+    { "type": "key", "key": "f" },
+    { "type": "key", "key": "d" },
+    { "type": "text", "text": "Q" },
+    { "type": "key", "key": "escape" }
+  ],
+  "expected_text": "Qef",
+  "expected_cursor": 0,
+  "expected_mode": "normal"
+}

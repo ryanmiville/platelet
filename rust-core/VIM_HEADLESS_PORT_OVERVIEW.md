@@ -164,6 +164,10 @@ When deviating, keep the algorithm and state machine behavior equivalent wheneve
     - multibyte find + operator + dot-repeat cases
     - reverse operator-find (`dF`/`dT`/`cT`/`yF`) count/repeat/register coverage
     - black-hole + named register behavior under find-operator flows
+14. Added fast Swift bridge feedback loop (no app launch required):
+    - Swift FFI scenario test harness driving real `RustEditorCoreBridge`
+    - fixture-driven bridge scenarios under `macos/Tests/Fixtures`
+    - one-command loop script `scripts/test-bridge-fast` running Swift tests + bridge-sensitive Rust oracle subset
 
 ## Phase A Status: Completed
 
@@ -187,8 +191,9 @@ When deviating, keep the algorithm and state machine behavior equivalent wheneve
 
 ## Next Phase D: Host Adapter Hardening
 
-1. Add focused integration tests around Swift bridge key translation and mode transitions.
-2. Keep FFI boundary stable and minimal.
+1. Expand Swift bridge scenario coverage (shifted keys, register chains, object disambiguation, find/repeat chains).
+2. Add pure key-mapping tests by extracting key normalization into a testable helper.
+3. Keep FFI boundary stable and minimal.
 
 ## Guidance for Future Agent Sessions
 

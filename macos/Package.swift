@@ -22,5 +22,21 @@ let package = Package(
                 .linkedLibrary("rymi_notes_core"),
             ]
         ),
+        .testTarget(
+            name: "RyMiNotesAppTests",
+            dependencies: ["RyMiNotesApp"],
+            path: "Tests",
+            resources: [
+                .process("Fixtures"),
+            ],
+            linkerSettings: [
+                .unsafeFlags([
+                    "-L../rust-core/target/debug",
+                    "-Xlinker", "-rpath",
+                    "-Xlinker", "../rust-core/target/debug",
+                ]),
+                .linkedLibrary("rymi_notes_core"),
+            ]
+        ),
     ]
 )
