@@ -1,5 +1,5 @@
 use crate::{
-    EditOperation, Engine, InsertRepeatOrigin, Mode, Operator, RepeatableChange,
+    EditOperation, Engine, FindMotion, InsertRepeatOrigin, Mode, Operator, RepeatableChange,
 };
 
 impl Engine {
@@ -13,6 +13,20 @@ impl Engine {
             self.waiting_for_register = false;
             self.selected_register = key.chars().next();
             return vec![EditOperation::Noop];
+        }
+
+        if self.waiting_for_find_motion.is_some() {
+            if key == "escape" {
+                self.waiting_for_find_motion = None;
+                self.pending_count = None;
+                return vec![EditOperation::Noop];
+            }
+            let Some(target) = key.chars().next() else {
+                self.waiting_for_find_motion = None;
+                self.pending_count = None;
+                return vec![EditOperation::Noop];
+            };
+            return self.apply_pending_find_motion(target);
         }
 
         let uppercase_alpha = key.len() == 1
@@ -225,6 +239,30 @@ impl Engine {
             "e" => {
                 let count = self.take_count_or_one();
                 self.move_word_end(count)
+            }
+            "f" => {
+                let motion = if shift {
+                    FindMotion::BackwardTo
+                } else {
+                    FindMotion::ForwardTo
+                };
+                self.begin_find_motion(motion)
+            }
+            "t" => {
+                let motion = if shift {
+                    FindMotion::BackwardAfter
+                } else {
+                    FindMotion::ForwardBefore
+                };
+                self.begin_find_motion(motion)
+            }
+            ";" => {
+                let count = self.take_count_or_one();
+                self.repeat_find_motion(false, count)
+            }
+            "," => {
+                let count = self.take_count_or_one();
+                self.repeat_find_motion(true, count)
             }
             "0" => {
                 self.pending_count = None;

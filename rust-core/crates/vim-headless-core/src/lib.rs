@@ -68,6 +68,20 @@ enum Operator {
     Object { around: bool },
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub(crate) enum FindMotion {
+    ForwardTo,
+    ForwardBefore,
+    BackwardTo,
+    BackwardAfter,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub(crate) struct LastFind {
+    motion: FindMotion,
+    target: char,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 struct Snapshot {
     text: String,
@@ -82,12 +96,14 @@ pub struct Engine {
     pending_operators: Vec<Operator>,
     pending_count: Option<usize>,
     waiting_for_second_g: bool,
+    waiting_for_find_motion: Option<FindMotion>,
     waiting_for_register: bool,
     pending_visual_object: Option<char>,
     selected_register: Option<char>,
     registers: Registers,
     visual_anchor: Option<usize>,
     last_change: Option<RepeatableChange>,
+    last_find: Option<LastFind>,
     insert_recording: Option<InsertRecording>,
     undo_stack: Vec<Snapshot>,
     redo_stack: Vec<Snapshot>,
@@ -102,12 +118,14 @@ impl Default for Engine {
             pending_operators: Vec::new(),
             pending_count: None,
             waiting_for_second_g: false,
+            waiting_for_find_motion: None,
             waiting_for_register: false,
             pending_visual_object: None,
             selected_register: None,
             registers: Registers::default(),
             visual_anchor: None,
             last_change: None,
+            last_find: None,
             insert_recording: None,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
@@ -208,6 +226,7 @@ impl Engine {
         self.pending_operators.clear();
         self.pending_count = None;
         self.waiting_for_second_g = false;
+        self.waiting_for_find_motion = None;
         self.waiting_for_register = false;
         self.pending_visual_object = None;
     }

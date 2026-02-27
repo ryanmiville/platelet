@@ -1,0 +1,9 @@
+{
+  "name": "t_forward_basic",
+  "initial_state": "aˇbcabc",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "t" },
+    { "type": "key", "key": "a" }
+  ]
+}
