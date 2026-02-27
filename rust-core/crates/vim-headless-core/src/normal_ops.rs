@@ -88,6 +88,16 @@ impl ObjectOperation {
 }
 
 impl Engine {
+    pub(crate) fn normal_object(
+        &mut self,
+        pending_operator: PendingOperatorState,
+        pending_object_operator: Option<PendingObjectOperator>,
+        key: &str,
+    ) -> Option<Vec<EditOperation>> {
+        let operation = ObjectOperation::parse(pending_operator, pending_object_operator, key)?;
+        Some(self.apply_object_operation(operation))
+    }
+
     pub(crate) fn apply_object_operation(&mut self, operation: ObjectOperation) -> Vec<EditOperation> {
         let around = operation.around();
         let count = operation.count();

@@ -1,44 +1,29 @@
 use crate::{
-    normal_ops::ObjectOperation,
     EditOperation, Engine, InsertRepeatOrigin, Mode, PendingObjectOperator, PendingOperator,
-    PendingOperatorState, RepeatableChange,
+    PendingOperatorState, PendingOperatorToken, RepeatableChange,
 };
 
 impl Engine {
-    fn pending_operator_state(&self) -> Option<PendingOperatorState> {
-        match self.pending_operators.first() {
-            Some(crate::PendingOperatorToken::Operator(state)) => Some(state.clone()),
-            _ => None,
-        }
+    fn push_operator(&mut self, operator: PendingOperatorToken) {
+        self.pending_operators.push(operator);
     }
 
-    fn pending_object_operator(&self) -> Option<PendingObjectOperator> {
-        match self.pending_operators.get(1) {
-            Some(crate::PendingOperatorToken::Object(scope)) => Some(*scope),
-            _ => None,
-        }
+    fn maybe_pop_operator(&mut self) -> Option<PendingOperatorToken> {
+        self.pending_operators.pop()
     }
 
-    fn set_pending_operator_state(&mut self, state: PendingOperatorState) {
+    fn clear_operator(&mut self) {
         self.pending_operators.clear();
-        self.pending_operators
-            .push(crate::PendingOperatorToken::Operator(state));
     }
 
-    fn set_pending_object_operator(&mut self, scope: PendingObjectOperator) {
-        if self.pending_operator_state().is_none() {
-            return;
-        }
-        self.pending_operators.truncate(1);
-        self.pending_operators
-            .push(crate::PendingOperatorToken::Object(scope));
+    fn active_operator(&self) -> Option<&PendingOperatorToken> {
+        self.pending_operators.last()
     }
 
-    fn take_pending_operator_parts(&mut self) -> Option<(PendingOperatorState, Option<PendingObjectOperator>)> {
-        let pending_operator = self.pending_operator_state()?;
-        let pending_object_operator = self.pending_object_operator();
-        self.pending_operators.clear();
-        Some((pending_operator, pending_object_operator))
+    fn has_pending_base_operator(&self) -> bool {
+        self.pending_operators
+            .iter()
+            .any(|operator| matches!(operator, PendingOperatorToken::Operator(_)))
     }
 
     pub(crate) fn apply_key_press(
@@ -106,8 +91,7 @@ impl Engine {
             ];
         }
 
-        let handling_text_object =
-            self.pending_operator_state().is_some() || self.pending_visual_object.is_some();
+        let handling_text_object = self.active_operator().is_some() || self.pending_visual_object.is_some();
         if key == "\"" && !handling_text_object {
             self.waiting_for_register = true;
             return vec![EditOperation::Noop];
@@ -200,27 +184,36 @@ impl Engine {
             };
         }
 
-        if self.pending_operator_state().is_some() {
-            if self.pending_object_operator().is_none() && (key == "i" || key == "a") {
-                self.set_pending_object_operator(if key == "a" {
+        if self.has_pending_base_operator() {
+            if !matches!(self.active_operator(), Some(PendingOperatorToken::Object(_)))
+                && (key == "i" || key == "a")
+            {
+                self.push_operator(PendingOperatorToken::Object(if key == "a" {
                     PendingObjectOperator::Around
                 } else {
                     PendingObjectOperator::Inside
-                });
+                }));
                 return vec![EditOperation::Noop];
             }
 
-            let Some((pending_operator, pending_object_operator)) =
-                self.take_pending_operator_parts()
-            else {
-                return vec![EditOperation::Noop];
+            let (pending_operator, pending_object_operator) = match self.maybe_pop_operator() {
+                Some(PendingOperatorToken::Object(scope)) => match self.maybe_pop_operator() {
+                    Some(PendingOperatorToken::Operator(state)) => (state, Some(scope)),
+                    _ => {
+                        self.clear_operator();
+                        return vec![EditOperation::Noop];
+                    }
+                },
+                Some(PendingOperatorToken::Operator(state)) => (state, None),
+                None => return vec![EditOperation::Noop],
             };
+            self.clear_operator();
             self.pending_count = None;
 
-            if let Some(operation) =
-                ObjectOperation::parse(pending_operator.clone(), pending_object_operator, key.as_str())
+            if let Some(operations) =
+                self.normal_object(pending_operator.clone(), pending_object_operator, key.as_str())
             {
-                return self.apply_object_operation(operation);
+                return operations;
             }
 
             let operations =
@@ -329,18 +322,20 @@ impl Engine {
             }
             "d" => {
                 let count = self.take_count_or_one();
-                self.set_pending_operator_state(PendingOperatorState {
+                self.clear_operator();
+                self.push_operator(PendingOperatorToken::Operator(PendingOperatorState {
                     operator: PendingOperator::Delete,
                     count,
-                });
+                }));
                 vec![EditOperation::Noop]
             }
             "y" => {
                 let count = self.take_count_or_one();
-                self.set_pending_operator_state(PendingOperatorState {
+                self.clear_operator();
+                self.push_operator(PendingOperatorToken::Operator(PendingOperatorState {
                     operator: PendingOperator::Yank,
                     count,
-                });
+                }));
                 vec![EditOperation::Noop]
             }
             "c" if shift => {
@@ -349,10 +344,11 @@ impl Engine {
             }
             "c" => {
                 let count = self.take_count_or_one();
-                self.set_pending_operator_state(PendingOperatorState {
+                self.clear_operator();
+                self.push_operator(PendingOperatorToken::Operator(PendingOperatorState {
                     operator: PendingOperator::Change,
                     count,
-                });
+                }));
                 vec![EditOperation::Noop]
             }
             "p" => {
@@ -384,7 +380,7 @@ impl Engine {
             }
         }
 
-        if self.pending_operator_state().is_none() {
+        if self.active_operator().is_none() {
             self.selected_register = None;
         }
 
