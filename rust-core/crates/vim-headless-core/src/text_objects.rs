@@ -161,7 +161,17 @@ pub(crate) fn paren_object_range(
     around: bool,
     _count: usize,
 ) -> Option<(usize, usize)> {
-    let (open, close) = find_enclosing_pair(text, cursor, '(', ')')?;
+    delimiter_object_range(text, cursor, around, '(', ')')
+}
+
+pub(crate) fn delimiter_object_range(
+    text: &str,
+    cursor: usize,
+    around: bool,
+    open_delimiter: char,
+    close_delimiter: char,
+) -> Option<(usize, usize)> {
+    let (open, close) = find_enclosing_pair(text, cursor, open_delimiter, close_delimiter)?;
     if around {
         let mut start = open;
         let mut end = next_char_offset(text, close).unwrap_or(text.len());

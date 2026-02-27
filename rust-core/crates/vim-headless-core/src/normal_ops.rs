@@ -209,9 +209,28 @@ impl Engine {
         vec![EditOperation::Noop]
     }
 
-    pub(crate) fn delete_paren_object(&mut self, around: bool, count: usize) -> Vec<EditOperation> {
+    pub(crate) fn delete_paren_object(
+        &mut self,
+        around: bool,
+        _count: usize,
+    ) -> Vec<EditOperation> {
+        self.delete_delimited_object(around, '(', ')')
+    }
+
+    pub(crate) fn delete_delimited_object(
+        &mut self,
+        around: bool,
+        open_delimiter: char,
+        close_delimiter: char,
+    ) -> Vec<EditOperation> {
         let Some((start, end)) =
-            crate::text_objects::paren_object_range(&self.text, self.cursor, around, count)
+            crate::text_objects::delimiter_object_range(
+                &self.text,
+                self.cursor,
+                around,
+                open_delimiter,
+                close_delimiter,
+            )
         else {
             return vec![EditOperation::Noop];
         };
@@ -238,8 +257,25 @@ impl Engine {
         count: usize,
         record_insert: bool,
     ) -> Vec<EditOperation> {
+        self.change_delimited_object_internal(around, count, '(', ')', record_insert)
+    }
+
+    pub(crate) fn change_delimited_object_internal(
+        &mut self,
+        around: bool,
+        count: usize,
+        open_delimiter: char,
+        close_delimiter: char,
+        record_insert: bool,
+    ) -> Vec<EditOperation> {
         let Some((start, end)) =
-            crate::text_objects::paren_object_range(&self.text, self.cursor, around, count)
+            crate::text_objects::delimiter_object_range(
+                &self.text,
+                self.cursor,
+                around,
+                open_delimiter,
+                close_delimiter,
+            )
         else {
             return vec![EditOperation::Noop];
         };
@@ -256,7 +292,12 @@ impl Engine {
         self.mode = Mode::Insert;
         self.visual_anchor = None;
         if record_insert {
-            self.start_insert_recording(InsertRepeatOrigin::ChangeParenObject { around, count });
+            self.start_insert_recording(InsertRepeatOrigin::ChangeDelimitedObject {
+                around,
+                count,
+                open: open_delimiter,
+                close: close_delimiter,
+            });
         }
 
         vec![
@@ -268,9 +309,28 @@ impl Engine {
         ]
     }
 
-    pub(crate) fn yank_paren_object(&mut self, around: bool, count: usize) -> Vec<EditOperation> {
+    pub(crate) fn yank_paren_object(
+        &mut self,
+        around: bool,
+        _count: usize,
+    ) -> Vec<EditOperation> {
+        self.yank_delimited_object(around, '(', ')')
+    }
+
+    pub(crate) fn yank_delimited_object(
+        &mut self,
+        around: bool,
+        open_delimiter: char,
+        close_delimiter: char,
+    ) -> Vec<EditOperation> {
         let Some((start, end)) =
-            crate::text_objects::paren_object_range(&self.text, self.cursor, around, count)
+            crate::text_objects::delimiter_object_range(
+                &self.text,
+                self.cursor,
+                around,
+                open_delimiter,
+                close_delimiter,
+            )
         else {
             return vec![EditOperation::Noop];
         };

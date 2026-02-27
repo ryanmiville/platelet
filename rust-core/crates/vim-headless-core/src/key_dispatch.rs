@@ -10,6 +10,12 @@ impl Engine {
         shift: bool,
         control: bool,
     ) -> Vec<EditOperation> {
+        if self.waiting_for_register {
+            self.waiting_for_register = false;
+            self.selected_register = key.chars().next();
+            return vec![EditOperation::Noop];
+        }
+
         let uppercase_alpha = key.len() == 1
             && key
                 .chars()
@@ -63,12 +69,6 @@ impl Engine {
             ];
         }
 
-        if self.waiting_for_register {
-            self.waiting_for_register = false;
-            self.selected_register = key.chars().next();
-            return vec![EditOperation::Noop];
-        }
-
         let handling_text_object =
             self.pending_operator.is_some() || self.pending_visual_object.is_some();
         if key == "\"" && !handling_text_object {
@@ -86,6 +86,34 @@ impl Engine {
                     "(" => {
                         crate::text_objects::paren_object_range(&self.text, self.cursor, around, 1)
                     }
+                    ")" | "b" => crate::text_objects::delimiter_object_range(
+                        &self.text,
+                        self.cursor,
+                        around,
+                        '(',
+                        ')',
+                    ),
+                    "[" | "]" => crate::text_objects::delimiter_object_range(
+                        &self.text,
+                        self.cursor,
+                        around,
+                        '[',
+                        ']',
+                    ),
+                    "{" | "B" => crate::text_objects::delimiter_object_range(
+                        &self.text,
+                        self.cursor,
+                        around,
+                        '{',
+                        '}',
+                    ),
+                    "<" | ">" => crate::text_objects::delimiter_object_range(
+                        &self.text,
+                        self.cursor,
+                        around,
+                        '<',
+                        '>',
+                    ),
                     "\"" => crate::text_objects::quote_object_range(
                         &self.text,
                         self.cursor,
@@ -236,8 +264,40 @@ impl Engine {
                 (PendingOperator::Delete, Some('i'), "(") => {
                     self.delete_paren_object(false, pending_operator.count)
                 }
+                (PendingOperator::Delete, Some('i'), ")")
+                | (PendingOperator::Delete, Some('i'), "b") => {
+                    self.delete_delimited_object(false, '(', ')')
+                }
                 (PendingOperator::Delete, Some('a'), "(") => {
                     self.delete_paren_object(true, pending_operator.count)
+                }
+                (PendingOperator::Delete, Some('a'), ")")
+                | (PendingOperator::Delete, Some('a'), "b") => {
+                    self.delete_delimited_object(true, '(', ')')
+                }
+                (PendingOperator::Delete, Some('i'), "[")
+                | (PendingOperator::Delete, Some('i'), "]") => {
+                    self.delete_delimited_object(false, '[', ']')
+                }
+                (PendingOperator::Delete, Some('a'), "[")
+                | (PendingOperator::Delete, Some('a'), "]") => {
+                    self.delete_delimited_object(true, '[', ']')
+                }
+                (PendingOperator::Delete, Some('i'), "{")
+                | (PendingOperator::Delete, Some('i'), "B") => {
+                    self.delete_delimited_object(false, '{', '}')
+                }
+                (PendingOperator::Delete, Some('a'), "{")
+                | (PendingOperator::Delete, Some('a'), "B") => {
+                    self.delete_delimited_object(true, '{', '}')
+                }
+                (PendingOperator::Delete, Some('i'), "<")
+                | (PendingOperator::Delete, Some('i'), ">") => {
+                    self.delete_delimited_object(false, '<', '>')
+                }
+                (PendingOperator::Delete, Some('a'), "<")
+                | (PendingOperator::Delete, Some('a'), ">") => {
+                    self.delete_delimited_object(true, '<', '>')
                 }
                 (PendingOperator::Delete, Some('i'), "\"") => {
                     self.delete_quote_object(false, pending_operator.count, '"')
@@ -275,8 +335,40 @@ impl Engine {
                 (PendingOperator::Yank, Some('i'), "(") => {
                     self.yank_paren_object(false, pending_operator.count)
                 }
+                (PendingOperator::Yank, Some('i'), ")")
+                | (PendingOperator::Yank, Some('i'), "b") => {
+                    self.yank_delimited_object(false, '(', ')')
+                }
                 (PendingOperator::Yank, Some('a'), "(") => {
                     self.yank_paren_object(true, pending_operator.count)
+                }
+                (PendingOperator::Yank, Some('a'), ")")
+                | (PendingOperator::Yank, Some('a'), "b") => {
+                    self.yank_delimited_object(true, '(', ')')
+                }
+                (PendingOperator::Yank, Some('i'), "[")
+                | (PendingOperator::Yank, Some('i'), "]") => {
+                    self.yank_delimited_object(false, '[', ']')
+                }
+                (PendingOperator::Yank, Some('a'), "[")
+                | (PendingOperator::Yank, Some('a'), "]") => {
+                    self.yank_delimited_object(true, '[', ']')
+                }
+                (PendingOperator::Yank, Some('i'), "{")
+                | (PendingOperator::Yank, Some('i'), "B") => {
+                    self.yank_delimited_object(false, '{', '}')
+                }
+                (PendingOperator::Yank, Some('a'), "{")
+                | (PendingOperator::Yank, Some('a'), "B") => {
+                    self.yank_delimited_object(true, '{', '}')
+                }
+                (PendingOperator::Yank, Some('i'), "<")
+                | (PendingOperator::Yank, Some('i'), ">") => {
+                    self.yank_delimited_object(false, '<', '>')
+                }
+                (PendingOperator::Yank, Some('a'), "<")
+                | (PendingOperator::Yank, Some('a'), ">") => {
+                    self.yank_delimited_object(true, '<', '>')
                 }
                 (PendingOperator::Yank, Some('i'), "\"") => {
                     self.yank_quote_object(false, pending_operator.count, '"')
@@ -317,9 +409,57 @@ impl Engine {
                 (PendingOperator::Change, Some('i'), "(") => {
                     self.change_paren_object_internal(false, pending_operator.count, true)
                 }
+                (PendingOperator::Change, Some('i'), ")")
+                | (PendingOperator::Change, Some('i'), "b") => self
+                    .change_delimited_object_internal(
+                        false,
+                        pending_operator.count,
+                        '(',
+                        ')',
+                        true,
+                    ),
                 (PendingOperator::Change, Some('a'), "(") => {
                     self.change_paren_object_internal(true, pending_operator.count, true)
                 }
+                (PendingOperator::Change, Some('a'), ")")
+                | (PendingOperator::Change, Some('a'), "b") => self
+                    .change_delimited_object_internal(true, pending_operator.count, '(', ')', true),
+                (PendingOperator::Change, Some('i'), "[")
+                | (PendingOperator::Change, Some('i'), "]") => self
+                    .change_delimited_object_internal(
+                        false,
+                        pending_operator.count,
+                        '[',
+                        ']',
+                        true,
+                    ),
+                (PendingOperator::Change, Some('a'), "[")
+                | (PendingOperator::Change, Some('a'), "]") => self
+                    .change_delimited_object_internal(true, pending_operator.count, '[', ']', true),
+                (PendingOperator::Change, Some('i'), "{")
+                | (PendingOperator::Change, Some('i'), "B") => self
+                    .change_delimited_object_internal(
+                        false,
+                        pending_operator.count,
+                        '{',
+                        '}',
+                        true,
+                    ),
+                (PendingOperator::Change, Some('a'), "{")
+                | (PendingOperator::Change, Some('a'), "B") => self
+                    .change_delimited_object_internal(true, pending_operator.count, '{', '}', true),
+                (PendingOperator::Change, Some('i'), "<")
+                | (PendingOperator::Change, Some('i'), ">") => self
+                    .change_delimited_object_internal(
+                        false,
+                        pending_operator.count,
+                        '<',
+                        '>',
+                        true,
+                    ),
+                (PendingOperator::Change, Some('a'), "<")
+                | (PendingOperator::Change, Some('a'), ">") => self
+                    .change_delimited_object_internal(true, pending_operator.count, '<', '>', true),
                 (PendingOperator::Change, Some('i'), "\"") => {
                     self.change_quote_object_internal(false, pending_operator.count, '"', true)
                 }

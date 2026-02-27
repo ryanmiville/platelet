@@ -46,6 +46,12 @@ pub(crate) enum InsertRepeatOrigin {
         around: bool,
         count: usize,
     },
+    ChangeDelimitedObject {
+        around: bool,
+        count: usize,
+        open: char,
+        close: char,
+    },
     ChangeQuoteObject {
         around: bool,
         count: usize,
@@ -139,6 +145,12 @@ impl Engine {
             InsertRepeatOrigin::ChangeParenObject { around, count } => {
                 self.change_paren_object_internal(around, count, false)
             }
+            InsertRepeatOrigin::ChangeDelimitedObject {
+                around,
+                count,
+                open,
+                close,
+            } => self.change_delimited_object_internal(around, count, open, close, false),
             InsertRepeatOrigin::ChangeQuoteObject {
                 around,
                 count,
