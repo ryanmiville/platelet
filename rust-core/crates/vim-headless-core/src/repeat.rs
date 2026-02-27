@@ -14,6 +14,10 @@ pub(crate) enum RepeatableChange {
         around: bool,
         count: usize,
     },
+    DeleteSentenceObject {
+        around: bool,
+        count: usize,
+    },
     DeleteDelimitedObject {
         around: bool,
         open: char,
@@ -123,6 +127,9 @@ impl Engine {
             RepeatableChange::DeleteWords { count } => self.delete_words_from_cursor(count),
             RepeatableChange::DeleteWordObject { around, count } => {
                 self.delete_word_object(around, count)
+            }
+            RepeatableChange::DeleteSentenceObject { around, count } => {
+                self.delete_sentence_object(around, count)
             }
             RepeatableChange::DeleteDelimitedObject {
                 around,

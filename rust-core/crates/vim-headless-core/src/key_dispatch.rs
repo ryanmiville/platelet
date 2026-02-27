@@ -382,9 +382,17 @@ impl Engine {
                     self.delete_paragraph_object(true, pending_operator.count)
                 }
                 (PendingOperator::Delete, Some('i'), "s") => {
+                    self.set_last_change(RepeatableChange::DeleteSentenceObject {
+                        around: false,
+                        count: pending_operator.count,
+                    });
                     self.delete_sentence_object(false, pending_operator.count)
                 }
                 (PendingOperator::Delete, Some('a'), "s") => {
+                    self.set_last_change(RepeatableChange::DeleteSentenceObject {
+                        around: true,
+                        count: pending_operator.count,
+                    });
                     self.delete_sentence_object(true, pending_operator.count)
                 }
                 (PendingOperator::Yank, None, "y") => {

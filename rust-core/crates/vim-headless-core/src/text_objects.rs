@@ -318,6 +318,13 @@ pub(crate) fn sentence_object_range(
     }
 
     let clamped = cursor.min(text.len().saturating_sub(1));
+
+    if !around
+        && let Some((space_start, space_end)) = sentence_gap_range(text, clamped)
+    {
+        return Some((space_start, space_end));
+    }
+
     let start = sentence_start(text, clamped);
     let end = sentence_end(text, clamped)?;
     if start >= end {
@@ -357,6 +364,72 @@ pub(crate) fn sentence_object_range(
     }
 
     Some((around_start, around_end.max(around_start)))
+}
+
+fn sentence_gap_range(text: &str, cursor: usize) -> Option<(usize, usize)> {
+    if !char_at_offset(text, cursor)
+        .is_some_and(|character| character.is_whitespace() && character != '\n')
+    {
+        return None;
+    }
+
+    let mut start = cursor;
+    while let Some(previous) = previous_char_offset(text, start) {
+        let Some(character) = char_at_offset(text, previous) else {
+            break;
+        };
+        if !character.is_whitespace() || character == '\n' {
+            break;
+        }
+        start = previous;
+    }
+
+    let mut end = cursor;
+    while let Some(character) = char_at_offset(text, end) {
+        if !character.is_whitespace() || character == '\n' {
+            break;
+        }
+        let Some(next) = next_char_offset(text, end) else {
+            end = text.len();
+            break;
+        };
+        end = next;
+    }
+
+    let previous_non_whitespace = previous_non_whitespace_offset(text, start)?;
+    if !char_at_offset(text, previous_non_whitespace).is_some_and(is_sentence_delimiter) {
+        return None;
+    }
+
+    if next_non_whitespace_offset(text, start).is_none() {
+        return None;
+    }
+
+    Some((start, end.max(start)))
+}
+
+fn previous_non_whitespace_offset(text: &str, from: usize) -> Option<usize> {
+    let mut cursor = from;
+    while let Some(previous) = previous_char_offset(text, cursor) {
+        let character = char_at_offset(text, previous)?;
+        if !character.is_whitespace() {
+            return Some(previous);
+        }
+        cursor = previous;
+    }
+    None
+}
+
+fn next_non_whitespace_offset(text: &str, from: usize) -> Option<usize> {
+    let mut cursor = from;
+    while let Some(character) = char_at_offset(text, cursor) {
+        if !character.is_whitespace() {
+            return Some(cursor);
+        }
+        let next = next_char_offset(text, cursor)?;
+        cursor = next;
+    }
+    None
 }
 
 fn sentence_start(text: &str, from: usize) -> usize {
