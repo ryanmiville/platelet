@@ -1,4 +1,5 @@
 use crate::{
+    PendingObjectOperator,
     PendingOperator,
     PendingOperatorState,
     RepeatableChange,
@@ -20,6 +21,13 @@ pub(crate) enum ObjectScope {
 }
 
 impl ObjectScope {
+    fn from_pending_operator(kind: PendingObjectOperator) -> Self {
+        match kind {
+            PendingObjectOperator::Inside => Self::Inside,
+            PendingObjectOperator::Around => Self::Around,
+        }
+    }
+
     fn around(self) -> bool {
         matches!(self, Self::Around)
     }
@@ -41,6 +49,16 @@ pub(crate) struct ObjectOperation {
 }
 
 impl ObjectOperation {
+    pub(crate) fn parse(
+        pending_operator: PendingOperatorState,
+        pending_object_operator: Option<PendingObjectOperator>,
+        key: &str,
+    ) -> Option<Self> {
+        let scope = pending_object_operator.map(ObjectScope::from_pending_operator)?;
+        let object = crate::text_objects::object_from_key(key)?;
+        Self::from_pending(pending_operator, object, scope)
+    }
+
     pub(crate) fn from_pending(
         pending_operator: PendingOperatorState,
         object: crate::text_objects::Object,

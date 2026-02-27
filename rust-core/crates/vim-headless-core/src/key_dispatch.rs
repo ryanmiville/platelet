@@ -1,5 +1,5 @@
 use crate::{
-    normal_ops::{ObjectOperation, ObjectScope},
+    normal_ops::ObjectOperation,
     EditOperation, Engine, InsertRepeatOrigin, Mode, PendingObjectOperator, PendingOperator,
     PendingOperatorState, RepeatableChange,
 };
@@ -178,12 +178,8 @@ impl Engine {
             self.pending_operator = None;
             self.pending_count = None;
 
-            if let Some(scope) = pending_object_operator.map(|kind| match kind {
-                PendingObjectOperator::Inside => ObjectScope::Inside,
-                PendingObjectOperator::Around => ObjectScope::Around,
-            })
-                && let Some(object) = crate::text_objects::object_from_key(key.as_str())
-                && let Some(operation) = ObjectOperation::from_pending(pending_operator.clone(), object, scope)
+            if let Some(operation) =
+                ObjectOperation::parse(pending_operator.clone(), pending_object_operator, key.as_str())
             {
                 return self.apply_object_operation(operation);
             }
