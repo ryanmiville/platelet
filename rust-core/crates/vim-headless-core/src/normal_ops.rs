@@ -110,7 +110,7 @@ impl Engine {
                         if let Some(operations) = self.normal_object(base_operator, object_operator, key) {
                             operations
                         } else {
-                            self.normal_motion_or_line_op(base_operator, object_operator, key)
+                            self.normal_motion(base_operator, object_operator, key)
                                 .unwrap_or_else(|| vec![EditOperation::Noop])
                         }
                     }
@@ -125,7 +125,7 @@ impl Engine {
                 if let Some(operations) = self.normal_object(base_operator, None, key) {
                     operations
                 } else {
-                    self.normal_motion_or_line_op(base_operator, None, key)
+                    self.normal_motion(base_operator, None, key)
                         .unwrap_or_else(|| vec![EditOperation::Noop])
                 }
             }
@@ -133,18 +133,21 @@ impl Engine {
         };
 
         self.clear_operator();
+        // Keep unknown operator token to match Zed stack discipline as surface grows.
         if let Some(operator) = waiting_operator {
             self.push_operator(operator);
         }
         operations
     }
 
-    pub(crate) fn normal_motion_or_line_op(
+    pub(crate) fn normal_motion(
         &mut self,
         base_operator: Operator,
         object_operator: Option<Operator>,
         key: &str,
     ) -> Option<Vec<EditOperation>> {
+        // Headless divergence: motion+line operators are resolved from string keys,
+        // not Zed action types.
         if object_operator.is_some() {
             return None;
         }

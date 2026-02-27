@@ -76,7 +76,7 @@ The oracle loop is the main confidence engine. We prefer shipping behavior chang
 
 ### Current parity snapshot
 
-- Oracle cases: **94/94 passing**
+- Oracle cases: **109/109 passing**
 - Core unit tests: **37/37 passing**
 - FFI wrapper tests: **2/2 passing**
 
@@ -134,25 +134,37 @@ When deviating, keep the algorithm and state machine behavior equivalent wheneve
    - words, delimiters, quotes, paragraphs, sentences
 4. Added repeat support for object-driven changes/deletes where needed.
 5. Fixed bridge-facing key behavior issue (`A`/`I` in app) via uppercase normalization + correct register capture order.
-6. Expanded oracle suite from early baseline to **94** passing cases.
+6. Expanded oracle suite from early baseline to **109** passing cases.
 7. Completed Phase A hardening slice for object/repeat edge cases:
    - added escaped-quote, counted-object, mixed-nested-delimiter, and dot-repeat object parity cases
    - fixed count-aware delimiter object targeting (`d2i(`, `c2a{` class)
    - fixed dot-repeat parity for quote around-change and whitespace behavior
+8. Landed major Phase B Zed-lift structure pass:
+   - replaced ad-hoc pending operator state with typed Zed-shaped operator stack (`Delete/Yank/Change/Object`)
+   - moved object/non-object operator execution into `normal_ops` with `normal_object` / `normal_operator` routing
+   - reduced `key_dispatch` to mostly key parsing + state transitions
+9. Lifted text-object internals closer to Zed helper flow:
+   - added unified `surrounding_markers_*` path for delimiter/quote object targeting and whitespace policy
+   - reworked paragraph selection to run-based model closer to Zed `paragraph` behavior
+   - improved sentence boundary detection (fillers + double-newline boundary) and around-word whitespace-between-words behavior
+10. Added and fixed regressions via oracle-first edge packs:
+   - sentence fillers/count/insert-repeat cases
+   - `aw` whitespace + first-word-indent edge cases
+   - multiline inner-delimiter trim + dot-repeat parity cases
 
 ## Phase A Status: Completed
 
 - Added oracle coverage for escaped quotes, count-heavy objects, mixed nested delimiters, and missing object dot-repeat flows.
 - Closed parity gaps discovered by new cases (counted delimiter object depth + quote around-change repeat semantics).
-- Current full loop status: oracle **94/94**, core **37/37**, wrapper **2/2**.
+- Current full loop status: oracle **109/109**, core **37/37**, wrapper **2/2**.
 
 ## Next Phase B: Zed-Lift Pass (Now Feasible)
 
-1. Identify hot modules with largest custom logic vs Zed:
-   - `text_objects.rs`
-   - object dispatch branches in `key_dispatch.rs`
-2. Replace custom helpers with Zed-shaped helper flow where possible, preserving behavior under oracle.
-3. Keep host adapters only at unavoidable boundaries (no Zed runtime types in core).
+1. Continue line-shape alignment with Zed:
+   - `text_objects.rs` helper ordering/naming polish for easier side-by-side with `zed/crates/vim/src/object.rs`
+   - `normal_ops.rs` routing flow polish for easier side-by-side with `zed/crates/vim/src/normal.rs`
+2. Keep host adapters only at unavoidable boundaries (no Zed runtime types in core).
+3. Preserve oracle green after each slice; add edge cases first for any semantic changes.
 
 ## Next Phase C: Search/Find and Macro Surface
 

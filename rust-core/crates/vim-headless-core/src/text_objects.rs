@@ -319,8 +319,8 @@ pub(crate) fn quote_object_range(
     let clamped = cursor.min(text.len().saturating_sub(1));
     let (mut open, mut close) = surrounding_markers_pair(text, clamped, false, quote, quote)?;
     for _ in 1..count.max(1) {
-        open = find_quote_left_strict(text, open, quote)?;
-        close = find_quote_right_strict(text, close, quote)?;
+        open = find_quote_left_in_line(text, open, quote, false)?;
+        close = find_quote_right_in_line(text, close, quote, false)?;
     }
     surrounding_markers_range(text, open, close, around, false, quote, quote)
 }
@@ -698,27 +698,11 @@ fn next_line_start(text: &str, current_line_end: usize) -> Option<usize> {
     Some(current_line_end + 1)
 }
 
-fn find_quote_left(text: &str, start: usize, quote: char) -> Option<usize> {
+fn find_quote_left_in_line(text: &str, start: usize, quote: char, include_start: bool) -> Option<usize> {
     let mut cursor = start;
-    if char_at_offset(text, cursor) == Some(quote) && !is_escaped_quote(text, cursor) {
+    if include_start && char_at_offset(text, cursor) == Some(quote) && !is_escaped_quote(text, cursor) {
         return Some(cursor);
     }
-
-    while let Some(previous) = previous_char_offset(text, cursor) {
-        if char_at_offset(text, previous) == Some('\n') {
-            break;
-        }
-        if char_at_offset(text, previous) == Some(quote) && !is_escaped_quote(text, previous) {
-            return Some(previous);
-        }
-        cursor = previous;
-    }
-
-    None
-}
-
-fn find_quote_left_strict(text: &str, start: usize, quote: char) -> Option<usize> {
-    let mut cursor = start;
     while let Some(previous) = previous_char_offset(text, cursor) {
         if char_at_offset(text, previous) == Some('\n') {
             break;
@@ -731,30 +715,11 @@ fn find_quote_left_strict(text: &str, start: usize, quote: char) -> Option<usize
     None
 }
 
-fn find_quote_right(text: &str, start: usize, quote: char) -> Option<usize> {
+fn find_quote_right_in_line(text: &str, start: usize, quote: char, include_start: bool) -> Option<usize> {
     let mut cursor = start;
-    if char_at_offset(text, cursor) == Some(quote) && !is_escaped_quote(text, cursor) {
+    if include_start && char_at_offset(text, cursor) == Some(quote) && !is_escaped_quote(text, cursor) {
         return Some(cursor);
     }
-
-    while let Some(next) = next_char_offset(text, cursor) {
-        if next >= text.len() {
-            break;
-        }
-        if char_at_offset(text, next) == Some('\n') {
-            break;
-        }
-        if char_at_offset(text, next) == Some(quote) && !is_escaped_quote(text, next) {
-            return Some(next);
-        }
-        cursor = next;
-    }
-
-    None
-}
-
-fn find_quote_right_strict(text: &str, start: usize, quote: char) -> Option<usize> {
-    let mut cursor = start;
     while let Some(next) = next_char_offset(text, cursor) {
         if next >= text.len() {
             break;
@@ -772,17 +737,17 @@ fn find_quote_right_strict(text: &str, start: usize, quote: char) -> Option<usiz
 
 fn find_quote_pair(text: &str, cursor: usize, quote: char) -> Option<(usize, usize)> {
     if char_at_offset(text, cursor) == Some(quote) && !is_escaped_quote(text, cursor) {
-        if let Some(right) = find_quote_right_strict(text, cursor, quote) {
+        if let Some(right) = find_quote_right_in_line(text, cursor, quote, false) {
             return Some((cursor, right));
         }
-        if let Some(left) = find_quote_left_strict(text, cursor, quote) {
+        if let Some(left) = find_quote_left_in_line(text, cursor, quote, false) {
             return Some((left, cursor));
         }
         return None;
     }
 
-    let open = find_quote_left(text, cursor, quote)?;
-    let close = find_quote_right(text, cursor, quote)?;
+    let open = find_quote_left_in_line(text, cursor, quote, true)?;
+    let close = find_quote_right_in_line(text, cursor, quote, true)?;
     Some((open, close))
 }
 
