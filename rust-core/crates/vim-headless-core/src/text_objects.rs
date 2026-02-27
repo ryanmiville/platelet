@@ -306,68 +306,59 @@ pub(crate) fn paragraph_object_range(
     text: &str,
     cursor: usize,
     around: bool,
-    _count: usize,
+    count: usize,
 ) -> Option<(usize, usize)> {
     if text.is_empty() {
         return None;
     }
 
-    let mut line_start = line_start_offset(text, cursor.min(text.len()));
-    let mut line_end = line_end_offset(text, line_start);
+    let clamped = cursor.min(text.len().saturating_sub(1));
+    let mut paragraph_start = start_of_paragraph_offset(text, clamped);
+    let mut paragraph_end = end_of_paragraph_offset(text, clamped);
 
-    if is_blank_line(text, line_start, line_end) {
-        let mut start = line_start;
-        let mut end = line_linewise_end(text, line_end);
-
-        while let Some(previous_line_start) = previous_line_start(text, start) {
-            let previous_line_end = line_end_offset(text, previous_line_start);
-            if !is_blank_line(text, previous_line_start, previous_line_end) {
-                break;
-            }
-            start = previous_line_start;
-        }
-
-        if around {
-            while end < text.len() {
-                let next_line_end = line_end_offset(text, end);
-                if !is_blank_line(text, end, next_line_end) {
-                    break;
-                }
-                end = line_linewise_end(text, next_line_end);
-            }
-        }
-
-        return Some((start, end.max(start)));
+    if !around {
+        return Some((paragraph_start, paragraph_end.max(paragraph_start)));
     }
 
-    while let Some(previous_line_start) = previous_line_start(text, line_start) {
-        let previous_line_end = line_end_offset(text, previous_line_start);
-        if is_blank_line(text, previous_line_start, previous_line_end) {
+    let point_line_start = line_start_offset(text, clamped);
+    let point_line_end = line_end_offset(text, point_line_start);
+    if paragraph_end == text.len() && is_blank_line(text, point_line_start, point_line_end) {
+        return None;
+    }
+
+    let unit_count = count.max(1);
+    let mut run_start = paragraph_start;
+    for _ in 0..unit_count {
+        let run_end = end_of_paragraph_offset(text, run_start);
+        let run_line_end = line_end_offset(text, run_start);
+        let run_is_blank = is_blank_line(text, run_start, run_line_end);
+
+        paragraph_end = run_end;
+
+        if !run_is_blank && paragraph_end < text.len() {
+            let following_blank_end = end_of_paragraph_offset(text, paragraph_end);
+            let following_line_end = line_end_offset(text, paragraph_end);
+            if is_blank_line(text, paragraph_end, following_line_end) {
+                paragraph_end = following_blank_end;
+            }
+        }
+
+        if paragraph_end >= text.len() {
             break;
         }
-        line_start = previous_line_start;
+        run_start = paragraph_end;
     }
 
-    while let Some(next_line_start) = next_line_start(text, line_end) {
-        let next_line_end = line_end_offset(text, next_line_start);
-        if is_blank_line(text, next_line_start, next_line_end) {
-            break;
-        }
-        line_end = next_line_end;
-    }
-
-    let mut end = line_linewise_end(text, line_end);
-    if around {
-        while end < text.len() {
-            let next_line_end = line_end_offset(text, end);
-            if !is_blank_line(text, end, next_line_end) {
-                break;
-            }
-            end = line_linewise_end(text, next_line_end);
+    if paragraph_end == text.len() {
+        let current_line_is_blank = is_blank_line(text, point_line_start, point_line_end);
+        if !current_line_is_blank
+            && let Some(previous_paragraph_last_line_start) = previous_line_start(text, paragraph_start)
+        {
+            paragraph_start = start_of_paragraph_offset(text, previous_paragraph_last_line_start);
         }
     }
 
-    Some((line_start, end.max(line_start)))
+    Some((paragraph_start, paragraph_end.max(paragraph_start)))
 }
 
 pub(crate) fn sentence_object_range(
@@ -586,6 +577,38 @@ fn is_sentence_delimiter(character: char) -> bool {
 
 fn is_blank_line(text: &str, line_start: usize, line_end: usize) -> bool {
     text[line_start..line_end].chars().all(|character| character.is_whitespace())
+}
+
+fn start_of_paragraph_offset(text: &str, offset: usize) -> usize {
+    let mut line_start = line_start_offset(text, offset.min(text.len().saturating_sub(1)));
+    let line_end = line_end_offset(text, line_start);
+    let is_current_line_blank = is_blank_line(text, line_start, line_end);
+
+    while let Some(previous_start) = previous_line_start(text, line_start) {
+        let previous_end = line_end_offset(text, previous_start);
+        if is_blank_line(text, previous_start, previous_end) != is_current_line_blank {
+            break;
+        }
+        line_start = previous_start;
+    }
+
+    line_start
+}
+
+fn end_of_paragraph_offset(text: &str, offset: usize) -> usize {
+    let line_start = line_start_offset(text, offset.min(text.len().saturating_sub(1)));
+    let mut line_end = line_end_offset(text, line_start);
+    let is_current_line_blank = is_blank_line(text, line_start, line_end);
+
+    while let Some(next_start) = next_line_start(text, line_end) {
+        let next_end = line_end_offset(text, next_start);
+        if is_blank_line(text, next_start, next_end) != is_current_line_blank {
+            break;
+        }
+        line_end = next_end;
+    }
+
+    line_linewise_end(text, line_end)
 }
 
 fn line_linewise_end(text: &str, line_end: usize) -> usize {
