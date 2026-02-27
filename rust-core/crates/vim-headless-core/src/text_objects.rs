@@ -71,24 +71,24 @@ pub(crate) fn word_object_range(
     }
 
     let classifier = CharClassifier::new().ignore_punctuation(false);
-    let mut start = nearest_non_whitespace_offset(text, cursor)?;
+    let clamped = cursor.min(text.len().saturating_sub(1));
 
-    if let Some(current) = char_at_offset(text, cursor.min(text.len().saturating_sub(1)))
+    if let Some(current) = char_at_offset(text, clamped)
         && current.is_whitespace()
         && !around
     {
-        let mut ws_start = cursor.min(text.len().saturating_sub(1));
+        let mut ws_start = clamped;
         while let Some(previous) = previous_char_offset(text, ws_start) {
             let Some(character) = char_at_offset(text, previous) else {
                 break;
             };
-            if !character.is_whitespace() {
+            if !character.is_whitespace() || character == '\n' {
                 break;
             }
             ws_start = previous;
         }
 
-        let mut ws_end = cursor.min(text.len().saturating_sub(1));
+        let mut ws_end = clamped;
         while let Some(next) = next_char_offset(text, ws_end) {
             if next >= text.len() {
                 ws_end = text.len();
@@ -97,7 +97,7 @@ pub(crate) fn word_object_range(
             let Some(character) = char_at_offset(text, next) else {
                 break;
             };
-            if !character.is_whitespace() {
+            if !character.is_whitespace() || character == '\n' {
                 ws_end = next;
                 break;
             }
@@ -111,6 +111,83 @@ pub(crate) fn word_object_range(
         };
         return Some((ws_start, end.max(ws_start)));
     }
+
+    if let Some(current) = char_at_offset(text, clamped)
+        && current.is_whitespace()
+        && around
+    {
+        let mut start = clamped;
+        while let Some(previous) = previous_char_offset(text, start) {
+            let Some(character) = char_at_offset(text, previous) else {
+                break;
+            };
+            if !character.is_whitespace() || character == '\n' {
+                break;
+            }
+            start = previous;
+        }
+
+        let mut word_start = clamped;
+        while let Some(character) = char_at_offset(text, word_start) {
+            if !character.is_whitespace() || character == '\n' {
+                break;
+            }
+            let Some(next) = next_char_offset(text, word_start) else {
+                return Some((start, text.len().max(start)));
+            };
+            word_start = next;
+        }
+
+        let mut end = word_start;
+        let mut remaining_words = count.max(1);
+        while remaining_words > 0 {
+            let Some(word_char) = char_at_offset(text, end) else {
+                break;
+            };
+            let word_kind = classifier.kind(word_char);
+            let mut word_end = end;
+            while let Some(next) = next_char_offset(text, word_end) {
+                if next >= text.len() {
+                    word_end = text.len();
+                    break;
+                }
+                let Some(character) = char_at_offset(text, next) else {
+                    break;
+                };
+                if classifier.kind(character) != word_kind {
+                    break;
+                }
+                word_end = next;
+            }
+            end = if word_end >= text.len() {
+                text.len()
+            } else {
+                next_char_offset(text, word_end).unwrap_or(text.len())
+            };
+            remaining_words = remaining_words.saturating_sub(1);
+            if remaining_words == 0 {
+                break;
+            }
+
+            while let Some(character) = char_at_offset(text, end) {
+                if !character.is_whitespace() || character == '\n' {
+                    break;
+                }
+                let Some(next) = next_char_offset(text, end) else {
+                    end = text.len();
+                    break;
+                };
+                end = next;
+            }
+            if end >= text.len() {
+                break;
+            }
+        }
+
+        return Some((start, end.max(start)));
+    }
+
+    let mut start = nearest_non_whitespace_offset(text, cursor)?;
     let mut end = start;
 
     let kind = classifier.kind(char_at_offset(text, start)?);
@@ -497,27 +574,24 @@ fn next_non_whitespace_offset(text: &str, from: usize) -> Option<usize> {
 }
 
 fn sentence_start(text: &str, from: usize) -> usize {
-    let mut cursor = from;
-    while let Some(previous) = previous_char_offset(text, cursor) {
-        let Some(character) = char_at_offset(text, previous) else {
+    let mut start = None;
+    let mut previous_end = from;
+    let mut scan = Some(from);
+
+    while let Some(offset) = scan {
+        if is_sentence_end_at_offset(text, offset) {
             break;
-        };
-        if is_sentence_delimiter(character) {
-            let mut start = next_char_offset(text, previous).unwrap_or(text.len());
-            while let Some(space) = char_at_offset(text, start) {
-                if !space.is_whitespace() || space == '\n' {
-                    break;
-                }
-                let Some(next) = next_char_offset(text, start) else {
-                    return text.len();
-                };
-                start = next;
-            }
-            return start;
         }
-        cursor = previous;
+        if let Some(character) = char_at_offset(text, offset)
+            && is_possible_sentence_start(character)
+        {
+            start = Some(offset);
+        }
+        previous_end = offset;
+        scan = previous_char_offset(text, offset);
     }
-    0
+
+    start.unwrap_or(previous_end)
 }
 
 fn next_sentence_start(text: &str, from: usize) -> Option<usize> {
@@ -536,9 +610,20 @@ fn sentence_end(text: &str, from: usize) -> Option<usize> {
     let mut cursor = from;
     loop {
         let character = char_at_offset(text, cursor)?;
-        if is_sentence_delimiter(character) {
-            return Some(next_char_offset(text, cursor).unwrap_or(text.len()));
+        let end_candidate = if character == '\n' {
+            cursor
+        } else {
+            next_char_offset(text, cursor).unwrap_or(text.len())
+        };
+
+        if is_sentence_end_at_offset(text, end_candidate) {
+            return Some(end_candidate);
         }
+
+        if end_candidate >= text.len() {
+            return Some(text.len());
+        }
+
         let Some(next) = next_char_offset(text, cursor) else {
             return Some(text.len());
         };
@@ -547,6 +632,42 @@ fn sentence_end(text: &str, from: usize) -> Option<usize> {
         }
         cursor = next;
     }
+}
+
+fn is_possible_sentence_start(character: char) -> bool {
+    !character.is_whitespace() && character != '.'
+}
+
+fn is_sentence_end_at_offset(text: &str, offset: usize) -> bool {
+    if let Some(character) = char_at_offset(text, offset) {
+        if character == '\n'
+            && next_char_offset(text, offset)
+                .and_then(|next| char_at_offset(text, next))
+                .is_some_and(|next| next == '\n')
+        {
+            return true;
+        }
+
+        if !matches!(character, ' ' | '\t' | '\n') {
+            return false;
+        }
+    }
+
+    let mut scan = offset;
+    while let Some(previous) = previous_char_offset(text, scan) {
+        let Some(character) = char_at_offset(text, previous) else {
+            break;
+        };
+        if matches!(character, '.' | '!' | '?') {
+            return true;
+        }
+        if !matches!(character, ')' | ']' | '"' | '\'') {
+            return false;
+        }
+        scan = previous;
+    }
+
+    false
 }
 
 fn is_sentence_delimiter(character: char) -> bool {
