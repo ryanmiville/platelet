@@ -157,7 +157,7 @@ impl Engine {
                 target,
                 operator_count,
                 motion_count,
-            } => self.delete_find_motion(motion, target, operator_count, motion_count),
+            } => self.delete_with_find_motion(motion, target, operator_count, motion_count),
             RepeatableChange::PasteAfter => self.paste_after(),
             RepeatableChange::PasteBefore => self.paste_before(),
             RepeatableChange::Insert { origin, text } => self.replay_insert_change(origin, text),
@@ -214,7 +214,7 @@ impl Engine {
                 target,
                 operator_count,
                 motion_count,
-            } => self.change_find_motion_internal(
+            } => self.change_with_find_motion_internal(
                 motion,
                 target,
                 operator_count,

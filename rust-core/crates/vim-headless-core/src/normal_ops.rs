@@ -89,12 +89,12 @@ impl ObjectOperation {
 }
 
 impl Engine {
-    pub(crate) fn apply_pending_find_operator(&mut self, pending: PendingFindOperator, target: char) -> Vec<EditOperation> {
+    pub(crate) fn normal_find_operator(&mut self, pending: PendingFindOperator, target: char) -> Vec<EditOperation> {
         match pending.operator {
             Operator::Delete { count: operator_count } => {
-                self.delete_find_motion(pending.motion, target, operator_count, pending.count)
+                self.delete_with_find_motion(pending.motion, target, operator_count, pending.count)
             }
-            Operator::Change { count: operator_count } => self.change_find_motion_internal(
+            Operator::Change { count: operator_count } => self.change_with_find_motion_internal(
                 pending.motion,
                 target,
                 operator_count,
@@ -102,20 +102,22 @@ impl Engine {
                 true,
             ),
             Operator::Yank { count: operator_count } => {
-                self.yank_find_motion(pending.motion, target, operator_count, pending.count)
+                self.yank_with_find_motion(pending.motion, target, operator_count, pending.count)
             }
             Operator::Object { .. } => vec![EditOperation::Noop],
         }
     }
 
-    pub(crate) fn delete_find_motion(
+    pub(crate) fn delete_with_find_motion(
         &mut self,
         motion: FindMotion,
         target: char,
         operator_count: usize,
         motion_count: usize,
     ) -> Vec<EditOperation> {
-        let Some((start, end)) = self.find_motion_range(motion, target, operator_count, motion_count) else {
+        let Some((start, end)) =
+            self.operator_range_for_find_motion(motion, target, operator_count, motion_count)
+        else {
             return vec![EditOperation::Noop];
         };
         self.set_last_change(RepeatableChange::DeleteFindMotion {
@@ -124,10 +126,10 @@ impl Engine {
             operator_count,
             motion_count,
         });
-        self.delete_range_charwise(start, end)
+        self.delete_charwise_range(start, end)
     }
 
-    pub(crate) fn change_find_motion_internal(
+    pub(crate) fn change_with_find_motion_internal(
         &mut self,
         motion: FindMotion,
         target: char,
@@ -135,10 +137,12 @@ impl Engine {
         motion_count: usize,
         record_insert: bool,
     ) -> Vec<EditOperation> {
-        let Some((start, end)) = self.find_motion_range(motion, target, operator_count, motion_count) else {
+        let Some((start, end)) =
+            self.operator_range_for_find_motion(motion, target, operator_count, motion_count)
+        else {
             return vec![EditOperation::Noop];
         };
-        let mut operations = self.delete_range_charwise(start, end);
+        let mut operations = self.delete_charwise_range(start, end);
         self.mode = Mode::Insert;
         self.visual_anchor = None;
         if record_insert {
@@ -155,14 +159,16 @@ impl Engine {
         operations
     }
 
-    pub(crate) fn yank_find_motion(
+    pub(crate) fn yank_with_find_motion(
         &mut self,
         motion: FindMotion,
         target: char,
         operator_count: usize,
         motion_count: usize,
     ) -> Vec<EditOperation> {
-        let Some((start, end)) = self.find_motion_range(motion, target, operator_count, motion_count) else {
+        let Some((start, end)) =
+            self.operator_range_for_find_motion(motion, target, operator_count, motion_count)
+        else {
             return vec![EditOperation::Noop];
         };
         let effective_count = operator_count.max(1).saturating_mul(motion_count.max(1));
@@ -179,7 +185,7 @@ impl Engine {
         vec![EditOperation::SetCursor { index: self.cursor }]
     }
 
-    fn delete_range_charwise(&mut self, start: usize, end: usize) -> Vec<EditOperation> {
+    fn delete_charwise_range(&mut self, start: usize, end: usize) -> Vec<EditOperation> {
         if start >= end || end > self.text.len() {
             return vec![EditOperation::Noop];
         }
@@ -195,7 +201,7 @@ impl Engine {
         ]
     }
 
-    fn find_motion_range(
+    fn operator_range_for_find_motion(
         &self,
         motion: FindMotion,
         target: char,

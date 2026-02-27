@@ -77,7 +77,7 @@ The oracle loop is the main confidence engine. We prefer shipping behavior chang
 ### Current parity snapshot
 
 - Oracle cases: **138/138 passing**
-- Core unit tests: **37/37 passing**
+- Core unit tests: **39/39 passing**
 - FFI wrapper tests: **2/2 passing**
 
 ## Porting Philosophy
@@ -179,10 +179,11 @@ When deviating, keep the algorithm and state machine behavior equivalent wheneve
 2. Keep host adapters only at unavoidable boundaries (no Zed runtime types in core).
 3. Preserve oracle green after each slice; add edge cases first for any semantic changes.
 
-## Next Phase C: Search/Find and Macro Surface
+## Next Phase C: Find Surface Hardening
 
 1. Harden find/search edges (`f/F/t/T`, `;`, `,`) with not-found, boundary, and reverse-repeat coverage.
-2. Add macro recording/replay if required by host workflows.
+2. Continue operator-find hardening (`d/c/y` + `f/F/t/T`) with multibyte/count/repeat/register edge packs.
+3. Defer `/`/`?` and macros unless host workflows require them.
 
 ## Next Phase D: Host Adapter Hardening
 

@@ -47,7 +47,7 @@ impl Engine {
             self.pending_count = None;
             return Some(vec![EditOperation::Noop]);
         };
-        Some(self.apply_pending_find_operator(pending_find_operator, target))
+        Some(self.normal_find_operator(pending_find_operator, target))
     }
 
     pub(crate) fn begin_operator_find_motion(
