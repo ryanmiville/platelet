@@ -1,4 +1,7 @@
 use crate::{
+    PendingOperator,
+    PendingOperatorState,
+    RepeatableChange,
     repeat::InsertRepeatOrigin,
     text_objects::word_object_range,
     text_primitives::{
@@ -10,6 +13,100 @@ use crate::{
 };
 
 impl Engine {
+    pub(crate) fn apply_pending_operator_object(
+        &mut self,
+        pending_operator: PendingOperatorState,
+        around: bool,
+        object: crate::text_objects::Object,
+    ) -> Vec<EditOperation> {
+        match pending_operator.operator {
+            PendingOperator::Delete => {
+                match object {
+                    crate::text_objects::Object::Word => {
+                        self.set_last_change(RepeatableChange::DeleteWordObject {
+                            around,
+                            count: pending_operator.count,
+                        });
+                    }
+                    crate::text_objects::Object::Delimited { open, close } => {
+                        self.set_last_change(RepeatableChange::DeleteDelimitedObject {
+                            around,
+                            count: pending_operator.count,
+                            open,
+                            close,
+                        });
+                    }
+                    crate::text_objects::Object::Sentence => {
+                        self.set_last_change(RepeatableChange::DeleteSentenceObject {
+                            around,
+                            count: pending_operator.count,
+                        });
+                    }
+                    crate::text_objects::Object::Quote { .. }
+                    | crate::text_objects::Object::Paragraph => {}
+                }
+
+                match object {
+                    crate::text_objects::Object::Word => {
+                        self.delete_word_object(around, pending_operator.count)
+                    }
+                    crate::text_objects::Object::Delimited { open, close } => {
+                        self.delete_delimited_object(around, pending_operator.count, open, close)
+                    }
+                    crate::text_objects::Object::Quote { quote } => {
+                        self.delete_quote_object(around, pending_operator.count, quote)
+                    }
+                    crate::text_objects::Object::Paragraph => {
+                        self.delete_paragraph_object(around, pending_operator.count)
+                    }
+                    crate::text_objects::Object::Sentence => {
+                        self.delete_sentence_object(around, pending_operator.count)
+                    }
+                }
+            }
+            PendingOperator::Yank => match object {
+                crate::text_objects::Object::Word => {
+                    self.yank_word_object(around, pending_operator.count)
+                }
+                crate::text_objects::Object::Delimited { open, close } => {
+                    self.yank_delimited_object(around, pending_operator.count, open, close)
+                }
+                crate::text_objects::Object::Quote { quote } => {
+                    self.yank_quote_object(around, pending_operator.count, quote)
+                }
+                crate::text_objects::Object::Paragraph => {
+                    self.yank_paragraph_object(around, pending_operator.count)
+                }
+                crate::text_objects::Object::Sentence => {
+                    self.yank_sentence_object(around, pending_operator.count)
+                }
+            },
+            PendingOperator::Change => match object {
+                crate::text_objects::Object::Word => {
+                    self.change_word_object_internal(around, pending_operator.count, true)
+                }
+                crate::text_objects::Object::Delimited { open, close } => {
+                    self.change_delimited_object_internal(
+                        around,
+                        pending_operator.count,
+                        open,
+                        close,
+                        true,
+                    )
+                }
+                crate::text_objects::Object::Quote { quote } => {
+                    self.change_quote_object_internal(around, pending_operator.count, quote, true)
+                }
+                crate::text_objects::Object::Paragraph => {
+                    self.change_paragraph_object_internal(around, pending_operator.count, true)
+                }
+                crate::text_objects::Object::Sentence => {
+                    self.change_sentence_object_internal(around, pending_operator.count, true)
+                }
+            },
+        }
+    }
+
     pub(crate) fn delete_sentence_object(
         &mut self,
         around: bool,
@@ -322,14 +419,6 @@ impl Engine {
         vec![EditOperation::Noop]
     }
 
-    pub(crate) fn delete_paren_object(
-        &mut self,
-        around: bool,
-        count: usize,
-    ) -> Vec<EditOperation> {
-        self.delete_delimited_object(around, count, '(', ')')
-    }
-
     pub(crate) fn delete_delimited_object(
         &mut self,
         around: bool,
@@ -423,14 +512,6 @@ impl Engine {
                 mode: self.mode.clone(),
             },
         ]
-    }
-
-    pub(crate) fn yank_paren_object(
-        &mut self,
-        around: bool,
-        count: usize,
-    ) -> Vec<EditOperation> {
-        self.yank_delimited_object(around, count, '(', ')')
     }
 
     pub(crate) fn yank_delimited_object(
