@@ -33,6 +33,31 @@ impl Engine {
         self.find_motion(motion, last_find.target, count.max(1), false)
     }
 
+    pub(crate) fn find_target_index(
+        &self,
+        motion: FindMotion,
+        target: char,
+        count: usize,
+    ) -> Option<usize> {
+        let line_start = line_start_offset(&self.text, self.cursor);
+        let line_end = line_end_offset(&self.text, self.cursor);
+        let mut search_cursor = self.cursor;
+
+        for _ in 0..count.max(1) {
+            let found = match motion {
+                FindMotion::ForwardTo | FindMotion::ForwardBefore => {
+                    find_char_forward_in_line(&self.text, search_cursor, line_end, target)
+                }
+                FindMotion::BackwardTo | FindMotion::BackwardAfter => {
+                    find_char_backward_in_line(&self.text, search_cursor, line_start, target)
+                }
+            }?;
+            search_cursor = found;
+        }
+
+        Some(search_cursor)
+    }
+
     fn find_motion(
         &mut self,
         motion: FindMotion,
@@ -40,10 +65,10 @@ impl Engine {
         count: usize,
         record_last_find: bool,
     ) -> Vec<EditOperation> {
-        let line_start = line_start_offset(&self.text, self.cursor);
-        let line_end = line_end_offset(&self.text, self.cursor);
         let mut cursor = self.cursor;
         let mut search_cursor = self.cursor;
+        let line_start = line_start_offset(&self.text, self.cursor);
+        let line_end = line_end_offset(&self.text, self.cursor);
 
         for _ in 0..count.max(1) {
             let found = match motion {

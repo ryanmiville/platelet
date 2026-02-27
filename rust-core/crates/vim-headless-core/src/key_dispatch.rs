@@ -1,5 +1,6 @@
 use crate::{
-    EditOperation, Engine, FindMotion, InsertRepeatOrigin, Mode, Operator, RepeatableChange,
+    EditOperation, Engine, FindMotion, InsertRepeatOrigin, Mode, Operator, PendingFindOperator,
+    RepeatableChange,
 };
 
 impl Engine {
@@ -27,6 +28,18 @@ impl Engine {
                 return vec![EditOperation::Noop];
             };
             return self.apply_pending_find_motion(target);
+        }
+
+        if let Some(pending_find_operator) = self.waiting_for_find_operator.take() {
+            if key == "escape" {
+                self.pending_count = None;
+                return vec![EditOperation::Noop];
+            }
+            let Some(target) = key.chars().next() else {
+                self.pending_count = None;
+                return vec![EditOperation::Noop];
+            };
+            return self.apply_pending_find_operator(pending_find_operator, target);
         }
 
         let uppercase_alpha = key.len() == 1
@@ -181,6 +194,32 @@ impl Engine {
                 && (key == "i" || key == "a")
             {
                 self.push_operator(Operator::Object { around: key == "a" });
+                return vec![EditOperation::Noop];
+            }
+            if !matches!(self.active_operator(), Some(Operator::Object { .. }))
+                && (key == "f" || key == "t")
+            {
+                let Some(operator) = self.maybe_pop_operator() else {
+                    return vec![EditOperation::Noop];
+                };
+                let motion = if key == "f" {
+                    if shift {
+                        FindMotion::BackwardTo
+                    } else {
+                        FindMotion::ForwardTo
+                    }
+                } else if shift {
+                    FindMotion::BackwardAfter
+                } else {
+                    FindMotion::ForwardBefore
+                };
+                let motion_count = self.take_count_or_one();
+                self.waiting_for_find_operator = Some(PendingFindOperator {
+                    operator,
+                    motion,
+                    count: motion_count,
+                });
+                self.clear_operator();
                 return vec![EditOperation::Noop];
             }
             self.pending_count = None;

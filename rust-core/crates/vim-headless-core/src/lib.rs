@@ -82,6 +82,13 @@ pub(crate) struct LastFind {
     target: char,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+struct PendingFindOperator {
+    operator: Operator,
+    motion: FindMotion,
+    count: usize,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 struct Snapshot {
     text: String,
@@ -97,6 +104,7 @@ pub struct Engine {
     pending_count: Option<usize>,
     waiting_for_second_g: bool,
     waiting_for_find_motion: Option<FindMotion>,
+    waiting_for_find_operator: Option<PendingFindOperator>,
     waiting_for_register: bool,
     pending_visual_object: Option<char>,
     selected_register: Option<char>,
@@ -119,6 +127,7 @@ impl Default for Engine {
             pending_count: None,
             waiting_for_second_g: false,
             waiting_for_find_motion: None,
+            waiting_for_find_operator: None,
             waiting_for_register: false,
             pending_visual_object: None,
             selected_register: None,
@@ -227,6 +236,7 @@ impl Engine {
         self.pending_count = None;
         self.waiting_for_second_g = false;
         self.waiting_for_find_motion = None;
+        self.waiting_for_find_operator = None;
         self.waiting_for_register = false;
         self.pending_visual_object = None;
     }

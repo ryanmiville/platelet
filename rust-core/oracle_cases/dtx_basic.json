@@ -1,0 +1,10 @@
+{
+  "name": "dtx_basic",
+  "initial_state": "aˇbcde",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "d" },
+    { "type": "key", "key": "t" },
+    { "type": "key", "key": "d" }
+  ]
+}

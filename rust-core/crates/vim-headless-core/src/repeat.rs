@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{text_primitives::previous_char_offset, EditOperation, Engine, Mode};
+use crate::{text_primitives::previous_char_offset, EditOperation, Engine, FindMotion, Mode};
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub(crate) enum RepeatableChange {
@@ -29,6 +29,12 @@ pub(crate) enum RepeatableChange {
     },
     DeleteToLineEnd {
         count: usize,
+    },
+    DeleteFindMotion {
+        motion: FindMotion,
+        target: char,
+        operator_count: usize,
+        motion_count: usize,
     },
     PasteAfter,
     PasteBefore,
@@ -80,6 +86,12 @@ pub(crate) enum InsertRepeatOrigin {
     },
     ChangeToLineEnd {
         count: usize,
+    },
+    ChangeFindMotion {
+        motion: FindMotion,
+        target: char,
+        operator_count: usize,
+        motion_count: usize,
     },
 }
 
@@ -140,6 +152,12 @@ impl Engine {
             } => self.delete_delimited_object(around, count, open, close),
             RepeatableChange::DeleteLines { count } => self.delete_current_lines(count),
             RepeatableChange::DeleteToLineEnd { count } => self.delete_to_line_end(count),
+            RepeatableChange::DeleteFindMotion {
+                motion,
+                target,
+                operator_count,
+                motion_count,
+            } => self.delete_find_motion(motion, target, operator_count, motion_count),
             RepeatableChange::PasteAfter => self.paste_after(),
             RepeatableChange::PasteBefore => self.paste_before(),
             RepeatableChange::Insert { origin, text } => self.replay_insert_change(origin, text),
@@ -191,6 +209,18 @@ impl Engine {
             InsertRepeatOrigin::ChangeToLineEnd { count } => {
                 self.change_to_line_end_internal(count, false)
             }
+            InsertRepeatOrigin::ChangeFindMotion {
+                motion,
+                target,
+                operator_count,
+                motion_count,
+            } => self.change_find_motion_internal(
+                motion,
+                target,
+                operator_count,
+                motion_count,
+                false,
+            ),
         };
 
         operations.extend(self.insert_text(text.clone()));

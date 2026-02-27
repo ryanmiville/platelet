@@ -1,0 +1,12 @@
+{
+  "name": "cfx_insert_escape",
+  "initial_state": "aˇbcdef",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "c" },
+    { "type": "key", "key": "f" },
+    { "type": "key", "key": "d" },
+    { "type": "text", "text": "Q" },
+    { "type": "key", "key": "escape" }
+  ]
+}

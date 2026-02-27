@@ -1,5 +1,6 @@
 use crate::{
     Operator,
+    PendingFindOperator,
     RepeatableChange,
     repeat::InsertRepeatOrigin,
     text_objects::word_object_range,
@@ -8,7 +9,7 @@ use crate::{
         next_char_offset, previous_char_offset,
     },
     word_targets::{change_word_target, clamp_word_delete_end_to_line, next_word_start_target},
-    EditOperation, Engine, Mode,
+    EditOperation, Engine, FindMotion, Mode,
 };
 use std::num::NonZeroUsize;
 
@@ -88,6 +89,130 @@ impl ObjectOperation {
 }
 
 impl Engine {
+    pub(crate) fn apply_pending_find_operator(&mut self, pending: PendingFindOperator, target: char) -> Vec<EditOperation> {
+        match pending.operator {
+            Operator::Delete { count: operator_count } => {
+                self.delete_find_motion(pending.motion, target, operator_count, pending.count)
+            }
+            Operator::Change { count: operator_count } => self.change_find_motion_internal(
+                pending.motion,
+                target,
+                operator_count,
+                pending.count,
+                true,
+            ),
+            Operator::Yank { count: operator_count } => {
+                self.yank_find_motion(pending.motion, target, operator_count, pending.count)
+            }
+            Operator::Object { .. } => vec![EditOperation::Noop],
+        }
+    }
+
+    pub(crate) fn delete_find_motion(
+        &mut self,
+        motion: FindMotion,
+        target: char,
+        operator_count: usize,
+        motion_count: usize,
+    ) -> Vec<EditOperation> {
+        let Some((start, end)) = self.find_motion_range(motion, target, operator_count, motion_count) else {
+            return vec![EditOperation::Noop];
+        };
+        self.set_last_change(RepeatableChange::DeleteFindMotion {
+            motion,
+            target,
+            operator_count,
+            motion_count,
+        });
+        self.delete_range_charwise(start, end)
+    }
+
+    pub(crate) fn change_find_motion_internal(
+        &mut self,
+        motion: FindMotion,
+        target: char,
+        operator_count: usize,
+        motion_count: usize,
+        record_insert: bool,
+    ) -> Vec<EditOperation> {
+        let Some((start, end)) = self.find_motion_range(motion, target, operator_count, motion_count) else {
+            return vec![EditOperation::Noop];
+        };
+        let mut operations = self.delete_range_charwise(start, end);
+        self.mode = Mode::Insert;
+        self.visual_anchor = None;
+        if record_insert {
+            self.start_insert_recording(InsertRepeatOrigin::ChangeFindMotion {
+                motion,
+                target,
+                operator_count,
+                motion_count,
+            });
+        }
+        operations.push(EditOperation::SetMode {
+            mode: self.mode.clone(),
+        });
+        operations
+    }
+
+    pub(crate) fn yank_find_motion(
+        &mut self,
+        motion: FindMotion,
+        target: char,
+        operator_count: usize,
+        motion_count: usize,
+    ) -> Vec<EditOperation> {
+        let Some((start, end)) = self.find_motion_range(motion, target, operator_count, motion_count) else {
+            return vec![EditOperation::Noop];
+        };
+        self.write_yank_register(self.text[start..end].to_string(), false);
+        vec![EditOperation::Noop]
+    }
+
+    fn delete_range_charwise(&mut self, start: usize, end: usize) -> Vec<EditOperation> {
+        if start >= end || end > self.text.len() {
+            return vec![EditOperation::Noop];
+        }
+        self.push_undo_snapshot();
+        let removed_text = self.text[start..end].to_string();
+        self.text.replace_range(start..end, "");
+        self.write_delete_register(removed_text, false);
+        self.cursor = start.min(self.text.len());
+        self.clamp_cursor_for_mode();
+        vec![
+            EditOperation::Delete { start, end },
+            EditOperation::SetCursor { index: self.cursor },
+        ]
+    }
+
+    fn find_motion_range(
+        &self,
+        motion: FindMotion,
+        target: char,
+        operator_count: usize,
+        motion_count: usize,
+    ) -> Option<(usize, usize)> {
+        let effective_count = operator_count.max(1).saturating_mul(motion_count.max(1));
+        let found = self.find_target_index(motion, target, effective_count)?;
+        let cursor_end = next_char_offset(&self.text, self.cursor).unwrap_or(self.text.len());
+
+        match motion {
+            FindMotion::ForwardTo => {
+                let end = next_char_offset(&self.text, found).unwrap_or(self.text.len());
+                Some((self.cursor, end.max(self.cursor)))
+            }
+            FindMotion::ForwardBefore => Some((self.cursor, found.max(self.cursor))),
+            FindMotion::BackwardTo => {
+                let start = found.min(self.cursor);
+                Some((start, cursor_end.max(start)))
+            }
+            FindMotion::BackwardAfter => {
+                let start = next_char_offset(&self.text, found).unwrap_or(found);
+                Some((start.min(cursor_end), cursor_end.max(start)))
+            }
+        }
+    }
+
     pub(crate) fn normal_object(
         &mut self,
         base_operator: Operator,
