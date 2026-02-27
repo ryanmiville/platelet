@@ -1,7 +1,5 @@
 use crate::{
-    PendingObjectOperator,
-    PendingOperator,
-    PendingOperatorState,
+    Operator,
     RepeatableChange,
     repeat::InsertRepeatOrigin,
     text_objects::word_object_range,
@@ -21,10 +19,11 @@ pub(crate) enum ObjectScope {
 }
 
 impl ObjectScope {
-    fn from_pending_operator(kind: PendingObjectOperator) -> Self {
-        match kind {
-            PendingObjectOperator::Inside => Self::Inside,
-            PendingObjectOperator::Around => Self::Around,
+    fn from_object_operator(operator: Operator) -> Option<Self> {
+        match operator {
+            Operator::Object { around: false } => Some(Self::Inside),
+            Operator::Object { around: true } => Some(Self::Around),
+            _ => None,
         }
     }
 
@@ -50,26 +49,27 @@ pub(crate) struct ObjectOperation {
 
 impl ObjectOperation {
     pub(crate) fn parse(
-        pending_operator: PendingOperatorState,
-        pending_object_operator: Option<PendingObjectOperator>,
+        base_operator: Operator,
+        object_operator: Option<Operator>,
         key: &str,
     ) -> Option<Self> {
-        let scope = pending_object_operator.map(ObjectScope::from_pending_operator)?;
+        let scope = object_operator.and_then(ObjectScope::from_object_operator)?;
         let object = crate::text_objects::object_from_key(key)?;
-        Self::from_pending(pending_operator, object, scope)
+        Self::from_pending(base_operator, object, scope)
     }
 
     pub(crate) fn from_pending(
-        pending_operator: PendingOperatorState,
+        base_operator: Operator,
         object: crate::text_objects::Object,
         scope: ObjectScope,
     ) -> Option<Self> {
-        let operator = match pending_operator.operator {
-            PendingOperator::Delete => ObjectOperator::Delete,
-            PendingOperator::Yank => ObjectOperator::Yank,
-            PendingOperator::Change => ObjectOperator::Change,
+        let (operator, count) = match base_operator {
+            Operator::Delete { count } => (ObjectOperator::Delete, count),
+            Operator::Yank { count } => (ObjectOperator::Yank, count),
+            Operator::Change { count } => (ObjectOperator::Change, count),
+            Operator::Object { .. } => return None,
         };
-        let count = NonZeroUsize::new(pending_operator.count)?;
+        let count = NonZeroUsize::new(count)?;
         Some(Self {
             operator,
             object,
@@ -90,42 +90,80 @@ impl ObjectOperation {
 impl Engine {
     pub(crate) fn normal_object(
         &mut self,
-        pending_operator: PendingOperatorState,
-        pending_object_operator: Option<PendingObjectOperator>,
+        base_operator: Operator,
+        object_operator: Option<Operator>,
         key: &str,
     ) -> Option<Vec<EditOperation>> {
-        let operation = ObjectOperation::parse(pending_operator, pending_object_operator, key)?;
+        let operation = ObjectOperation::parse(base_operator, object_operator, key)?;
         Some(self.apply_object_operation(operation))
+    }
+
+    pub(crate) fn normal_operator(&mut self, key: &str) -> Vec<EditOperation> {
+        let mut waiting_operator: Option<Operator> = None;
+
+        let operations = match self.maybe_pop_operator() {
+            Some(Operator::Object { around }) => {
+                let object_operator = Some(Operator::Object { around });
+                match self.maybe_pop_operator() {
+                    Some(base_operator @ (Operator::Delete { .. } | Operator::Yank { .. } | Operator::Change { .. })) => {
+                        if let Some(operations) = self.normal_object(base_operator, object_operator, key) {
+                            operations
+                        } else {
+                            self.normal_motion_or_line_op(base_operator, object_operator, key)
+                                .unwrap_or_else(|| vec![EditOperation::Noop])
+                        }
+                    }
+                    Some(operator) => {
+                        waiting_operator = Some(operator);
+                        vec![EditOperation::Noop]
+                    }
+                    None => vec![EditOperation::Noop],
+                }
+            }
+            Some(base_operator @ (Operator::Delete { .. } | Operator::Yank { .. } | Operator::Change { .. })) => {
+                if let Some(operations) = self.normal_object(base_operator, None, key) {
+                    operations
+                } else {
+                    self.normal_motion_or_line_op(base_operator, None, key)
+                        .unwrap_or_else(|| vec![EditOperation::Noop])
+                }
+            }
+            None => vec![EditOperation::Noop],
+        };
+
+        self.clear_operator();
+        if let Some(operator) = waiting_operator {
+            self.push_operator(operator);
+        }
+        operations
     }
 
     pub(crate) fn normal_motion_or_line_op(
         &mut self,
-        pending_operator: PendingOperatorState,
-        pending_object_operator: Option<PendingObjectOperator>,
+        base_operator: Operator,
+        object_operator: Option<Operator>,
         key: &str,
     ) -> Option<Vec<EditOperation>> {
-        if pending_object_operator.is_some() {
+        if object_operator.is_some() {
             return None;
         }
 
-        match (pending_operator.operator, key) {
-            (PendingOperator::Delete, "d") => {
+        match (base_operator, key) {
+            (Operator::Delete { count }, "d") => {
                 self.set_last_change(RepeatableChange::DeleteLines {
-                    count: pending_operator.count,
+                    count,
                 });
-                Some(self.delete_current_lines(pending_operator.count))
+                Some(self.delete_current_lines(count))
             }
-            (PendingOperator::Delete, "w") => {
+            (Operator::Delete { count }, "w") => {
                 self.set_last_change(RepeatableChange::DeleteWords {
-                    count: pending_operator.count,
+                    count,
                 });
-                Some(self.delete_words_from_cursor(pending_operator.count))
+                Some(self.delete_words_from_cursor(count))
             }
-            (PendingOperator::Yank, "y") => Some(self.yank_current_lines(pending_operator.count)),
-            (PendingOperator::Change, "c") => Some(self.change_current_lines(pending_operator.count)),
-            (PendingOperator::Change, "w") => {
-                Some(self.change_words_from_cursor(pending_operator.count))
-            }
+            (Operator::Yank { count }, "y") => Some(self.yank_current_lines(count)),
+            (Operator::Change { count }, "c") => Some(self.change_current_lines(count)),
+            (Operator::Change { count }, "w") => Some(self.change_words_from_cursor(count)),
             _ => None,
         }
     }

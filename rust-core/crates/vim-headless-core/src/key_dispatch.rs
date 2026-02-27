@@ -1,31 +1,8 @@
 use crate::{
-    EditOperation, Engine, InsertRepeatOrigin, Mode, PendingObjectOperator, PendingOperator,
-    PendingOperatorState, PendingOperatorToken, RepeatableChange,
+    EditOperation, Engine, InsertRepeatOrigin, Mode, Operator, RepeatableChange,
 };
 
 impl Engine {
-    fn push_operator(&mut self, operator: PendingOperatorToken) {
-        self.pending_operators.push(operator);
-    }
-
-    fn maybe_pop_operator(&mut self) -> Option<PendingOperatorToken> {
-        self.pending_operators.pop()
-    }
-
-    fn clear_operator(&mut self) {
-        self.pending_operators.clear();
-    }
-
-    fn active_operator(&self) -> Option<&PendingOperatorToken> {
-        self.pending_operators.last()
-    }
-
-    fn has_pending_base_operator(&self) -> bool {
-        self.pending_operators
-            .iter()
-            .any(|operator| matches!(operator, PendingOperatorToken::Operator(_)))
-    }
-
     pub(crate) fn apply_key_press(
         &mut self,
         key: String,
@@ -185,40 +162,14 @@ impl Engine {
         }
 
         if self.has_pending_base_operator() {
-            if !matches!(self.active_operator(), Some(PendingOperatorToken::Object(_)))
+            if !matches!(self.active_operator(), Some(Operator::Object { .. }))
                 && (key == "i" || key == "a")
             {
-                self.push_operator(PendingOperatorToken::Object(if key == "a" {
-                    PendingObjectOperator::Around
-                } else {
-                    PendingObjectOperator::Inside
-                }));
+                self.push_operator(Operator::Object { around: key == "a" });
                 return vec![EditOperation::Noop];
             }
-
-            let (pending_operator, pending_object_operator) = match self.maybe_pop_operator() {
-                Some(PendingOperatorToken::Object(scope)) => match self.maybe_pop_operator() {
-                    Some(PendingOperatorToken::Operator(state)) => (state, Some(scope)),
-                    _ => {
-                        self.clear_operator();
-                        return vec![EditOperation::Noop];
-                    }
-                },
-                Some(PendingOperatorToken::Operator(state)) => (state, None),
-                None => return vec![EditOperation::Noop],
-            };
-            self.clear_operator();
             self.pending_count = None;
-
-            if let Some(operations) =
-                self.normal_object(pending_operator.clone(), pending_object_operator, key.as_str())
-            {
-                return operations;
-            }
-
-            return self
-                .normal_motion_or_line_op(pending_operator, pending_object_operator, key.as_str())
-                .unwrap_or_else(|| vec![EditOperation::Noop]);
+            return self.normal_operator(key.as_str());
         }
 
         let mut operations = match key.as_str() {
@@ -300,19 +251,13 @@ impl Engine {
             "d" => {
                 let count = self.take_count_or_one();
                 self.clear_operator();
-                self.push_operator(PendingOperatorToken::Operator(PendingOperatorState {
-                    operator: PendingOperator::Delete,
-                    count,
-                }));
+                self.push_operator(Operator::Delete { count });
                 vec![EditOperation::Noop]
             }
             "y" => {
                 let count = self.take_count_or_one();
                 self.clear_operator();
-                self.push_operator(PendingOperatorToken::Operator(PendingOperatorState {
-                    operator: PendingOperator::Yank,
-                    count,
-                }));
+                self.push_operator(Operator::Yank { count });
                 vec![EditOperation::Noop]
             }
             "c" if shift => {
@@ -322,10 +267,7 @@ impl Engine {
             "c" => {
                 let count = self.take_count_or_one();
                 self.clear_operator();
-                self.push_operator(PendingOperatorToken::Operator(PendingOperatorState {
-                    operator: PendingOperator::Change,
-                    count,
-                }));
+                self.push_operator(Operator::Change { count });
                 vec![EditOperation::Noop]
             }
             "p" => {

@@ -61,28 +61,11 @@ pub enum EditOperation {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-enum PendingOperator {
-    Delete,
-    Yank,
-    Change,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-struct PendingOperatorState {
-    operator: PendingOperator,
-    count: usize,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-enum PendingObjectOperator {
-    Inside,
-    Around,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-enum PendingOperatorToken {
-    Operator(PendingOperatorState),
-    Object(PendingObjectOperator),
+enum Operator {
+    Delete { count: usize },
+    Yank { count: usize },
+    Change { count: usize },
+    Object { around: bool },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -96,7 +79,7 @@ pub struct Engine {
     pub text: String,
     pub cursor: usize,
     pub mode: Mode,
-    pending_operators: Vec<PendingOperatorToken>,
+    pending_operators: Vec<Operator>,
     pending_count: Option<usize>,
     waiting_for_second_g: bool,
     waiting_for_register: bool,
@@ -227,6 +210,31 @@ impl Engine {
         self.waiting_for_second_g = false;
         self.waiting_for_register = false;
         self.pending_visual_object = None;
+    }
+
+    pub(crate) fn push_operator(&mut self, operator: Operator) {
+        self.pending_operators.push(operator);
+    }
+
+    pub(crate) fn maybe_pop_operator(&mut self) -> Option<Operator> {
+        self.pending_operators.pop()
+    }
+
+    pub(crate) fn clear_operator(&mut self) {
+        self.pending_operators.clear();
+    }
+
+    pub(crate) fn active_operator(&self) -> Option<Operator> {
+        self.pending_operators.last().copied()
+    }
+
+    pub(crate) fn has_pending_base_operator(&self) -> bool {
+        self.pending_operators.iter().any(|operator| {
+            matches!(
+                operator,
+                Operator::Delete { .. } | Operator::Yank { .. } | Operator::Change { .. }
+            )
+        })
     }
 
     fn consume_selected_register(&mut self) -> Option<char> {
