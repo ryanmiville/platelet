@@ -101,6 +101,7 @@ impl Engine {
     pub(crate) fn normal_operator(&mut self, key: &str) -> Vec<EditOperation> {
         let mut waiting_operator: Option<Operator> = None;
 
+        // Zed-shape pop flow: Object op sits above Delete/Yank/Change.
         let operations = match self.maybe_pop_operator() {
             Some(Operator::Object { around }) => {
                 let object_operator = Some(Operator::Object { around });

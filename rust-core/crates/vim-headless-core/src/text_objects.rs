@@ -298,42 +298,11 @@ pub(crate) fn delimiter_object_range(
     let depth = count.max(1);
     let clamped = cursor.min(text.len().saturating_sub(1));
     let (open, close) = if depth == 1 {
-        surrounding_markers_pair(text, clamped, true, open_delimiter, close_delimiter)
-            .or_else(|| find_next_pair_from(text, clamped, open_delimiter, close_delimiter))?
+        surrounding_markers_pair(text, clamped, true, open_delimiter, close_delimiter)?
     } else {
         find_enclosing_pair_with_count(text, clamped, open_delimiter, close_delimiter, depth)?
     };
     surrounding_markers_range(text, open, close, around, true, open_delimiter, close_delimiter)
-}
-
-fn find_next_pair_from(
-    text: &str,
-    cursor: usize,
-    open: char,
-    close: char,
-) -> Option<(usize, usize)> {
-    if text.is_empty() {
-        return None;
-    }
-
-    let mut scan = cursor.min(text.len().saturating_sub(1));
-    loop {
-        if char_at_offset(text, scan) == Some(open)
-            && let Some(match_close) = find_matching_close(text, scan, open, close)
-        {
-            return Some((scan, match_close));
-        }
-
-        let Some(next) = next_char_offset(text, scan) else {
-            break;
-        };
-        if next >= text.len() {
-            break;
-        }
-        scan = next;
-    }
-
-    None
 }
 
 pub(crate) fn quote_object_range(
@@ -348,8 +317,7 @@ pub(crate) fn quote_object_range(
     }
 
     let clamped = cursor.min(text.len().saturating_sub(1));
-    let (mut open, mut close) = surrounding_markers_pair(text, clamped, false, quote, quote)
-        .or_else(|| find_quote_pair(text, clamped, quote))?;
+    let (mut open, mut close) = surrounding_markers_pair(text, clamped, false, quote, quote)?;
     for _ in 1..count.max(1) {
         open = find_quote_left_strict(text, open, quote)?;
         close = find_quote_right_strict(text, close, quote)?;
@@ -829,6 +797,7 @@ fn surrounding_markers_pair(
         return None;
     }
 
+    // Headless divergence: byte-offset scan replaces Zed's DisplaySnapshot iterators.
     if open_marker == close_marker {
         return find_quote_pair(text, cursor, open_marker);
     }

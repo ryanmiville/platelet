@@ -162,6 +162,7 @@ impl Engine {
         }
 
         if self.has_pending_base_operator() {
+            // Zed-shape: `i`/`a` is an object operator pushed on top of base operator.
             if !matches!(self.active_operator(), Some(Operator::Object { .. }))
                 && (key == "i" || key == "a")
             {
