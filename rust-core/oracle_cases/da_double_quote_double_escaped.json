@@ -1,0 +1,10 @@
+{
+  "name": "da_double_quote_double_escaped",
+  "initial_state": "say \"a\\\"bˇc\\\"d\" now",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "d" },
+    { "type": "key", "key": "a" },
+    { "type": "key", "key": "\"" }
+  ]
+}

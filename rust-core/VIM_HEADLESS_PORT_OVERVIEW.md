@@ -39,13 +39,21 @@ The core has been extracted and modularized.
 - Modes: normal, insert, visual char, visual line
 - Core operators/motions: `d/c/y` + major motions and counts
 - Put/paste: `p`/`P` with charwise + linewise behavior
-- Repeat: `.` for delete/paste and insert-origin changes (`i/a/A/o/O/cw/cc/C`)
+- Repeat: `.` for delete/paste and insert-origin changes (`i/a/A/o/O/cw/cc/C` + object-driven change origins)
 - Registers:
   - unnamed (`"`)
   - yank register (`0`)
   - numbered delete registers (`1..9`)
+  - small-delete register (`-`)
   - named registers (`a-z`) + append (`A-Z`)
   - black-hole (`_`) for writes
+  - explicit register prefix handling (`"{reg}`) for ops and paste
+- Text objects (operator + visual object flows):
+  - words: `iw`, `aw`
+  - delimiters: `i(`/`a(`, `i)`/`a)`, `ib`/`ab`, `i[`/`a[`, `i]`/`a]`, `i{`/`a{`, `i}`/`a}`, `iB`/`aB`, `i<`/`a<`, `i>`/`a>`
+  - quotes: `i"`/`a"`, `i'`/`a'`, ``i` ``/``a` ``
+  - prose: `ip`/`ap`, `is`/`as`
+- Visual object selection commands now supported for same object families (`vi...`, `va...`) with downstream `d/c/y` actions.
 
 ## Testing Strategy (High-Signal Fast Loops)
 
@@ -65,6 +73,12 @@ This project intentionally uses tight feedback loops:
   - `cargo test --manifest-path rust-core/Cargo.toml`
 
 The oracle loop is the main confidence engine. We prefer shipping behavior changes only when oracle parity is preserved (or explicit xfails are documented).
+
+### Current parity snapshot
+
+- Oracle cases: **94/94 passing**
+- Core unit tests: **37/37 passing**
+- FFI wrapper tests: **2/2 passing**
 
 ## Porting Philosophy
 
@@ -96,39 +110,59 @@ When deviating, keep the algorithm and state machine behavior equivalent wheneve
 4. **Insert replay is a major complexity hotspot**.
    - `.` after insert-origin commands requires explicit origin tracking, not just "repeat last op".
 
+5. **Object ops must be replayed by semantic identity, not char count**.
+   - Repeating `di[`/`da{` as "delete N chars" breaks quickly. Stable parity came from storing object intent (`DeleteDelimitedObject`, object change origins) and replaying that intent.
+
+6. **Key normalization and register capture ordering matter**.
+   - Uppercase normalization (`A`/`I`) fixed app behavior, but initially broke register append (`"A`) until register-prefix capture was handled before key normalization.
+
+7. **Visual object + register prefix interaction is subtle**.
+   - `"` must not steal quote-object keys when object parsing is pending (`vi"`, `di"`). Guarding this in dispatch avoided hard-to-debug modal leaks.
+
+8. **Around/inside delimiter whitespace policy differs by object family**.
+   - Quote around objects needed Vim-like surrounding-space behavior; delimiter around objects needed cleaner include-delimiters behavior. Reusing one policy for all caused oracle failures.
+
 ## Detailed Next Plan
 
-## Phase 1: Tighten Register Parity with Zed
+## Completed Since Last Version
 
-1. Port `write_registers`/`read_register` flow closer to Zed structure.
-2. Add oracle cases for:
-   - `"_` interactions with delete/change + subsequent paste
-   - `"A` append behavior across multiple writes
-   - explicit numbered register reads/writes edge cases
-3. Add focused unit tests for register transitions.
+1. Implemented and validated explicit register semantics and lifecycle improvements:
+   - register prefix parsing and consumption (`"{reg}`)
+   - append behavior (`"A`), black-hole (`"_`), numbered reads/writes, small delete storage
+2. Ported motion boundaries closer to Zed-style helper shape (`next/previous/end` targets with classifier-driven boundaries).
+3. Implemented text objects broadly across operator-pending and visual object flows:
+   - words, delimiters, quotes, paragraphs, sentences
+4. Added repeat support for object-driven changes/deletes where needed.
+5. Fixed bridge-facing key behavior issue (`A`/`I` in app) via uppercase normalization + correct register capture order.
+6. Expanded oracle suite from early baseline to **94** passing cases.
+7. Completed Phase A hardening slice for object/repeat edge cases:
+   - added escaped-quote, counted-object, mixed-nested-delimiter, and dot-repeat object parity cases
+   - fixed count-aware delimiter object targeting (`d2i(`, `c2a{` class)
+   - fixed dot-repeat parity for quote around-change and whitespace behavior
 
-## Phase 2: Motion/Word Logic Closer to Zed Internals
+## Phase A Status: Completed
 
-1. Port boundary-finding logic in a shape closer to Zed motion code.
-2. Add oracle cases for newline-heavy and punctuation-heavy motion/operator combos.
-3. Keep `CharClassifier` behavior aligned with Zed's classifier model.
+- Added oracle coverage for escaped quotes, count-heavy objects, mixed nested delimiters, and missing object dot-repeat flows.
+- Closed parity gaps discovered by new cases (counted delimiter object depth + quote around-change repeat semantics).
+- Current full loop status: oracle **94/94**, core **37/37**, wrapper **2/2**.
 
-## Phase 3: Operator/Action State Machine Alignment
+## Next Phase B: Zed-Lift Pass (Now Feasible)
 
-1. Move key-dispatch/operator-pending behavior toward Zed's operator handling patterns.
-2. Add cases for ambiguous/pending transitions and count combinations.
+1. Identify hot modules with largest custom logic vs Zed:
+   - `text_objects.rs`
+   - object dispatch branches in `key_dispatch.rs`
+2. Replace custom helpers with Zed-shaped helper flow where possible, preserving behavior under oracle.
+3. Keep host adapters only at unavoidable boundaries (no Zed runtime types in core).
 
-## Phase 4: Broader Vim Surface Area
+## Next Phase C: Search/Find and Macro Surface
 
-1. Text objects (`iw`, `aw`, pairs) and operator+text-object combinations.
-2. Search motions and repeat-find behavior.
-3. Macro recording/replay if needed for host requirements.
+1. Add incremental search/find behavior (`f/F/t/T`, `;`, `,`) with oracle-first cases.
+2. Add macro recording/replay if required by host workflows.
 
-## Phase 5: Host Adapter Hardening
+## Next Phase D: Host Adapter Hardening
 
-1. Keep FFI boundary thin and stable.
-2. Add smoke/integration tests for Swift bridge call patterns.
-3. Define optional host traits for clipboard/search to reduce future deviations.
+1. Add focused integration tests around Swift bridge key translation and mode transitions.
+2. Keep FFI boundary stable and minimal.
 
 ## Guidance for Future Agent Sessions
 
@@ -137,6 +171,7 @@ When deviating, keep the algorithm and state machine behavior equivalent wheneve
 3. **If a direct copy is impossible, document why in commit/notes and keep logic isomorphic.**
 4. **Run all 3 loops** (core tests, oracle, wrapper tests) before concluding work.
 5. **Avoid broad refactors without parity checks**; do small slices with immediate validation.
+6. **When fixing app-only bugs (Swift bridge), add a core/oracle case if semantics changed** so regressions stay caught in Rust CI loops.
 
 ## Success Criteria
 

@@ -90,6 +90,7 @@ impl Engine {
                         &self.text,
                         self.cursor,
                         around,
+                        1,
                         '(',
                         ')',
                     ),
@@ -97,6 +98,7 @@ impl Engine {
                         &self.text,
                         self.cursor,
                         around,
+                        1,
                         '[',
                         ']',
                     ),
@@ -104,6 +106,7 @@ impl Engine {
                         &self.text,
                         self.cursor,
                         around,
+                        1,
                         '{',
                         '}',
                     ),
@@ -111,6 +114,7 @@ impl Engine {
                         &self.text,
                         self.cursor,
                         around,
+                        1,
                         '<',
                         '>',
                     ),
@@ -270,6 +274,7 @@ impl Engine {
                 (PendingOperator::Delete, Some('i'), "(") => {
                     self.set_last_change(RepeatableChange::DeleteDelimitedObject {
                         around: false,
+                        count: pending_operator.count,
                         open: '(',
                         close: ')',
                     });
@@ -279,14 +284,16 @@ impl Engine {
                 | (PendingOperator::Delete, Some('i'), "b") => {
                     self.set_last_change(RepeatableChange::DeleteDelimitedObject {
                         around: false,
+                        count: pending_operator.count,
                         open: '(',
                         close: ')',
                     });
-                    self.delete_delimited_object(false, '(', ')')
+                    self.delete_delimited_object(false, pending_operator.count, '(', ')')
                 }
                 (PendingOperator::Delete, Some('a'), "(") => {
                     self.set_last_change(RepeatableChange::DeleteDelimitedObject {
                         around: true,
+                        count: pending_operator.count,
                         open: '(',
                         close: ')',
                     });
@@ -296,66 +303,73 @@ impl Engine {
                 | (PendingOperator::Delete, Some('a'), "b") => {
                     self.set_last_change(RepeatableChange::DeleteDelimitedObject {
                         around: true,
+                        count: pending_operator.count,
                         open: '(',
                         close: ')',
                     });
-                    self.delete_delimited_object(true, '(', ')')
+                    self.delete_delimited_object(true, pending_operator.count, '(', ')')
                 }
                 (PendingOperator::Delete, Some('i'), "[")
                 | (PendingOperator::Delete, Some('i'), "]") => {
                     self.set_last_change(RepeatableChange::DeleteDelimitedObject {
                         around: false,
+                        count: pending_operator.count,
                         open: '[',
                         close: ']',
                     });
-                    self.delete_delimited_object(false, '[', ']')
+                    self.delete_delimited_object(false, pending_operator.count, '[', ']')
                 }
                 (PendingOperator::Delete, Some('a'), "[")
                 | (PendingOperator::Delete, Some('a'), "]") => {
                     self.set_last_change(RepeatableChange::DeleteDelimitedObject {
                         around: true,
+                        count: pending_operator.count,
                         open: '[',
                         close: ']',
                     });
-                    self.delete_delimited_object(true, '[', ']')
+                    self.delete_delimited_object(true, pending_operator.count, '[', ']')
                 }
                 (PendingOperator::Delete, Some('i'), "{")
                 | (PendingOperator::Delete, Some('i'), "}")
                 | (PendingOperator::Delete, Some('i'), "B") => {
                     self.set_last_change(RepeatableChange::DeleteDelimitedObject {
                         around: false,
+                        count: pending_operator.count,
                         open: '{',
                         close: '}',
                     });
-                    self.delete_delimited_object(false, '{', '}')
+                    self.delete_delimited_object(false, pending_operator.count, '{', '}')
                 }
                 (PendingOperator::Delete, Some('a'), "{")
                 | (PendingOperator::Delete, Some('a'), "}")
                 | (PendingOperator::Delete, Some('a'), "B") => {
                     self.set_last_change(RepeatableChange::DeleteDelimitedObject {
                         around: true,
+                        count: pending_operator.count,
                         open: '{',
                         close: '}',
                     });
-                    self.delete_delimited_object(true, '{', '}')
+                    self.delete_delimited_object(true, pending_operator.count, '{', '}')
                 }
                 (PendingOperator::Delete, Some('i'), "<")
                 | (PendingOperator::Delete, Some('i'), ">") => {
                     self.set_last_change(RepeatableChange::DeleteDelimitedObject {
                         around: false,
+                        count: pending_operator.count,
                         open: '<',
                         close: '>',
                     });
-                    self.delete_delimited_object(false, '<', '>')
+                    self.delete_delimited_object(false, pending_operator.count, '<', '>')
                 }
                 (PendingOperator::Delete, Some('a'), "<")
                 | (PendingOperator::Delete, Some('a'), ">") => {
                     self.set_last_change(RepeatableChange::DeleteDelimitedObject {
                         around: true,
+                        count: pending_operator.count,
                         open: '<',
                         close: '>',
                     });
-                    self.delete_delimited_object(true, '<', '>')
+                    self.delete_delimited_object(true, pending_operator.count, '<', '>')
                 }
                 (PendingOperator::Delete, Some('i'), "\"") => {
                     self.delete_quote_object(false, pending_operator.count, '"')
@@ -409,40 +423,40 @@ impl Engine {
                 }
                 (PendingOperator::Yank, Some('i'), ")")
                 | (PendingOperator::Yank, Some('i'), "b") => {
-                    self.yank_delimited_object(false, '(', ')')
+                    self.yank_delimited_object(false, pending_operator.count, '(', ')')
                 }
                 (PendingOperator::Yank, Some('a'), "(") => {
                     self.yank_paren_object(true, pending_operator.count)
                 }
                 (PendingOperator::Yank, Some('a'), ")")
                 | (PendingOperator::Yank, Some('a'), "b") => {
-                    self.yank_delimited_object(true, '(', ')')
+                    self.yank_delimited_object(true, pending_operator.count, '(', ')')
                 }
                 (PendingOperator::Yank, Some('i'), "[")
                 | (PendingOperator::Yank, Some('i'), "]") => {
-                    self.yank_delimited_object(false, '[', ']')
+                    self.yank_delimited_object(false, pending_operator.count, '[', ']')
                 }
                 (PendingOperator::Yank, Some('a'), "[")
                 | (PendingOperator::Yank, Some('a'), "]") => {
-                    self.yank_delimited_object(true, '[', ']')
+                    self.yank_delimited_object(true, pending_operator.count, '[', ']')
                 }
                 (PendingOperator::Yank, Some('i'), "{")
                 | (PendingOperator::Yank, Some('i'), "}")
                 | (PendingOperator::Yank, Some('i'), "B") => {
-                    self.yank_delimited_object(false, '{', '}')
+                    self.yank_delimited_object(false, pending_operator.count, '{', '}')
                 }
                 (PendingOperator::Yank, Some('a'), "{")
                 | (PendingOperator::Yank, Some('a'), "}")
                 | (PendingOperator::Yank, Some('a'), "B") => {
-                    self.yank_delimited_object(true, '{', '}')
+                    self.yank_delimited_object(true, pending_operator.count, '{', '}')
                 }
                 (PendingOperator::Yank, Some('i'), "<")
                 | (PendingOperator::Yank, Some('i'), ">") => {
-                    self.yank_delimited_object(false, '<', '>')
+                    self.yank_delimited_object(false, pending_operator.count, '<', '>')
                 }
                 (PendingOperator::Yank, Some('a'), "<")
                 | (PendingOperator::Yank, Some('a'), ">") => {
-                    self.yank_delimited_object(true, '<', '>')
+                    self.yank_delimited_object(true, pending_operator.count, '<', '>')
                 }
                 (PendingOperator::Yank, Some('i'), "\"") => {
                     self.yank_quote_object(false, pending_operator.count, '"')

@@ -1,0 +1,12 @@
+{
+  "name": "dot_repeat_di_brace",
+  "initial_state": "obj{ˇabc} obj{xyz}",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "d" },
+    { "type": "key", "key": "i" },
+    { "type": "key", "key": "{" },
+    { "type": "key", "key": "w" },
+    { "type": "key", "key": "." }
+  ]
+}

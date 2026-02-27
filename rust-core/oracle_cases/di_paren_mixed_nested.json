@@ -1,0 +1,10 @@
+{
+  "name": "di_paren_mixed_nested",
+  "initial_state": "[{(ˇabc)}]",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "d" },
+    { "type": "key", "key": "i" },
+    { "type": "key", "key": "(" }
+  ]
+}

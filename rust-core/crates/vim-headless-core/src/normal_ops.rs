@@ -172,21 +172,37 @@ impl Engine {
         count: usize,
         quote: char,
     ) -> Vec<EditOperation> {
-        let Some((mut start, end)) =
+        let Some((mut start, mut end)) =
             crate::text_objects::quote_object_range(&self.text, self.cursor, around, count, quote)
         else {
             return vec![EditOperation::Noop];
         };
         if around {
-            if let Some(previous) = previous_char_offset(&self.text, start)
-                && let Some(left) = crate::text_primitives::char_at_offset(&self.text, previous)
-                && let Some(right) = crate::text_primitives::char_at_offset(&self.text, end)
-                && left.is_whitespace()
-                && left != '\n'
-                && right.is_whitespace()
-                && right != '\n'
+            if crate::text_primitives::char_at_offset(&self.text, end)
+                .is_some_and(|character| character.is_whitespace() && character != '\n')
             {
-                start = previous;
+                while let Some(character) = crate::text_primitives::char_at_offset(&self.text, end) {
+                    if !character.is_whitespace() || character == '\n' {
+                        break;
+                    }
+                    let Some(next) = next_char_offset(&self.text, end) else {
+                        end = self.text.len();
+                        break;
+                    };
+                    end = next;
+                }
+            } else if let Some(previous) = previous_char_offset(&self.text, start) {
+                let mut scan = previous;
+                while let Some(character) = crate::text_primitives::char_at_offset(&self.text, scan) {
+                    if !character.is_whitespace() || character == '\n' {
+                        break;
+                    }
+                    start = scan;
+                    let Some(prev) = previous_char_offset(&self.text, scan) else {
+                        break;
+                    };
+                    scan = prev;
+                }
             }
         }
         if start >= end {
@@ -225,21 +241,37 @@ impl Engine {
         quote: char,
         record_insert: bool,
     ) -> Vec<EditOperation> {
-        let Some((mut start, end)) =
+        let Some((mut start, mut end)) =
             crate::text_objects::quote_object_range(&self.text, self.cursor, around, count, quote)
         else {
             return vec![EditOperation::Noop];
         };
         if around {
-            if let Some(previous) = previous_char_offset(&self.text, start)
-                && let Some(left) = crate::text_primitives::char_at_offset(&self.text, previous)
-                && let Some(right) = crate::text_primitives::char_at_offset(&self.text, end)
-                && left.is_whitespace()
-                && left != '\n'
-                && right.is_whitespace()
-                && right != '\n'
+            if crate::text_primitives::char_at_offset(&self.text, end)
+                .is_some_and(|character| character.is_whitespace() && character != '\n')
             {
-                start = previous;
+                while let Some(character) = crate::text_primitives::char_at_offset(&self.text, end) {
+                    if !character.is_whitespace() || character == '\n' {
+                        break;
+                    }
+                    let Some(next) = next_char_offset(&self.text, end) else {
+                        end = self.text.len();
+                        break;
+                    };
+                    end = next;
+                }
+            } else if let Some(previous) = previous_char_offset(&self.text, start) {
+                let mut scan = previous;
+                while let Some(character) = crate::text_primitives::char_at_offset(&self.text, scan) {
+                    if !character.is_whitespace() || character == '\n' {
+                        break;
+                    }
+                    start = scan;
+                    let Some(prev) = previous_char_offset(&self.text, scan) else {
+                        break;
+                    };
+                    scan = prev;
+                }
             }
         }
         if start >= end {
@@ -293,14 +325,15 @@ impl Engine {
     pub(crate) fn delete_paren_object(
         &mut self,
         around: bool,
-        _count: usize,
+        count: usize,
     ) -> Vec<EditOperation> {
-        self.delete_delimited_object(around, '(', ')')
+        self.delete_delimited_object(around, count, '(', ')')
     }
 
     pub(crate) fn delete_delimited_object(
         &mut self,
         around: bool,
+        count: usize,
         open_delimiter: char,
         close_delimiter: char,
     ) -> Vec<EditOperation> {
@@ -309,6 +342,7 @@ impl Engine {
                 &self.text,
                 self.cursor,
                 around,
+                count,
                 open_delimiter,
                 close_delimiter,
             )
@@ -354,6 +388,7 @@ impl Engine {
                 &self.text,
                 self.cursor,
                 around,
+                count,
                 open_delimiter,
                 close_delimiter,
             )
@@ -393,14 +428,15 @@ impl Engine {
     pub(crate) fn yank_paren_object(
         &mut self,
         around: bool,
-        _count: usize,
+        count: usize,
     ) -> Vec<EditOperation> {
-        self.yank_delimited_object(around, '(', ')')
+        self.yank_delimited_object(around, count, '(', ')')
     }
 
     pub(crate) fn yank_delimited_object(
         &mut self,
         around: bool,
+        count: usize,
         open_delimiter: char,
         close_delimiter: char,
     ) -> Vec<EditOperation> {
@@ -409,6 +445,7 @@ impl Engine {
                 &self.text,
                 self.cursor,
                 around,
+                count,
                 open_delimiter,
                 close_delimiter,
             )

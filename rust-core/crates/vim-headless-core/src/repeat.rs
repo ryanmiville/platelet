@@ -20,6 +20,7 @@ pub(crate) enum RepeatableChange {
     },
     DeleteDelimitedObject {
         around: bool,
+        count: usize,
         open: char,
         close: char,
     },
@@ -133,9 +134,10 @@ impl Engine {
             }
             RepeatableChange::DeleteDelimitedObject {
                 around,
+                count,
                 open,
                 close,
-            } => self.delete_delimited_object(around, open, close),
+            } => self.delete_delimited_object(around, count, open, close),
             RepeatableChange::DeleteLines { count } => self.delete_current_lines(count),
             RepeatableChange::DeleteToLineEnd { count } => self.delete_to_line_end(count),
             RepeatableChange::PasteAfter => self.paste_after(),

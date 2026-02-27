@@ -159,20 +159,34 @@ pub(crate) fn paren_object_range(
     text: &str,
     cursor: usize,
     around: bool,
-    _count: usize,
+    count: usize,
 ) -> Option<(usize, usize)> {
-    delimiter_object_range(text, cursor, around, '(', ')')
+    delimiter_object_range(text, cursor, around, count, '(', ')')
 }
 
 pub(crate) fn delimiter_object_range(
     text: &str,
     cursor: usize,
     around: bool,
+    count: usize,
     open_delimiter: char,
     close_delimiter: char,
 ) -> Option<(usize, usize)> {
-    let (open, close) = find_enclosing_pair(text, cursor, open_delimiter, close_delimiter)
-        .or_else(|| find_next_pair_from(text, cursor, open_delimiter, close_delimiter))?;
+    let depth = count.max(1);
+    let (open, close) = find_enclosing_pair_with_count(
+        text,
+        cursor,
+        open_delimiter,
+        close_delimiter,
+        depth,
+    )
+    .or_else(|| {
+        if depth == 1 {
+            find_next_pair_from(text, cursor, open_delimiter, close_delimiter)
+        } else {
+            None
+        }
+    })?;
     if around {
         let end = next_char_offset(text, close).unwrap_or(text.len());
         return Some((open, end.max(open)));
@@ -216,7 +230,7 @@ pub(crate) fn quote_object_range(
     text: &str,
     cursor: usize,
     around: bool,
-    _count: usize,
+    count: usize,
     quote: char,
 ) -> Option<(usize, usize)> {
     if text.is_empty() {
@@ -224,8 +238,11 @@ pub(crate) fn quote_object_range(
     }
 
     let clamped = cursor.min(text.len().saturating_sub(1));
-    let open = find_quote_left(text, clamped, quote)?;
-    let close = find_quote_right(text, clamped, quote)?;
+    let (mut open, mut close) = find_quote_pair(text, clamped, quote)?;
+    for _ in 1..count.max(1) {
+        open = find_quote_left_strict(text, open, quote)?;
+        close = find_quote_right_strict(text, close, quote)?;
+    }
     if open >= close {
         return None;
     }
@@ -564,6 +581,20 @@ fn find_quote_left(text: &str, start: usize, quote: char) -> Option<usize> {
     None
 }
 
+fn find_quote_left_strict(text: &str, start: usize, quote: char) -> Option<usize> {
+    let mut cursor = start;
+    while let Some(previous) = previous_char_offset(text, cursor) {
+        if char_at_offset(text, previous) == Some('\n') {
+            break;
+        }
+        if char_at_offset(text, previous) == Some(quote) && !is_escaped_quote(text, previous) {
+            return Some(previous);
+        }
+        cursor = previous;
+    }
+    None
+}
+
 fn find_quote_right(text: &str, start: usize, quote: char) -> Option<usize> {
     let mut cursor = start;
     if char_at_offset(text, cursor) == Some(quote) && !is_escaped_quote(text, cursor) {
@@ -584,6 +615,39 @@ fn find_quote_right(text: &str, start: usize, quote: char) -> Option<usize> {
     }
 
     None
+}
+
+fn find_quote_right_strict(text: &str, start: usize, quote: char) -> Option<usize> {
+    let mut cursor = start;
+    while let Some(next) = next_char_offset(text, cursor) {
+        if next >= text.len() {
+            break;
+        }
+        if char_at_offset(text, next) == Some('\n') {
+            break;
+        }
+        if char_at_offset(text, next) == Some(quote) && !is_escaped_quote(text, next) {
+            return Some(next);
+        }
+        cursor = next;
+    }
+    None
+}
+
+fn find_quote_pair(text: &str, cursor: usize, quote: char) -> Option<(usize, usize)> {
+    if char_at_offset(text, cursor) == Some(quote) && !is_escaped_quote(text, cursor) {
+        if let Some(right) = find_quote_right_strict(text, cursor, quote) {
+            return Some((cursor, right));
+        }
+        if let Some(left) = find_quote_left_strict(text, cursor, quote) {
+            return Some((left, cursor));
+        }
+        return None;
+    }
+
+    let open = find_quote_left(text, cursor, quote)?;
+    let close = find_quote_right(text, cursor, quote)?;
+    Some((open, close))
 }
 
 fn is_escaped_quote(text: &str, offset: usize) -> bool {
@@ -631,6 +695,23 @@ fn find_enclosing_pair(text: &str, cursor: usize, open: char, close: char) -> Op
     }
 
     None
+}
+
+fn find_enclosing_pair_with_count(
+    text: &str,
+    cursor: usize,
+    open: char,
+    close: char,
+    count: usize,
+) -> Option<(usize, usize)> {
+    let mut pair = find_enclosing_pair(text, cursor, open, close)?;
+    for _ in 1..count.max(1) {
+        if pair.0 == 0 {
+            return None;
+        }
+        pair = find_enclosing_pair(text, pair.0 - 1, open, close)?;
+    }
+    Some(pair)
 }
 
 fn find_matching_close(text: &str, open_offset: usize, open: char, close: char) -> Option<usize> {
