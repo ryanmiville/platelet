@@ -916,6 +916,43 @@ mod tests {
     }
 
     #[test]
+    fn semicolon_after_t_reuses_last_found_offset() {
+        let mut engine = Engine {
+            mode: Mode::Normal,
+            ..Engine::default()
+        };
+        let _ = engine.apply(InputEvent::SetText {
+            text: String::from("abcabcabc"),
+            cursor: 1,
+        });
+
+        key(&mut engine, "t", false, false);
+        key(&mut engine, "a", false, false);
+        key(&mut engine, ";", false, false);
+
+        assert_eq!(engine.cursor, 5);
+    }
+
+    #[test]
+    fn d_shift_f_deletes_backward_without_cursor_char() {
+        let mut engine = Engine {
+            mode: Mode::Normal,
+            ..Engine::default()
+        };
+        let _ = engine.apply(InputEvent::SetText {
+            text: String::from("abcdef"),
+            cursor: 5,
+        });
+
+        key(&mut engine, "d", false, false);
+        key(&mut engine, "f", true, false);
+        key(&mut engine, "c", false, false);
+
+        assert_eq!(engine.text, "abf");
+        assert_eq!(engine.cursor, 2);
+    }
+
+    #[test]
     fn cw_changes_word_and_enters_insert() {
         let mut engine = Engine {
             mode: Mode::Normal,

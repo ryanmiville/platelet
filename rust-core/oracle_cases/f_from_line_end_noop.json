@@ -1,0 +1,10 @@
+{
+  "name": "f_from_line_end_noop",
+  "initial_state": "abˇc",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "$" },
+    { "type": "key", "key": "f" },
+    { "type": "key", "key": "a" }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "name": "register_named_dfx_then_paste",
+  "initial_state": "aˇbcde",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "\"" },
+    { "type": "key", "key": "a" },
+    { "type": "key", "key": "d" },
+    { "type": "key", "key": "f" },
+    { "type": "key", "key": "d" },
+    { "type": "key", "key": "\"" },
+    { "type": "key", "key": "a" },
+    { "type": "key", "key": "p" }
+  ]
+}

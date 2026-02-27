@@ -1,0 +1,9 @@
+{
+  "name": "f_whitespace_line_noop",
+  "initial_state": "one\n  ˇ  \ntwo",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "f" },
+    { "type": "key", "key": "o" }
+  ]
+}
