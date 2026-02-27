@@ -968,14 +968,38 @@ fn surrounding_markers_range(
     };
 
     if !around && open_marker != close_marker && has_newline(text, result.0, result.1) {
-        if contains_non_whitespace(text, result.0, result.1) {
-            if let Some(first_non_ws) = first_non_whitespace_offset_in_range(text, result.0, result.1) {
-                result.0 = first_non_ws;
+        if let Some(first_non_ws) = first_non_whitespace_offset_in_range(text, result.0, result.1) {
+            let mut start = first_non_ws;
+            while let Some(previous) = previous_char_offset(text, start) {
+                if previous < result.0 {
+                    break;
+                }
+                let Some(character) = char_at_offset(text, previous) else {
+                    break;
+                };
+                if !character.is_whitespace() || character == '\n' {
+                    break;
+                }
+                start = previous;
             }
-            if let Some(last_non_ws_end) = last_non_whitespace_end_offset_in_range(text, result.0, result.1)
-            {
-                result.1 = last_non_ws_end;
+            result.0 = start;
+        }
+
+        if let Some(last_non_ws_end) = last_non_whitespace_end_offset_in_range(text, result.0, result.1) {
+            let mut end = last_non_ws_end;
+            while end < result.1 {
+                let Some(character) = char_at_offset(text, end) else {
+                    break;
+                };
+                if !character.is_whitespace() {
+                    break;
+                }
+                let Some(next) = next_char_offset(text, end) else {
+                    break;
+                };
+                end = next;
             }
+            result.1 = end;
         }
     }
 
@@ -990,15 +1014,6 @@ fn has_newline(text: &str, start: usize, end: usize) -> bool {
         return false;
     }
     text[start..end].chars().any(|character| character == '\n')
-}
-
-fn contains_non_whitespace(text: &str, start: usize, end: usize) -> bool {
-    if start >= end || end > text.len() {
-        return false;
-    }
-    text[start..end]
-        .chars()
-        .any(|character| !character.is_whitespace())
 }
 
 fn first_non_whitespace_offset_in_range(text: &str, start: usize, end: usize) -> Option<usize> {

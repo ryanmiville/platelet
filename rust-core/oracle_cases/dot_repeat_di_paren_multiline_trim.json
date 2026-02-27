@@ -1,0 +1,12 @@
+{
+  "name": "dot_repeat_di_paren_multiline_trim",
+  "initial_state": "fn(\n  ˇa,\n  b\n) fn(\n  x,\n  y\n)",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "d" },
+    { "type": "key", "key": "i" },
+    { "type": "key", "key": "(" },
+    { "type": "key", "key": "w" },
+    { "type": "key", "key": "." }
+  ]
+}

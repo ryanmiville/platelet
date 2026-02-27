@@ -1,0 +1,10 @@
+{
+  "name": "da_paren_multiline_trim_inner_peer",
+  "initial_state": "fn(\n  ˇa,\n  b\n) tail",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "d" },
+    { "type": "key", "key": "i" },
+    { "type": "key", "key": "(" }
+  ]
+}

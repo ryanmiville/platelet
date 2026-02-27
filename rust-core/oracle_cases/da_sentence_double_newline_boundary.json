@@ -1,0 +1,10 @@
+{
+  "name": "da_sentence_double_newline_boundary",
+  "initial_state": "One.\n\nTwˇo! Three.",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "d" },
+    { "type": "key", "key": "a" },
+    { "type": "key", "key": "s" }
+  ]
+}

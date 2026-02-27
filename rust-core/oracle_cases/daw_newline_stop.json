@@ -1,0 +1,10 @@
+{
+  "name": "daw_newline_stop",
+  "initial_state": "one\n  ˇ  two three",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "d" },
+    { "type": "key", "key": "a" },
+    { "type": "key", "key": "w" }
+  ]
+}
