@@ -1,7 +1,7 @@
 use crate::{
     normal_ops::{ObjectOperation, ObjectScope},
-    EditOperation, Engine, InsertRepeatOrigin, Mode, PendingOperator, PendingOperatorState,
-    RepeatableChange,
+    EditOperation, Engine, InsertRepeatOrigin, Mode, PendingObjectOperator, PendingOperator,
+    PendingOperatorState, RepeatableChange,
 };
 
 impl Engine {
@@ -165,24 +165,31 @@ impl Engine {
         }
 
         if let Some(pending_operator) = self.pending_operator.clone() {
-            if self.pending_text_object.is_none() && (key == "i" || key == "a") {
-                self.pending_text_object = Some(key.chars().next().unwrap_or('i'));
+            if self.pending_object_operator.is_none() && (key == "i" || key == "a") {
+                self.pending_object_operator = Some(if key == "a" {
+                    PendingObjectOperator::Around
+                } else {
+                    PendingObjectOperator::Inside
+                });
                 return vec![EditOperation::Noop];
             }
 
-            let pending_text_object = self.pending_text_object.take();
+            let pending_object_operator = self.pending_object_operator.take();
             self.pending_operator = None;
             self.pending_count = None;
 
-            if let Some(object_kind) = pending_text_object
+            if let Some(scope) = pending_object_operator.map(|kind| match kind {
+                PendingObjectOperator::Inside => ObjectScope::Inside,
+                PendingObjectOperator::Around => ObjectScope::Around,
+            })
                 && let Some(object) = crate::text_objects::object_from_key(key.as_str())
-                && let Some(scope) = ObjectScope::from_pending_kind(object_kind)
                 && let Some(operation) = ObjectOperation::from_pending(pending_operator.clone(), object, scope)
             {
                 return self.apply_object_operation(operation);
             }
 
-            let operations = match (pending_operator.operator, pending_text_object, key.as_str()) {
+            let operations =
+                match (pending_operator.operator, pending_object_operator, key.as_str()) {
                 (PendingOperator::Delete, None, "d") => {
                     self.set_last_change(RepeatableChange::DeleteLines {
                         count: pending_operator.count,

@@ -20,14 +20,6 @@ pub(crate) enum ObjectScope {
 }
 
 impl ObjectScope {
-    pub(crate) fn from_pending_kind(kind: char) -> Option<Self> {
-        match kind {
-            'i' => Some(Self::Inside),
-            'a' => Some(Self::Around),
-            _ => None,
-        }
-    }
-
     fn around(self) -> bool {
         matches!(self, Self::Around)
     }
