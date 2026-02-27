@@ -1,0 +1,10 @@
+{
+  "name": "di_paren_nested",
+  "initial_state": "fn(a(ˇbc)d)",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "d" },
+    { "type": "key", "key": "i" },
+    { "type": "key", "key": "(" }
+  ]
+}

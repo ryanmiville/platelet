@@ -1,0 +1,10 @@
+{
+  "name": "da_double_quote_includes_quotes",
+  "initial_state": "say \"heˇllo\" now",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "d" },
+    { "type": "key", "key": "a" },
+    { "type": "key", "key": "\"" }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "name": "vaw_then_delete",
+  "initial_state": "one twˇo three",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "v" },
+    { "type": "key", "key": "a" },
+    { "type": "key", "key": "w" },
+    { "type": "key", "key": "d" }
+  ]
+}

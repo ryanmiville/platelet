@@ -1,0 +1,10 @@
+{
+  "name": "di_paragraph_basic",
+  "initial_state": "one\nˇtwo\nthree\n\nfour\n",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "d" },
+    { "type": "key", "key": "i" },
+    { "type": "key", "key": "p" }
+  ]
+}

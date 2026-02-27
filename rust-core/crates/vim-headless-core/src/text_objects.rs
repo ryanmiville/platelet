@@ -1,6 +1,8 @@
 use crate::{
     char_classifier::CharClassifier,
-    text_primitives::{char_at_offset, next_char_offset, previous_char_offset},
+    text_primitives::{
+        char_at_offset, line_end_offset, line_start_offset, next_char_offset, previous_char_offset,
+    },
 };
 
 pub(crate) fn word_object_range(
@@ -15,6 +17,45 @@ pub(crate) fn word_object_range(
 
     let classifier = CharClassifier::new().ignore_punctuation(false);
     let mut start = nearest_non_whitespace_offset(text, cursor)?;
+
+    if let Some(current) = char_at_offset(text, cursor.min(text.len().saturating_sub(1)))
+        && current.is_whitespace()
+        && !around
+    {
+        let mut ws_start = cursor.min(text.len().saturating_sub(1));
+        while let Some(previous) = previous_char_offset(text, ws_start) {
+            let Some(character) = char_at_offset(text, previous) else {
+                break;
+            };
+            if !character.is_whitespace() {
+                break;
+            }
+            ws_start = previous;
+        }
+
+        let mut ws_end = cursor.min(text.len().saturating_sub(1));
+        while let Some(next) = next_char_offset(text, ws_end) {
+            if next >= text.len() {
+                ws_end = text.len();
+                break;
+            }
+            let Some(character) = char_at_offset(text, next) else {
+                break;
+            };
+            if !character.is_whitespace() {
+                ws_end = next;
+                break;
+            }
+            ws_end = next;
+        }
+
+        let end = if ws_end >= text.len() {
+            text.len()
+        } else {
+            ws_end
+        };
+        return Some((ws_start, end.max(ws_start)));
+    }
     let mut end = start;
 
     let kind = classifier.kind(char_at_offset(text, start)?);
@@ -112,6 +153,276 @@ pub(crate) fn word_object_range(
     }
 
     Some((start, end.max(start)))
+}
+
+pub(crate) fn paren_object_range(
+    text: &str,
+    cursor: usize,
+    around: bool,
+    _count: usize,
+) -> Option<(usize, usize)> {
+    let (open, close) = find_enclosing_pair(text, cursor, '(', ')')?;
+    if around {
+        let mut start = open;
+        let mut end = next_char_offset(text, close).unwrap_or(text.len());
+
+        let left_whitespace = previous_char_offset(text, open)
+            .and_then(|offset| char_at_offset(text, offset))
+            .is_some_and(|character| character.is_whitespace() && character != '\n');
+        let right_whitespace = char_at_offset(text, end)
+            .is_some_and(|character| character.is_whitespace() && character != '\n');
+
+        if left_whitespace && right_whitespace {
+            if let Some(previous) = previous_char_offset(text, open) {
+                start = previous;
+            }
+        } else if right_whitespace {
+            while let Some(character) = char_at_offset(text, end) {
+                if !character.is_whitespace() || character == '\n' {
+                    break;
+                }
+                let Some(next) = next_char_offset(text, end) else {
+                    end = text.len();
+                    break;
+                };
+                end = next;
+            }
+        } else {
+            while let Some(previous) = previous_char_offset(text, start) {
+                let Some(character) = char_at_offset(text, previous) else {
+                    break;
+                };
+                if !character.is_whitespace() || character == '\n' {
+                    break;
+                }
+                start = previous;
+            }
+        }
+
+        return Some((start, end.max(start)));
+    }
+
+    let start = next_char_offset(text, open).unwrap_or(open);
+    Some((start, close.max(start)))
+}
+
+pub(crate) fn quote_object_range(
+    text: &str,
+    cursor: usize,
+    around: bool,
+    _count: usize,
+    quote: char,
+) -> Option<(usize, usize)> {
+    if text.is_empty() {
+        return None;
+    }
+
+    let clamped = cursor.min(text.len().saturating_sub(1));
+    let open = find_quote_left(text, clamped, quote)?;
+    let close = find_quote_right(text, clamped, quote)?;
+    if open >= close {
+        return None;
+    }
+
+    if around {
+        let end = next_char_offset(text, close).unwrap_or(text.len());
+        return Some((open, end.max(open)));
+    }
+
+    let start = next_char_offset(text, open).unwrap_or(open);
+    Some((start, close.max(start)))
+}
+
+pub(crate) fn paragraph_object_range(
+    text: &str,
+    cursor: usize,
+    around: bool,
+    _count: usize,
+) -> Option<(usize, usize)> {
+    if text.is_empty() {
+        return None;
+    }
+
+    let mut line_start = line_start_offset(text, cursor.min(text.len()));
+    let mut line_end = line_end_offset(text, line_start);
+
+    if is_blank_line(text, line_start, line_end) {
+        let mut start = line_start;
+        let mut end = line_linewise_end(text, line_end);
+
+        while let Some(previous_line_start) = previous_line_start(text, start) {
+            let previous_line_end = line_end_offset(text, previous_line_start);
+            if !is_blank_line(text, previous_line_start, previous_line_end) {
+                break;
+            }
+            start = previous_line_start;
+        }
+
+        if around {
+            while end < text.len() {
+                let next_line_end = line_end_offset(text, end);
+                if !is_blank_line(text, end, next_line_end) {
+                    break;
+                }
+                end = line_linewise_end(text, next_line_end);
+            }
+        }
+
+        return Some((start, end.max(start)));
+    }
+
+    while let Some(previous_line_start) = previous_line_start(text, line_start) {
+        let previous_line_end = line_end_offset(text, previous_line_start);
+        if is_blank_line(text, previous_line_start, previous_line_end) {
+            break;
+        }
+        line_start = previous_line_start;
+    }
+
+    while let Some(next_line_start) = next_line_start(text, line_end) {
+        let next_line_end = line_end_offset(text, next_line_start);
+        if is_blank_line(text, next_line_start, next_line_end) {
+            break;
+        }
+        line_end = next_line_end;
+    }
+
+    let mut end = line_linewise_end(text, line_end);
+    if around {
+        while end < text.len() {
+            let next_line_end = line_end_offset(text, end);
+            if !is_blank_line(text, end, next_line_end) {
+                break;
+            }
+            end = line_linewise_end(text, next_line_end);
+        }
+    }
+
+    Some((line_start, end.max(line_start)))
+}
+
+fn is_blank_line(text: &str, line_start: usize, line_end: usize) -> bool {
+    text[line_start..line_end].chars().all(|character| character.is_whitespace())
+}
+
+fn line_linewise_end(text: &str, line_end: usize) -> usize {
+    if line_end < text.len() {
+        line_end + 1
+    } else {
+        line_end
+    }
+}
+
+fn previous_line_start(text: &str, current_line_start: usize) -> Option<usize> {
+    let previous_line_end = previous_char_offset(text, current_line_start)?;
+    Some(line_start_offset(text, previous_line_end))
+}
+
+fn next_line_start(text: &str, current_line_end: usize) -> Option<usize> {
+    if current_line_end >= text.len() {
+        return None;
+    }
+    Some(current_line_end + 1)
+}
+
+fn find_quote_left(text: &str, start: usize, quote: char) -> Option<usize> {
+    let mut cursor = start;
+    if char_at_offset(text, cursor) == Some(quote) {
+        return Some(cursor);
+    }
+
+    while let Some(previous) = previous_char_offset(text, cursor) {
+        if char_at_offset(text, previous) == Some('\n') {
+            break;
+        }
+        if char_at_offset(text, previous) == Some(quote) {
+            return Some(previous);
+        }
+        cursor = previous;
+    }
+
+    None
+}
+
+fn find_quote_right(text: &str, start: usize, quote: char) -> Option<usize> {
+    let mut cursor = start;
+    if char_at_offset(text, cursor) == Some(quote) {
+        return Some(cursor);
+    }
+
+    while let Some(next) = next_char_offset(text, cursor) {
+        if next >= text.len() {
+            break;
+        }
+        if char_at_offset(text, next) == Some('\n') {
+            break;
+        }
+        if char_at_offset(text, next) == Some(quote) {
+            return Some(next);
+        }
+        cursor = next;
+    }
+
+    None
+}
+
+fn find_enclosing_pair(text: &str, cursor: usize, open: char, close: char) -> Option<(usize, usize)> {
+    if text.is_empty() {
+        return None;
+    }
+
+    let mut scan = cursor.min(text.len().saturating_sub(1));
+    let mut balance = 0usize;
+
+    loop {
+        let character = char_at_offset(text, scan)?;
+        if character == close {
+            balance = balance.saturating_add(1);
+        } else if character == open {
+            if balance == 0 {
+                let match_close = find_matching_close(text, scan, open, close)?;
+                if cursor <= match_close {
+                    return Some((scan, match_close));
+                }
+            } else {
+                balance = balance.saturating_sub(1);
+            }
+        }
+
+        let Some(previous) = previous_char_offset(text, scan) else {
+            break;
+        };
+        scan = previous;
+    }
+
+    None
+}
+
+fn find_matching_close(text: &str, open_offset: usize, open: char, close: char) -> Option<usize> {
+    let mut depth = 0usize;
+    let mut scan = open_offset;
+
+    loop {
+        let character = char_at_offset(text, scan)?;
+        if character == open {
+            depth = depth.saturating_add(1);
+        } else if character == close {
+            depth = depth.saturating_sub(1);
+            if depth == 0 {
+                return Some(scan);
+            }
+        }
+
+        let Some(next) = next_char_offset(text, scan) else {
+            break;
+        };
+        if next >= text.len() {
+            break;
+        }
+        scan = next;
+    }
+
+    None
 }
 
 fn nearest_non_whitespace_offset(text: &str, cursor: usize) -> Option<usize> {

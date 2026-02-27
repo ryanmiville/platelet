@@ -1,0 +1,10 @@
+{
+  "name": "da_paren_includes_delims",
+  "initial_state": "fn(ˇabc)",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "d" },
+    { "type": "key", "key": "a" },
+    { "type": "key", "key": "(" }
+  ]
+}

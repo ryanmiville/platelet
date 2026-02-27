@@ -89,6 +89,7 @@ pub struct Engine {
     pending_count: Option<usize>,
     waiting_for_second_g: bool,
     waiting_for_register: bool,
+    pending_visual_object: Option<char>,
     selected_register: Option<char>,
     registers: Registers,
     visual_anchor: Option<usize>,
@@ -109,6 +110,7 @@ impl Default for Engine {
             pending_count: None,
             waiting_for_second_g: false,
             waiting_for_register: false,
+            pending_visual_object: None,
             selected_register: None,
             registers: Registers::default(),
             visual_anchor: None,
@@ -215,6 +217,7 @@ impl Engine {
         self.pending_count = None;
         self.waiting_for_second_g = false;
         self.waiting_for_register = false;
+        self.pending_visual_object = None;
     }
 
     fn consume_selected_register(&mut self) -> Option<char> {

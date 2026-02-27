@@ -1,0 +1,13 @@
+{
+  "name": "vi_paren_then_change",
+  "initial_state": "fn(ˇabc)",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "v" },
+    { "type": "key", "key": "i" },
+    { "type": "key", "key": "(" },
+    { "type": "key", "key": "c" },
+    { "type": "text", "text": "ZZ" },
+    { "type": "key", "key": "escape" }
+  ]
+}

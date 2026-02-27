@@ -1,0 +1,11 @@
+{
+  "name": "viw_then_delete",
+  "initial_state": "one twˇo three",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "v" },
+    { "type": "key", "key": "i" },
+    { "type": "key", "key": "w" },
+    { "type": "key", "key": "d" }
+  ]
+}

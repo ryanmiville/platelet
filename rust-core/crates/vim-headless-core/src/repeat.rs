@@ -10,6 +10,10 @@ pub(crate) enum RepeatableChange {
     DeleteWords {
         count: usize,
     },
+    DeleteWordObject {
+        around: bool,
+        count: usize,
+    },
     DeleteLines {
         count: usize,
     },
@@ -31,10 +35,32 @@ pub(crate) enum InsertRepeatOrigin {
     InsertLineEnd,
     OpenLineBelow,
     OpenLineAbove,
-    ChangeWords { count: usize },
-    ChangeWordObject { around: bool, count: usize },
-    ChangeLines { count: usize },
-    ChangeToLineEnd { count: usize },
+    ChangeWords {
+        count: usize,
+    },
+    ChangeWordObject {
+        around: bool,
+        count: usize,
+    },
+    ChangeParenObject {
+        around: bool,
+        count: usize,
+    },
+    ChangeQuoteObject {
+        around: bool,
+        count: usize,
+        quote: char,
+    },
+    ChangeParagraphObject {
+        around: bool,
+        count: usize,
+    },
+    ChangeLines {
+        count: usize,
+    },
+    ChangeToLineEnd {
+        count: usize,
+    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -80,6 +106,9 @@ impl Engine {
         match change {
             RepeatableChange::DeleteChars { count } => self.delete_chars_under_cursor(count),
             RepeatableChange::DeleteWords { count } => self.delete_words_from_cursor(count),
+            RepeatableChange::DeleteWordObject { around, count } => {
+                self.delete_word_object(around, count)
+            }
             RepeatableChange::DeleteLines { count } => self.delete_current_lines(count),
             RepeatableChange::DeleteToLineEnd { count } => self.delete_to_line_end(count),
             RepeatableChange::PasteAfter => self.paste_after(),
@@ -106,6 +135,17 @@ impl Engine {
             }
             InsertRepeatOrigin::ChangeWordObject { around, count } => {
                 self.change_word_object_internal(around, count, false)
+            }
+            InsertRepeatOrigin::ChangeParenObject { around, count } => {
+                self.change_paren_object_internal(around, count, false)
+            }
+            InsertRepeatOrigin::ChangeQuoteObject {
+                around,
+                count,
+                quote,
+            } => self.change_quote_object_internal(around, count, quote, false),
+            InsertRepeatOrigin::ChangeParagraphObject { around, count } => {
+                self.change_paragraph_object_internal(around, count, false)
             }
             InsertRepeatOrigin::ChangeLines { count } => {
                 self.change_current_lines_internal(count, false)

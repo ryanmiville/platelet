@@ -10,6 +10,18 @@ impl Engine {
         shift: bool,
         control: bool,
     ) -> Vec<EditOperation> {
+        let uppercase_alpha = key.len() == 1
+            && key
+                .chars()
+                .next()
+                .is_some_and(|character| character.is_ascii_uppercase());
+        let shift = shift || uppercase_alpha;
+        let key = if uppercase_alpha {
+            key.to_ascii_lowercase()
+        } else {
+            key
+        };
+
         if control && self.mode == Mode::Normal && key == "r" {
             return self.redo();
         }
@@ -57,13 +69,76 @@ impl Engine {
             return vec![EditOperation::Noop];
         }
 
-        if key == "\"" {
+        let handling_text_object =
+            self.pending_operator.is_some() || self.pending_visual_object.is_some();
+        if key == "\"" && !handling_text_object {
             self.waiting_for_register = true;
             return vec![EditOperation::Noop];
         }
 
         if self.is_visual_mode() {
+            if let Some(object_kind) = self.pending_visual_object.take() {
+                let around = object_kind == 'a';
+                let range = match key.as_str() {
+                    "w" => {
+                        crate::text_objects::word_object_range(&self.text, self.cursor, around, 1)
+                    }
+                    "(" => {
+                        crate::text_objects::paren_object_range(&self.text, self.cursor, around, 1)
+                    }
+                    "\"" => crate::text_objects::quote_object_range(
+                        &self.text,
+                        self.cursor,
+                        around,
+                        1,
+                        '"',
+                    ),
+                    "'" => crate::text_objects::quote_object_range(
+                        &self.text,
+                        self.cursor,
+                        around,
+                        1,
+                        '\'',
+                    ),
+                    "`" => crate::text_objects::quote_object_range(
+                        &self.text,
+                        self.cursor,
+                        around,
+                        1,
+                        '`',
+                    ),
+                    "p" => crate::text_objects::paragraph_object_range(
+                        &self.text,
+                        self.cursor,
+                        around,
+                        1,
+                    ),
+                    _ => None,
+                };
+
+                if let Some((start, end)) = range {
+                    self.mode = Mode::VisualChar;
+                    self.visual_anchor = Some(start);
+                    self.cursor = crate::text_primitives::previous_char_offset(&self.text, end)
+                        .unwrap_or(start);
+                    self.clamp_cursor_for_mode();
+                    return vec![
+                        EditOperation::SetMode {
+                            mode: self.mode.clone(),
+                        },
+                        EditOperation::SetSelection { start, end },
+                        EditOperation::SetCursor { index: self.cursor },
+                    ];
+                }
+
+                return vec![EditOperation::Noop];
+            }
+
             match key.as_str() {
+                "i" | "a" => {
+                    self.pending_visual_object = key.chars().next();
+                    return vec![EditOperation::Noop];
+                }
                 "d" => return self.delete_visual_selection(),
                 "c" => return self.change_visual_selection(),
                 "y" => return self.yank_visual_selection(),
@@ -145,30 +220,48 @@ impl Engine {
                     self.delete_words_from_cursor(pending_operator.count)
                 }
                 (PendingOperator::Delete, Some('i'), "w") => {
-                    if let Some((start, end)) = crate::text_objects::word_object_range(
-                        &self.text,
-                        self.cursor,
-                        false,
-                        pending_operator.count,
-                    ) {
-                        self.set_last_change(RepeatableChange::DeleteChars {
-                            count: end.saturating_sub(start),
-                        });
-                    }
+                    self.set_last_change(RepeatableChange::DeleteWordObject {
+                        around: false,
+                        count: pending_operator.count,
+                    });
                     self.delete_word_object(false, pending_operator.count)
                 }
                 (PendingOperator::Delete, Some('a'), "w") => {
-                    if let Some((start, end)) = crate::text_objects::word_object_range(
-                        &self.text,
-                        self.cursor,
-                        true,
-                        pending_operator.count,
-                    ) {
-                        self.set_last_change(RepeatableChange::DeleteChars {
-                            count: end.saturating_sub(start),
-                        });
-                    }
+                    self.set_last_change(RepeatableChange::DeleteWordObject {
+                        around: true,
+                        count: pending_operator.count,
+                    });
                     self.delete_word_object(true, pending_operator.count)
+                }
+                (PendingOperator::Delete, Some('i'), "(") => {
+                    self.delete_paren_object(false, pending_operator.count)
+                }
+                (PendingOperator::Delete, Some('a'), "(") => {
+                    self.delete_paren_object(true, pending_operator.count)
+                }
+                (PendingOperator::Delete, Some('i'), "\"") => {
+                    self.delete_quote_object(false, pending_operator.count, '"')
+                }
+                (PendingOperator::Delete, Some('a'), "\"") => {
+                    self.delete_quote_object(true, pending_operator.count, '"')
+                }
+                (PendingOperator::Delete, Some('i'), "'") => {
+                    self.delete_quote_object(false, pending_operator.count, '\'')
+                }
+                (PendingOperator::Delete, Some('a'), "'") => {
+                    self.delete_quote_object(true, pending_operator.count, '\'')
+                }
+                (PendingOperator::Delete, Some('i'), "`") => {
+                    self.delete_quote_object(false, pending_operator.count, '`')
+                }
+                (PendingOperator::Delete, Some('a'), "`") => {
+                    self.delete_quote_object(true, pending_operator.count, '`')
+                }
+                (PendingOperator::Delete, Some('i'), "p") => {
+                    self.delete_paragraph_object(false, pending_operator.count)
+                }
+                (PendingOperator::Delete, Some('a'), "p") => {
+                    self.delete_paragraph_object(true, pending_operator.count)
                 }
                 (PendingOperator::Yank, None, "y") => {
                     self.yank_current_lines(pending_operator.count)
@@ -178,6 +271,36 @@ impl Engine {
                 }
                 (PendingOperator::Yank, Some('a'), "w") => {
                     self.yank_word_object(true, pending_operator.count)
+                }
+                (PendingOperator::Yank, Some('i'), "(") => {
+                    self.yank_paren_object(false, pending_operator.count)
+                }
+                (PendingOperator::Yank, Some('a'), "(") => {
+                    self.yank_paren_object(true, pending_operator.count)
+                }
+                (PendingOperator::Yank, Some('i'), "\"") => {
+                    self.yank_quote_object(false, pending_operator.count, '"')
+                }
+                (PendingOperator::Yank, Some('a'), "\"") => {
+                    self.yank_quote_object(true, pending_operator.count, '"')
+                }
+                (PendingOperator::Yank, Some('i'), "'") => {
+                    self.yank_quote_object(false, pending_operator.count, '\'')
+                }
+                (PendingOperator::Yank, Some('a'), "'") => {
+                    self.yank_quote_object(true, pending_operator.count, '\'')
+                }
+                (PendingOperator::Yank, Some('i'), "`") => {
+                    self.yank_quote_object(false, pending_operator.count, '`')
+                }
+                (PendingOperator::Yank, Some('a'), "`") => {
+                    self.yank_quote_object(true, pending_operator.count, '`')
+                }
+                (PendingOperator::Yank, Some('i'), "p") => {
+                    self.yank_paragraph_object(false, pending_operator.count)
+                }
+                (PendingOperator::Yank, Some('a'), "p") => {
+                    self.yank_paragraph_object(true, pending_operator.count)
                 }
                 (PendingOperator::Change, None, "c") => {
                     self.change_current_lines(pending_operator.count)
@@ -190,6 +313,36 @@ impl Engine {
                 }
                 (PendingOperator::Change, Some('a'), "w") => {
                     self.change_word_object_internal(true, pending_operator.count, true)
+                }
+                (PendingOperator::Change, Some('i'), "(") => {
+                    self.change_paren_object_internal(false, pending_operator.count, true)
+                }
+                (PendingOperator::Change, Some('a'), "(") => {
+                    self.change_paren_object_internal(true, pending_operator.count, true)
+                }
+                (PendingOperator::Change, Some('i'), "\"") => {
+                    self.change_quote_object_internal(false, pending_operator.count, '"', true)
+                }
+                (PendingOperator::Change, Some('a'), "\"") => {
+                    self.change_quote_object_internal(true, pending_operator.count, '"', true)
+                }
+                (PendingOperator::Change, Some('i'), "'") => {
+                    self.change_quote_object_internal(false, pending_operator.count, '\'', true)
+                }
+                (PendingOperator::Change, Some('a'), "'") => {
+                    self.change_quote_object_internal(true, pending_operator.count, '\'', true)
+                }
+                (PendingOperator::Change, Some('i'), "`") => {
+                    self.change_quote_object_internal(false, pending_operator.count, '`', true)
+                }
+                (PendingOperator::Change, Some('a'), "`") => {
+                    self.change_quote_object_internal(true, pending_operator.count, '`', true)
+                }
+                (PendingOperator::Change, Some('i'), "p") => {
+                    self.change_paragraph_object_internal(false, pending_operator.count, true)
+                }
+                (PendingOperator::Change, Some('a'), "p") => {
+                    self.change_paragraph_object_internal(true, pending_operator.count, true)
                 }
                 _ => vec![EditOperation::Noop],
             };
