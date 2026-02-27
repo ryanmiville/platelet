@@ -1,0 +1,13 @@
+{
+  "name": "c2is_sentence_count_insert_escape",
+  "initial_state": "One. Twˇo! Three? Four.",
+  "initial_mode": "normal",
+  "steps": [
+    { "type": "key", "key": "2" },
+    { "type": "key", "key": "c" },
+    { "type": "key", "key": "i" },
+    { "type": "key", "key": "s" },
+    { "type": "text", "text": "ZZ" },
+    { "type": "key", "key": "escape" }
+  ]
+}

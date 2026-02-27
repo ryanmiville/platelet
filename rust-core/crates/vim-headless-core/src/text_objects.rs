@@ -311,7 +311,7 @@ pub(crate) fn sentence_object_range(
     text: &str,
     cursor: usize,
     around: bool,
-    _count: usize,
+    count: usize,
 ) -> Option<(usize, usize)> {
     if text.is_empty() {
         return None;
@@ -320,13 +320,45 @@ pub(crate) fn sentence_object_range(
     let clamped = cursor.min(text.len().saturating_sub(1));
 
     if !around
+        && count == 1
         && let Some((space_start, space_end)) = sentence_gap_range(text, clamped)
     {
         return Some((space_start, space_end));
     }
 
     let start = sentence_start(text, clamped);
-    let end = sentence_end(text, clamped)?;
+    let mut end = sentence_end(text, clamped)?;
+
+    if around {
+        for _ in 1..count.max(1) {
+            let Some(next_start) = next_sentence_start(text, end) else {
+                break;
+            };
+            let Some(next_end) = sentence_end(text, next_start) else {
+                break;
+            };
+            end = next_end;
+        }
+    } else {
+        let mut remaining_units = count.max(1).saturating_sub(1);
+        while remaining_units > 0 {
+            let whitespace_end = next_sentence_start(text, end).unwrap_or(text.len());
+            if whitespace_end > end {
+                end = whitespace_end;
+                remaining_units = remaining_units.saturating_sub(1);
+                if remaining_units == 0 {
+                    break;
+                }
+            }
+
+            let Some(next_end) = sentence_end(text, end) else {
+                break;
+            };
+            end = next_end;
+            remaining_units = remaining_units.saturating_sub(1);
+        }
+    }
+
     if start >= end {
         return None;
     }
@@ -454,6 +486,18 @@ fn sentence_start(text: &str, from: usize) -> usize {
         cursor = previous;
     }
     0
+}
+
+fn next_sentence_start(text: &str, from: usize) -> Option<usize> {
+    let mut cursor = from;
+    while let Some(character) = char_at_offset(text, cursor) {
+        if !character.is_whitespace() {
+            return Some(cursor);
+        }
+        let next = next_char_offset(text, cursor)?;
+        cursor = next;
+    }
+    None
 }
 
 fn sentence_end(text: &str, from: usize) -> Option<usize> {
