@@ -207,8 +207,8 @@ When deviating, keep the algorithm and state machine behavior equivalent wheneve
 
 ## Next Phase D: Host Adapter Hardening
 
-1. Add pure event-path tests around `EditorTextView` key event translation (NSEvent modifiers -> `KeyPressEvent`) for high-risk shifted and punctuation keys.
-2. Keep bridge scenario expansion bug-driven (promote real app issues to fixture cases).
+1. Keep bridge scenario expansion bug-driven (promote real app issues to fixture cases).
+2. Expand `AppModelStateSyncTests` for additional visual/object/register transition chains as issues surface.
 3. Keep FFI boundary stable and minimal.
 
 ## Guidance for Future Agent Sessions

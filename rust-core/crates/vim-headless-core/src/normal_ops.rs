@@ -48,6 +48,13 @@ pub(crate) struct ObjectOperation {
     pub(crate) count: NonZeroUsize,
 }
 
+#[derive(Default)]
+struct NormalOperatorStackPop {
+    base_operator: Option<Operator>,
+    object_operator: Option<Operator>,
+    waiting_operator: Option<Operator>,
+}
+
 impl ObjectOperation {
     pub(crate) fn parse(
         base_operator: Operator,
@@ -89,22 +96,34 @@ impl ObjectOperation {
 }
 
 impl Engine {
-    fn pop_normal_operator_stack(&mut self) -> (Option<Operator>, Option<Operator>, Option<Operator>) {
+    fn pop_normal_operator_stack(&mut self) -> NormalOperatorStackPop {
         match self.maybe_pop_operator() {
             Some(Operator::Object { around }) => {
                 let object_operator = Some(Operator::Object { around });
                 match self.maybe_pop_operator() {
                     Some(base_operator @ (Operator::Delete { .. } | Operator::Yank { .. } | Operator::Change { .. })) => {
-                        (Some(base_operator), object_operator, None)
+                        NormalOperatorStackPop {
+                            base_operator: Some(base_operator),
+                            object_operator,
+                            waiting_operator: None,
+                        }
                     }
-                    Some(waiting_operator) => (None, None, Some(waiting_operator)),
-                    None => (None, None, None),
+                    Some(waiting_operator) => NormalOperatorStackPop {
+                        base_operator: None,
+                        object_operator: None,
+                        waiting_operator: Some(waiting_operator),
+                    },
+                    None => NormalOperatorStackPop::default(),
                 }
             }
             Some(base_operator @ (Operator::Delete { .. } | Operator::Yank { .. } | Operator::Change { .. })) => {
-                (Some(base_operator), None, None)
+                NormalOperatorStackPop {
+                    base_operator: Some(base_operator),
+                    object_operator: None,
+                    waiting_operator: None,
+                }
             }
-            None => (None, None, None),
+            None => NormalOperatorStackPop::default(),
         }
     }
 
@@ -261,13 +280,13 @@ impl Engine {
 
     pub(crate) fn normal_operator(&mut self, key: &str) -> Vec<EditOperation> {
         // Zed-shape pop flow: Object op sits above Delete/Yank/Change.
-        let (base_operator, object_operator, waiting_operator) = self.pop_normal_operator_stack();
+        let pop = self.pop_normal_operator_stack();
 
-        let operations = if let Some(base_operator) = base_operator {
-            if let Some(operations) = self.normal_object(base_operator, object_operator, key) {
+        let operations = if let Some(base_operator) = pop.base_operator {
+            if let Some(operations) = self.normal_object(base_operator, pop.object_operator, key) {
                 operations
             } else {
-                self.normal_motion(base_operator, object_operator, key)
+                self.normal_motion(base_operator, pop.object_operator, key)
                     .unwrap_or_else(|| vec![EditOperation::Noop])
             }
         } else {
@@ -276,7 +295,7 @@ impl Engine {
 
         self.clear_operator();
         // Keep unknown operator token to match Zed stack discipline as surface grows.
-        if let Some(operator) = waiting_operator {
+        if let Some(operator) = pop.waiting_operator {
             self.push_operator(operator);
         }
         operations
