@@ -1,0 +1,10 @@
+[package]
+name = "rymi-platform"
+version = "0.0.1"
+description = "The one place rymi reads the environment and the wall clock: data, config and notes folders"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true

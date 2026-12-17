@@ -1,4 +1,4 @@
+/target
+/captures
 .DS_Store
-**/target/
-**/.build/
-/DerivedData
+node_modules/

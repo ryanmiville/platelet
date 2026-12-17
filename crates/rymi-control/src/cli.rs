@@ -1,0 +1,300 @@
+//! `rymi <command>`: parses the words into a [`Command`], sends it to the running app, and when
+//! the app is closed answers a command about the notes itself ([`crate::exec`]), so an agent can
+//! do everything from a shell. `--json` prints the reply as the protocol writes it.
+
+use std::io::{IsTerminal, Read};
+
+use rymi_notes::{Appearance, Prefs, Store};
+use rymi_platform::Paths;
+
+use crate::proto::{Command, ErrorCode, Reply, View};
+use crate::table::COMMANDS;
+use crate::transport;
+
+/// A parsed command line.
+#[derive(Debug, PartialEq)]
+pub struct Parsed {
+    pub command: Command,
+    pub json: bool,
+}
+
+/// Whether `args` ask for the CLI rather than the app: any first word that isn't a flag, or
+/// `--help` / `--version`. The app's own flags (Rune's `--snap`, `--script`) start the app.
+pub fn is_command(args: &[String]) -> bool {
+    match args.first().map(String::as_str) {
+        None => false,
+        Some("--help" | "-h" | "--version" | "--json") => true,
+        Some(a) => !a.starts_with('-'),
+    }
+}
+
+/// Words as a shell splits an example (double quotes group words).
+pub fn split_example(example: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut quoted = false;
+    let mut any = false;
+    for c in example.chars() {
+        match c {
+            '"' => {
+                quoted = !quoted;
+                any = true;
+            }
+            ' ' if !quoted => {
+                if any {
+                    out.push(std::mem::take(&mut cur));
+                }
+                any = false;
+            }
+            c => {
+                cur.push(c);
+                any = true;
+            }
+        }
+    }
+    if any {
+        out.push(cur);
+    }
+    // Drop the program's own name.
+    if out.first().is_some_and(|w| w == "rymi") {
+        out.remove(0);
+    }
+    out
+}
+
+/// Text from the words, or stdin for `-` (and for none, when stdin isn't a terminal).
+fn text_or_stdin(words: &[String], allow_empty: bool) -> Result<String, String> {
+    let joined = words.join(" ");
+    if joined == "-" || (words.is_empty() && !std::io::stdin().is_terminal() && !allow_empty) {
+        let mut s = String::new();
+        std::io::stdin().read_to_string(&mut s).map_err(|e| format!("can't read stdin: {e}"))?;
+        return Ok(s);
+    }
+    if words.is_empty() && !allow_empty {
+        return Err("give the text, or `-` to read it from stdin".into());
+    }
+    Ok(unescape(&joined))
+}
+
+/// `\n` and `\t` as typed in a shell argument.
+fn unescape(s: &str) -> String {
+    s.replace("\\n", "\n").replace("\\t", "\t")
+}
+
+/// Takes `--flag value` out of `words`.
+fn take_flag(words: &mut Vec<String>, flag: &str) -> Result<Option<String>, String> {
+    let Some(i) = words.iter().position(|w| w == flag) else { return Ok(None) };
+    if i + 1 >= words.len() {
+        return Err(format!("{flag} needs a value"));
+    }
+    let v = words.remove(i + 1);
+    words.remove(i);
+    Ok(Some(v))
+}
+
+fn rest(words: &[String]) -> Option<String> {
+    (!words.is_empty()).then(|| words.join(" "))
+}
+
+/// Parses the words after `rymi`. `Ok(None)` is help or version (printed by [`run`]).
+pub fn parse(args: &[String]) -> Result<Option<Parsed>, String> {
+    let mut words: Vec<String> = args.to_vec();
+    let json = if let Some(i) = words.iter().position(|w| w == "--json") {
+        words.remove(i);
+        true
+    } else {
+        false
+    };
+    if words.is_empty() {
+        return Err("no command: `rymi help` lists them".into());
+    }
+    let verb = words.remove(0);
+    let command = match verb.as_str() {
+        "help" | "--help" | "-h" | "--version" => return Ok(None),
+        "status" => Command::Status,
+        "show" => Command::Show,
+        "hide" => Command::Hide,
+        "toggle" => Command::Toggle,
+        "list" | "ls" => Command::List,
+        "search" => Command::Search { query: rest(&words).ok_or("search for what?")? },
+        "read" | "cat" => Command::Read { note: rest(&words) },
+        "new" => {
+            let title = take_flag(&mut words, "--title")?;
+            Command::New { title, text: text_or_stdin(&words, true)? }
+        }
+        "write" => {
+            let note = take_flag(&mut words, "--note")?;
+            Command::Write { note, text: text_or_stdin(&words, false)? }
+        }
+        "append" => {
+            let note = take_flag(&mut words, "--note")?;
+            Command::Append { note, text: text_or_stdin(&words, false)? }
+        }
+        "open" => Command::Open { note: rest(&words).ok_or("open which note?")? },
+        "rename" => {
+            let note = take_flag(&mut words, "--note")?;
+            Command::Rename { note, title: rest(&words).ok_or("rename it to what?")? }
+        }
+        "delete" | "rm" => Command::Delete { note: rest(&words) },
+        "tasks" => Command::Tasks { note: rest(&words) },
+        "task" => {
+            let note = take_flag(&mut words, "--note")?;
+            let n = rest(&words).ok_or("which task? give its number (`rymi tasks` lists them)")?;
+            Command::Task { note, number: n.trim().parse().map_err(|_| format!("“{n}” isn't a task number"))? }
+        }
+        "view" => Command::View {
+            view: match rest(&words).as_deref() {
+                Some("preview") => View::Preview,
+                Some("edit") => View::Edit,
+                Some("toggle") | None => View::Toggle,
+                Some(other) => return Err(format!("“{other}” isn't a view: preview, edit or toggle")),
+            },
+        },
+        "keys" => Command::Keys { keys: rest(&words).ok_or("which keys?")? },
+        "browse" if words.iter().any(|w| w == "--close") => Command::CloseBrowser,
+        "browse" => Command::Browse { query: rest(&words) },
+        "theme" => {
+            let w = rest(&words).ok_or("system, light or dark?")?;
+            Command::Theme { appearance: Appearance::parse(w.trim()).ok_or_else(|| format!("“{w}” isn't system, light or dark"))? }
+        }
+        other => return Err(format!("unknown command “{other}”: `rymi help` lists them")),
+    };
+    Ok(Some(Parsed { command, json }))
+}
+
+/// The help text.
+pub fn help(version: &str) -> String {
+    let mut out = format!("rymi {version}: quick Markdown notes with Vim motions.\n\nUsage: rymi [--json] <command>   (no command starts the app)\n\n");
+    let width = COMMANDS.iter().map(|r| r.usage.chars().count()).max().unwrap_or(0);
+    for r in COMMANDS {
+        out.push_str(&format!("  {:width$}  {}\n", r.usage, r.summary));
+    }
+    out.push_str("\nA note is named by its id (file name), its title, or a search that finds only it.\nEnvironment: RYMI_HOME (all state), RYMI_NOTES_DIR (the notes folder).\n");
+    out
+}
+
+/// `docs/cli.md`, from the table.
+pub fn docs() -> String {
+    let mut out = String::from("# The `rymi` command line\n\nGenerated from `crates/rymi-control/src/table.rs` by `cargo run -p rymi-control -- --write`. Don't edit by hand.\n\nEvery action in the app is also a command, so anything a person can do an agent can do from a shell. Commands about the window need the app running; commands about the notes run without it, on the same `rymi-notes` functions (`crates/rymi-control/src/exec.rs`). `--json` prints the reply as the protocol writes it.\n\n| Command | Does | Example | Needs the app |\n| --- | --- | --- | --- |\n");
+    for r in COMMANDS {
+        let needs = crate::cli::parse(&split_example(r.example)).ok().flatten().is_some_and(|p| p.command.needs_app());
+        out.push_str(&format!("| `{}` | {} | `{}` | {} |\n", r.usage.replace('|', "\\|"), r.summary.replace('|', "\\|"), r.example.replace('|', "\\|"), if needs { "yes" } else { "no" }));
+    }
+    out
+}
+
+/// Runs the command line. Returns the exit code.
+pub fn run(args: &[String], version: &str, paths: &Paths) -> i32 {
+    let parsed = match parse(args) {
+        Ok(Some(p)) => p,
+        Ok(None) => {
+            if args.first().is_some_and(|a| a == "--version") {
+                println!("rymi {version}");
+            } else {
+                print!("{}", help(version));
+            }
+            return 0;
+        }
+        Err(e) => {
+            eprintln!("rymi: {e}");
+            return 2;
+        }
+    };
+    let reply = dispatch(parsed.command, paths);
+    print_reply(&reply, parsed.json)
+}
+
+/// Sends `command` to the app, or answers it here when the app is closed and it can be.
+pub fn dispatch(command: Command, paths: &Paths) -> Reply {
+    let socket = transport::socket_path(&paths.data);
+    let reply = transport::send(&socket, command.clone());
+    match reply {
+        Reply::Error { code: ErrorCode::NotRunning, .. } => {}
+        other => return other,
+    }
+    match command {
+        Command::Show | Command::Toggle => return start_app(),
+        ref c if c.needs_app() => return Reply::error(ErrorCode::NotRunning, "rymi isn't running: `rymi show` starts it"),
+        _ => {}
+    }
+    local(&command, paths)
+}
+
+/// Answers a notes command in this process, keeping the shared prefs.
+fn local(command: &Command, paths: &Paths) -> Reply {
+    let store = Store::open(&paths.notes);
+    let mut prefs = Prefs::load(&paths.data);
+    let before = prefs.clone();
+    let reply = crate::exec::answer(&store, &mut prefs, command).unwrap_or_else(|| Reply::error(ErrorCode::NotRunning, "rymi isn't running"));
+    if prefs != before
+        && let Err(e) = prefs.save(&paths.data)
+    {
+        eprintln!("rymi: {e}");
+    }
+    reply
+}
+
+/// Starts the app in the background (it shows its window when it starts).
+fn start_app() -> Reply {
+    let exe = match std::env::current_exe() {
+        Ok(e) => e,
+        Err(e) => return Reply::error(ErrorCode::Failed, format!("can't find rymi's binary: {e}")),
+    };
+    match std::process::Command::new(exe).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn() {
+        Ok(_) => Reply::ok("started rymi"),
+        Err(e) => Reply::error(ErrorCode::Failed, format!("can't start rymi: {e}")),
+    }
+}
+
+fn print_reply(reply: &Reply, json: bool) -> i32 {
+    if json {
+        println!("{}", serde_json::to_string_pretty(reply).unwrap_or_default());
+        return i32::from(reply.is_error());
+    }
+    match reply {
+        Reply::Ok { message } => println!("{message}"),
+        Reply::Status(s) => {
+            println!("rymi {}", s.version);
+            println!("window:     {}", if s.visible { "showing" } else { "hidden" });
+            match &s.note {
+                Some(n) => println!("note:       {} [{}]", n.title, n.id),
+                None => println!("note:       none"),
+            }
+            println!("view:       {}", s.view);
+            if let Some(m) = &s.vim_mode {
+                println!("vim:        {m}{}", if s.pending.is_empty() { String::new() } else { format!(" (pending {})", s.pending) });
+            }
+            if let Some(q) = &s.browsing {
+                println!("switcher:   open, “{q}”");
+            }
+            println!("theme:      {} ({})", s.appearance.word(), if s.dark { "dark" } else { "light" });
+            println!("notes:      {} in {}", s.notes, s.folder);
+            println!("words:      {}", s.words);
+        }
+        Reply::Notes { notes } => {
+            for n in notes {
+                if n.title == n.id {
+                    println!("{}", n.id);
+                } else {
+                    println!("{}  [{}]", n.title, n.id);
+                }
+            }
+        }
+        Reply::Note { text, .. } => print!("{text}{}", if text.ends_with('\n') || text.is_empty() { "" } else { "\n" }),
+        Reply::Tasks { tasks, .. } => {
+            for (i, t) in tasks.iter().enumerate() {
+                println!("{}. [{}] {}", i + 1, if t.done { "x" } else { " " }, t.text);
+            }
+        }
+        Reply::Error { message, .. } => {
+            eprintln!("rymi: {message}");
+            return 1;
+        }
+    }
+    0
+}
+
+/// Problems with the CLI spelling (run by `--check`).
+pub fn check() -> Vec<String> {
+    crate::table::check()
+}

@@ -1,9 +1,0 @@
-{
-  "name": "count_w_across_newlines",
-  "initial_state": "ˇone\n\ntwo three",
-  "initial_mode": "normal",
-  "steps": [
-    { "type": "key", "key": "2" },
-    { "type": "key", "key": "w" }
-  ]
-}

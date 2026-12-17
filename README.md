@@ -1,50 +1,61 @@
-# RyMi Notes
+# rymi
 
-Rust editor core + SwiftUI macOS shell for a fast floating Vim-first note app.
+Quick Markdown notes in a floating window you summon with a hotkey, with Vim motions when you
+write. Built in Rust on [Rune](https://github.com/anomalyco/rune), in the same look as
+[Rycast](https://github.com/ryanmiville/rycast) (Raycast's notes, for the Rycast family).
 
-## Layout
+- **Notes are files:** one `.md` file per note in a folder you can open in anything. A note you
+  haven't named shows its first line as its title.
+- **GitHub-flavored Markdown, rendered:** headings, emphasis, strikethrough, links, lists, task
+  lists you can tick, tables, quotes, code fences with syntax colours.
+- **Vim motions** in the editor ([`rune-vim`](https://github.com/ryanmiville/rune-vim)): Normal,
+  Insert, Visual and Visual Line modes, operators and text objects, counts, `.`, undo and registers.
+- **Quick:** `⌥⌘N` (or `rymi toggle`) shows and hides the window; `⌘P` finds a note; `⌘N` starts one.
+- **Agent-drivable:** everything is a command. `rymi help`, or [`docs/cli.md`](docs/cli.md).
 
-- `PROJECT_PLAN.md` phased product/engineering plan
-- `macos/` Swift package for app shell (floating panel, hotkey, editor UI)
-- `rust-core/` Rust crate for editor state, Vim mode state, and FFI skeleton
+| Keys | Does |
+| --- | --- |
+| `⌥⌘N` | Show or hide rymi from anywhere (`hotkey` in `prefs.json`) |
+| `↵` or `i` | Edit the note (in the preview) |
+| `⌘E` | Switch between the preview and the editor |
+| `⌘P` | Find a note (↑↓ ↵, `⌘⌫` moves it to the trash) |
+| `⌘N` | New note |
+| `Esc` / `⌘W` | Hide the window (from the preview) |
 
-## Current State
+Off macOS, `⌘` is `Ctrl` and the hotkey is Super+Alt+N.
 
-- Scaffold only
-- Swift shell wired to mock editor bridge
-- Rust core + C ABI skeleton in place
+## Run
 
-## Quick Start
-
-```bash
-make rust-build
+```sh
+cargo run -p rymi-desktop              # the app (debug)
+cargo run -p rymi-desktop -- help      # the CLI
+RYMI_HOME=/tmp/demo cargo run -p rymi-desktop   # against a scratch folder
 ```
 
-```bash
-make run
+Notes live in `~/Library/Application Support/rymi/notes` on macOS and `~/.local/share/rymi/notes`
+on Linux (`RYMI_NOTES_DIR` to use another folder).
+
+## From the command line
+
+```sh
+rymi new --title Groceries "- [ ] eggs\n- [ ] milk"
+rymi append --note Groceries "- [ ] bread"
+rymi task --note Groceries 1
+rymi open Groceries && rymi keys "Gofresh basil<Esc>"
+rymi search basil
+rymi --json status
 ```
 
-```bash
-make validate
+Commands about the notes run with the app closed too, on the same code the app runs.
+
+## Working on it
+
+```sh
+scripts/look.sh            # build, then render every scene headless to /tmp/rymi-look/*.png (~2 s)
+scripts/dev.sh             # the live window; with rune-cli + dx it hot-patches as you save
 ```
 
-## Current Integration
+`demo/record.sh out.mp4` records the live tour in [`demo/tour.sh`](demo/tour.sh) (the app next to a
+terminal driving it) on a virtual X11 display; it needs Xvfb, xterm, xdotool and ffmpeg.
 
-- Swift app links to `rust-core/target/debug/librymi_notes_core.dylib`
-- Mode changes (`Esc`, `i`, `v`, `V`) route through Rust core
-- Buffer text is synced from UI to Rust on each text change
-
-## Debugging
-
-- Set `RYMI_TRACE_KEYS=1` before running app to log key -> Rust operations.
-
-## Vim Oracle Loop
-
-- Run differential parity checks against real Neovim:
-
-```bash
-cargo run --manifest-path rust-core/Cargo.toml --features oracle-neovim --bin vim_oracle -- rust-core/oracle_cases
-```
-
-- Case files live in `rust-core/oracle_cases/*.json`.
-- Each case runs against both Rust engine and Neovim, then compares final text/mode/cursor/selection.
+See [`AGENTS.md`](AGENTS.md) and [`ARCHITECTURE.md`](ARCHITECTURE.md) for how it's put together.

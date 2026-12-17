@@ -1,0 +1,90 @@
+# Architecture
+
+`ryanmiville/rymi-notes` (rymi) uses Rycast's **progressive disclosure** layout: engines at the
+bottom, one crate per feature above them, and a thin app on top. Every workspace member is listed
+once below.
+
+## 1. Layout
+
+### `features/`: anything with UI
+
+One crate per user-facing feature (`rymi-feature-*`): its explicit state machine (`Phase`,
+`Event`, `Effect`, `step`), its view, and an object-safe `*Host` trait the app implements. Features
+never depend on each other; the app passes between them.
+
+| Path | Crate | Scope | Engine | Adapter (`apps/desktop/src/surfaces/`) |
+| --- | --- | --- | --- | --- |
+| `features/editor` | `rymi-feature-editor` | The note: rendered GitHub-flavored Markdown (Preview, Rune Kit's renderer with Rycast's styling; task boxes toggle) or its source in the Vim editor (Edit, `rune-vim`'s `VimField`); the status pill (Vim mode, pending keys, line:column, words); saving what changed | `rymi-notes` `edit`, `title` | `editor.rs` |
+| `features/switcher` | `rymi-feature-switcher` | The note switcher (⌘P): the popover, its search field, rows, ↑↓ ↵ Esc ⌘⌫ | `rymi-notes` `search` | `switcher.rs` |
+
+### `crates/`: engines
+
+| Path | Crate | Scope |
+| --- | --- | --- |
+| `crates/rymi-notes` | `rymi-notes` | Headless: the notes folder (one `.md` file per note, its name the id and title; atomic writes; trash to `.trash/`), derived titles for unnamed notes, fuzzy search, Markdown edits (tasks, word count), and the prefs the app and CLI share (`prefs.json`: the note showing, appearance, hotkey). No Rune, no clock, no environment. `opt-level = 3` in dev. |
+| `crates/rymi-control` | `rymi-control` | Headless: the control protocol (`Command` / `Reply`, `CONTROL_VERSION`), the one command `table` (usage, docs, `--check`), the owner-only Unix socket in the data folder (`control.sock` plus `control.lock` for single-instance), the `rymi <command>` CLI, and `exec`: the answers to the notes commands, used by the CLI when the app is closed and by the app when it runs. |
+| `crates/rymi-platform` | `rymi-platform` | The one place that reads the environment and the wall clock: `Paths` (`RYMI_HOME`, `RYMI_NOTES_DIR`), `wall_ms`. |
+| `crates/rymi-ui` | `rymi-ui` | The design system on Rune: Rycast's default dark and light palettes, type, metrics, the Lucide icons used, widgets (Rycast's action bar and keycaps, popover, result rows, panel surface) and the Markdown style. The only place colours and sizes are chosen. |
+
+### `apps/desktop` (`rymi-desktop`)
+
+The `rymi_desktop` library and the thin `rymi` binary (`main.rs`: a CLI command, or the app).
+Root files are wiring only (`app.rs`: `struct App`, `lib.rs`, `main.rs`). Domains:
+
+- `control/`: the control server's lifecycle (an explicit state machine) and `answer`, which runs
+  each command on the UI thread with the functions keys and buttons call.
+- `shell/`: `Core` (store, prefs, inbox) and `Shell` (the window's `Window` state machine), the
+  frame clock (`setup`, `poll`), `window.rs` (the window spec, global hotkey, scenes), `view.rs`
+  (header, body, foot, switcher layer), `keys.rs`, `notes.rs` (shared note operations, the welcome
+  note) and `opens.rs` (links; recorded in headless runs).
+- `surfaces/`: one adapter per feature: its `*Host` impl and running its effects.
+
+## 2. Where new code goes
+
+| Adding… | Where |
+| --- | --- |
+| A user-facing feature | a new `features/<id>` crate (`rymi-feature-<id>`) with a state machine and a `*Host` trait, plus `apps/desktop/src/surfaces/<id>.rs` |
+| An engine (parsing, search, I/O) | `crates/`; headless unless it draws |
+| An action | a `Command` (proto.rs), a table row and parse arm, an answer (`exec.rs` for notes, `control/mod.rs` for the window); see `AGENTS.md` |
+| Colours, type, sizes, icons | `crates/rymi-ui` |
+| A key | `apps/desktop/src/shell/keys.rs` (window chords and preview keys); the switcher's own keys are in its view |
+
+## 3. How it flows
+
+- **Typing:** the Vim editor (`VimField`) owns the buffer. After any input Rune runs `poll`
+  (`shell::poll`), which sends the editor `Event::Typed`; the editor compares its buffer with the
+  saved text and returns `Effect::Save`, which the adapter writes through `rymi-notes`.
+- **The CLI with the app running:** `rymi <command>` sends one JSON line over `<data>/control.sock`;
+  the socket thread queues it in the shell's `Inbox` and wakes the window; `control::answer` runs
+  it on the UI thread. Notes commands go through `shell::notes::exec`, which saves what's typed,
+  runs `rymi_control::exec::answer` (the CLI's own code), then refreshes the window from disk.
+- **The CLI with the app closed:** notes commands run `exec::answer` in the CLI's process against
+  the same folder and `prefs.json`; window commands say rymi isn't running (`show` and `toggle`
+  start it).
+- **Summoning:** the global hotkey (`hotkey` in prefs, default `cmd+alt+n`) and `rymi toggle` both
+  send `WindowEvent::Toggle` through `shell::window`.
+
+## 4. Dependency layers
+
+```mermaid
+flowchart TB
+  DESKTOP["apps/desktop (rymi-desktop: lib + rymi bin)"]
+  EDITOR["features/editor"]
+  SWITCHER["features/switcher"]
+  UI["rymi-ui"]
+  CONTROL["rymi-control"]
+  NOTES["rymi-notes"]
+  PLATFORM["rymi-platform"]
+  RUNE["anomalyco/rune (+ rune-kit)"]
+  VIM["ryanmiville/rune-vim"]
+  DESKTOP --> EDITOR & SWITCHER & UI & CONTROL & NOTES & PLATFORM
+  EDITOR --> UI & NOTES & VIM
+  SWITCHER --> UI & NOTES
+  CONTROL --> NOTES & PLATFORM
+  UI --> RUNE
+  VIM --> RUNE
+```
+
+Nothing enforces these layers; keep them by hand: features never depend on each other, and
+`rymi-notes`, `rymi-control` and `rymi-platform` never reach Rune. One `anomalyco/rune` rev in the
+whole graph, rune-vim's included.

@@ -1,9 +1,0 @@
-{
-  "name": "F_backward_basic",
-  "initial_state": "abcaˇbc",
-  "initial_mode": "normal",
-  "steps": [
-    { "type": "key", "key": "F" },
-    { "type": "key", "key": "a" }
-  ]
-}
