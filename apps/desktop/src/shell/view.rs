@@ -1,9 +1,9 @@
 //! The window's layout around the features: the header (the note's title and the capsule of
-//! New, Notes and Edit/Preview), the note, the foot (the status pill and Rycast's floating action
+//! New and Notes), the note, the foot (the status pill and Rycast's floating action
 //! bar), and the switcher over everything while it's open.
 
 use rune::{Cx, El, Tx, col, el, row, spacer, text};
-use rymi_feature_editor::{Event, Phase, View};
+use rymi_feature_editor::{Event, Phase, Target};
 use rymi_ui::{Palette, icons, metrics, type_, widgets};
 
 use crate::App;
@@ -22,13 +22,10 @@ pub fn view(s: &App, cx: &mut Cx<App>) -> El {
 
 fn header(s: &App, p: &Palette) -> El {
     let title = s.editor.doc().map_or("rymi", |d| d.title.as_str());
-    let editing = s.editor.editing();
-    let (toggle_icon, toggle_help) = if editing { (icons::EYE, "Preview (⌘E)") } else { (icons::PENCIL, "Edit (↵)") };
     let capsule = widgets::capsule(p)
         .no_window_drag()
         .child(widgets::icon_button("new", icons::PLUS, "New Note (⌘N)", false, p).on_press(|s: &mut App, tx: &mut Tx| notes::new_note(s, tx)))
-        .child(widgets::icon_button("browse", icons::LIST, "Notes (⌘P)", s.switcher.is_open(), p).on_press(|s: &mut App, tx: &mut Tx| switcher::send(s, rymi_feature_switcher::Event::Open { query: String::new() }, tx)))
-        .child(widgets::icon_button("toggle-view", toggle_icon, toggle_help, editing, p).on_press(|s: &mut App, tx: &mut Tx| editor::send(s, Event::Show(View::Toggle), Some(tx))));
+        .child(widgets::icon_button("browse", icons::LIST, "Notes (⌘P)", s.switcher.is_open(), p).on_press(|s: &mut App, tx: &mut Tx| switcher::send(s, rymi_feature_switcher::Event::Open { query: String::new() }, tx)));
     let side = 108.0;
     row()
         .key("header")
@@ -43,16 +40,21 @@ fn header(s: &App, p: &Palette) -> El {
 }
 
 fn foot(s: &App, p: &Palette) -> El {
-    let hints: &[(&str, &str)] = match &s.editor.phase {
-        Phase::Empty => &[("New Note", "⌘N")],
-        Phase::Preview(_) => &[("Edit", "↵"), ("Notes", "⌘P"), ("New", "⌘N")],
-        Phase::Edit(_) => &[("Preview", "⌘E"), ("Notes", "⌘P"), ("New", "⌘N")],
+    // ↵ leads while the cursor is on a task or a link: what it does there.
+    let target = s.editor.target();
+    let hints: &[(&str, &str)] = match (&s.editor.phase, &target) {
+        (Phase::Empty, _) => &[("New Note", "⌘N")],
+        (Phase::Open(_), Some(Target::Task { done: false, .. })) => &[("Check", "↵"), ("Notes", "⌘P"), ("New", "⌘N")],
+        (Phase::Open(_), Some(Target::Task { done: true, .. })) => &[("Uncheck", "↵"), ("Notes", "⌘P"), ("New", "⌘N")],
+        (Phase::Open(_), Some(Target::Link(_))) => &[("Open Link", "↵"), ("Notes", "⌘P"), ("New", "⌘N")],
+        (Phase::Open(_), None) => &[("Notes", "⌘P"), ("New", "⌘N")],
     };
-    let bar = widgets::action_bar_with(hints, p, |n, hint| {
-        hint.on_press(move |s: &mut App, tx: &mut Tx| match (n, s.editor.editing()) {
-            (0, _) if s.editor.doc().is_none() => notes::new_note(s, tx),
-            (0, _) => editor::send(s, Event::Show(View::Toggle), Some(tx)),
-            (1, _) => switcher::send(s, rymi_feature_switcher::Event::Open { query: String::new() }, tx),
+    let first = if target.is_some() { 1 } else { 0 };
+    let bar = widgets::action_bar_with(hints, p, move |n, hint| {
+        hint.on_press(move |s: &mut App, tx: &mut Tx| match n {
+            _ if s.editor.doc().is_none() => notes::new_note(s, tx),
+            0 if first == 1 => editor::send(s, Event::Activate, Some(tx)),
+            n if n == first => switcher::send(s, rymi_feature_switcher::Event::Open { query: String::new() }, tx),
             _ => notes::new_note(s, tx),
         })
     });

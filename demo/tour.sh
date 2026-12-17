@@ -25,12 +25,11 @@ xdotool mousemove 1279 719
 say "rymi: quick Markdown notes in a popup. The window toggles; everything is a command."
 run toggle
 sleep 2.5
-say "The first note renders GitHub-flavored Markdown: headings, tasks, tables, code, quotes"
+say "The note renders as you write: only the cursor's line shows its Markdown"
 focus
 sleep 2
-say "Enter edits the source with Vim motions (rune-vim). Normal mode first"
-key Return
-key j j j w w
+say "Vim motions (rune-vim) move the cursor; each line shows its source as you reach it"
+key j j j j w w
 say "ciw changes a word; the badge shows the mode, the pill shows pending keys"
 typ "ciw" 250
 typ "Notes" 90
@@ -42,8 +41,10 @@ key Escape
 say "V selects lines (Visual), y yanks, p puts; u undoes"
 typ "Vyp" 350
 key u
-say "Ctrl+E (Cmd+E on macOS) shows it rendered again"
-key ctrl+e
+say "Return on a task checks it"
+typ "gg" 250
+typ "13j" 250
+key Return
 sleep 1.5
 
 say "Create a few notes from the shell, while the app runs"
@@ -57,15 +58,13 @@ key ctrl+p
 typ "groc" 120
 key Return
 sleep 1
-say "Tasks tick from the CLI too (or by clicking the checkbox)"
+say "Tasks tick from the CLI too (or Return on the task)"
 run tasks Groceries
 run task --note Groceries 1
 run append --note Groceries '- [ ] bread'
-say "Drive the editor: open a note, switch to edit, send Vim keys"
+say "Drive the editor: open a note, send Vim keys"
 run open "Weekend plans"
-run view edit
 run keys 'ggjjjA (with Sam)<Esc>'
-run view preview
 run read
 run search hike
 run browse plans

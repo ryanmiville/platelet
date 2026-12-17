@@ -6,7 +6,7 @@ Every action in the app is also a command, so anything a person can do an agent 
 
 | Command | Does | Example | Needs the app |
 | --- | --- | --- | --- |
-| `rymi status` | What the window shows: note, view, Vim mode, theme, counts. | `rymi status` | yes |
+| `rymi status` | What the window shows: note, Vim mode, theme, counts. | `rymi status` | yes |
 | `rymi show` | Shows the notes window (starting rymi if it isn't running). | `rymi show` | yes |
 | `rymi hide` | Hides the window. | `rymi hide` | yes |
 | `rymi toggle` | Shows the window, or hides it if it shows: what the global hotkey does. Starts rymi if needed. | `rymi toggle` | yes |
@@ -21,7 +21,6 @@ Every action in the app is also a command, so anything a person can do an agent 
 | `rymi delete [note…]` | Moves a note to the trash (the notes folder's .trash/). | `rymi delete Groceries` | no |
 | `rymi tasks [note…]` | Lists a note's task items, numbered. | `rymi tasks Groceries` | no |
 | `rymi task [--note <note>] <number>` | Checks or unchecks a task item. | `rymi task --note Groceries 2` | no |
-| `rymi view preview\|edit\|toggle` | Rendered Markdown or the Vim editor (⌘E toggles). | `rymi view edit` | yes |
 | `rymi keys <vim keys…>` | Types keys into the Vim editor, in Vim's notation: `ggdd`, `ciwhello<Esc>`, `<C-r>`. | `rymi keys "Goremember the milk<Esc>"` | yes |
 | `rymi browse [query…]` | Opens the note switcher (⌘P), searching the query. | `rymi browse plans` | yes |
 | `rymi browse --close` | Closes the note switcher. | `rymi browse --close` | yes |

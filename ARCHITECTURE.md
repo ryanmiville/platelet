@@ -14,7 +14,7 @@ never depend on each other; the app passes between them.
 
 | Path | Crate | Scope | Engine | Adapter (`apps/desktop/src/surfaces/`) |
 | --- | --- | --- | --- | --- |
-| `features/editor` | `rymi-feature-editor` | The note: rendered GitHub-flavored Markdown (Preview, Rune Kit's renderer with Rycast's styling; task boxes toggle) or its source in the Vim editor (Edit, `rune-vim`'s `VimField`); the status pill (Vim mode, pending keys, line:column, words); saving what changed | `rymi-notes` `edit`, `title` | `editor.rs` |
+| `features/editor` | `rymi-feature-editor` | The note: one live-preview editor, its Markdown source in `rune-vim`'s `VimField` drawn rendered (the cursor's line as source) through `rymi-notes` `live`; ↵ checks a task or opens a link; the status pill (Vim mode, pending keys, line:column, words); saving what changed | `rymi-notes` `edit`, `title`, `live` | `editor.rs` |
 | `features/switcher` | `rymi-feature-switcher` | The note switcher (⌘P): the popover, its search field, rows, ↑↓ ↵ Esc ⌘⌫ | `rymi-notes` `search` | `switcher.rs` |
 
 ### `crates/`: engines
@@ -47,7 +47,7 @@ Root files are wiring only (`app.rs`: `struct App`, `lib.rs`, `main.rs`). Domain
 | An engine (parsing, search, I/O) | `crates/`; headless unless it draws |
 | An action | a `Command` (proto.rs), a table row and parse arm, an answer (`exec.rs` for notes, `control/mod.rs` for the window); see `AGENTS.md` |
 | Colours, type, sizes, icons | `crates/rymi-ui` |
-| A key | `apps/desktop/src/shell/keys.rs` (window chords and preview keys); the switcher's own keys are in its view |
+| A key | `apps/desktop/src/shell/keys.rs` (window chords, ↵ on a task or link); the switcher's own keys are in its view |
 
 ## 3. How it flows
 
