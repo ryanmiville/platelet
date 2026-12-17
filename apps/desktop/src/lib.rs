@@ -15,8 +15,12 @@ mod surfaces;
 
 pub use app::App;
 
-/// This build's version.
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// This build's version: `0.0.1`, or `0.0.1-42` when apps/desktop/scripts/build-app.sh stamps
+/// the build number through `RYMI_VERSION` (as Rycast's build.rs does with `RYCAST_VERSION`).
+pub const VERSION: &str = match option_env!("RYMI_VERSION") {
+    Some(v) => v,
+    None => env!("CARGO_PKG_VERSION"),
+};
 
 /// Starts rymi and runs until it quits. With no arguments it serves the command line, unless
 /// another rymi already does: then that one shows its window and this one exits. Runs with

@@ -24,6 +24,18 @@ write. Built in Rust on [Rune](https://github.com/anomalyco/rune), in the same l
 
 Off macOS, `⌘` is `Ctrl` and the hotkey is Super+Alt+N.
 
+## Install
+
+```sh
+brew install --cask ryanmiville/tap/rymi     # then: brew upgrade --cask rymi
+```
+
+The cask puts `rymi.app` in `/Applications` and `rymi` on your `PATH` (Apple Silicon, macOS 13+).
+Releases are manual, as Rycast's are: run the Release workflow (`gh workflow run release.yml`), or
+`scripts/release.sh` on an Apple Silicon Mac from a clean, pushed `main`. Either builds and zips the
+app (`apps/desktop/scripts/build-app.sh`), checks it draws (`smoke-app.sh`), publishes it as a
+release here and pushes the updated `Casks/rymi.rb` to `ryanmiville/homebrew-tap`.
+
 ## Run
 
 ```sh

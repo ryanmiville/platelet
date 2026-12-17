@@ -95,4 +95,6 @@ The loop is the budget: edit, see it, move on. No guardrail scripts, no clippy g
 - **Rune** comes from `anomalyco/rune`'s `dev` branch at the same rev as Rycast. `rune-vim` must be
   pinned to a commit built on that same rev, or Cargo builds two Runes. Bump them together.
 - After changing a command, `cargo run -p rymi-control -- --write` regenerates `docs/cli.md`.
+- **Release:** manual only, as Rycast's: `gh workflow run release.yml` (or `scripts/release.sh` on
+  an Apple Silicon Mac) publishes `rymi.zip` and updates `Casks/rymi.rb` in `ryanmiville/homebrew-tap`.
 - Keep personal paths, hostnames and credentials out of code, scripts and commits.
