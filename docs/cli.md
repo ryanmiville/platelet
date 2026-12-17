@@ -25,4 +25,7 @@ Every action in the app is also a command, so anything a person can do an agent 
 | `rymi keys <vim keys…>` | Types keys into the Vim editor, in Vim's notation: `ggdd`, `ciwhello<Esc>`, `<C-r>`. | `rymi keys "Goremember the milk<Esc>"` | yes |
 | `rymi browse [query…]` | Opens the note switcher (⌘P), searching the query. | `rymi browse plans` | yes |
 | `rymi browse --close` | Closes the note switcher. | `rymi browse --close` | yes |
-| `rymi theme system\|light\|dark` | The appearance: follow the system, or always light or dark. | `rymi theme dark` | no |
+| `rymi theme system\|light\|dark` | The appearance: follow the system, or always light or dark (same as `rymi set theme`). | `rymi theme dark` | no |
+| `rymi settings [general\|appearance]` | Opens the Settings window (⌘,) on a page. | `rymi settings appearance` | yes |
+| `rymi config` | Every setting: hotkey, theme, text size, notes folder. | `rymi config` | no |
+| `rymi set <setting> <value…>` | Changes a setting, as the Settings window does: `hotkey cmd+alt+n`, `theme system\|light\|dark`, `text-size small\|default\|large\|x-large`, `notes-folder <folder>\|default`. | `rymi set text-size large` | no |

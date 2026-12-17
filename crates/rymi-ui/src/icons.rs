@@ -25,6 +25,22 @@ lucide! {
     LIST "list" r#"<path d="M3 5h.01"/><path d="M3 12h.01"/><path d="M3 19h.01"/><path d="M8 5h13"/><path d="M8 12h13"/><path d="M8 19h13"/>"#;
 }
 
+lucide! {
+    FOLDER "folder" r#"<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>"#;
+}
+
+/// Settings' sidebar glyphs: Rycast's own (`features/settings/src/ui.rs`), solid at 16 points.
+pub static GEAR: &Icon = &Icon {
+    name: "rymi-settings-gear",
+    view: 16.0,
+    body: r#"<path d="M8 1.5l1.2 1.6 2-.4.6 1.9 1.9.6-.4 2L14.5 8l-1.6 1.2.4 2-1.9.6-.6 1.9-2-.4L8 14.5l-1.2-1.6-2 .4-.6-1.9-1.9-.6.4-2L1.5 8l1.6-1.2-.4-2 1.9-.6.6-1.9 2 .4zM10.4 8a2.4 2.4 0 1 0-4.8 0 2.4 2.4 0 1 0 4.8 0z" fill="currentColor" fill-rule="evenodd"/>"#,
+};
+pub static APPEARANCE: &Icon = &Icon {
+    name: "rymi-settings-appearance",
+    view: 16.0,
+    body: r#"<circle cx="8" cy="8" r="5.6" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M8 2.4a5.6 5.6 0 0 1 0 11.2z" fill="currentColor"/>"#,
+};
+
 /// `icon` drawn `size` points square in `ink`.
 pub fn draw(icon: &'static Icon, size: f32, ink: Color) -> El {
     rune::icon(icon, size).color(ink)

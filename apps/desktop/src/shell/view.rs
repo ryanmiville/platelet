@@ -8,10 +8,14 @@ use rymi_ui::{Palette, icons, metrics, type_, widgets};
 
 use crate::App;
 use crate::shell::{notes, palette};
-use crate::surfaces::{editor, switcher};
+use crate::surfaces::{editor, settings, switcher};
 
 pub fn view(s: &App, cx: &mut Cx<App>) -> El {
     s.shell.system_dark.set(cx.system_dark());
+    rymi_ui::text_scale::set(s.core.prefs.text_size.scale());
+    if settings::in_panel(s) {
+        return rymi_feature_settings::view(s, cx);
+    }
     let p = palette(s);
     let mut panel = col().key("panel").w_full().h_full().child(header(s, &p)).child(widgets::rule(&p)).child(rymi_feature_editor::body(s)).child(foot(s, &p));
     if let Some(layer) = rymi_feature_switcher::view(s) {

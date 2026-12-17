@@ -1,4 +1,4 @@
-//! The window's keys. Chords (⌘N, ⌘P, ⌘E, ⌘W) are heard before anything focused, so the Vim
+//! The window's keys. Chords (⌘N, ⌘P, ⌘E, ⌘W, ⌘,) are heard before anything focused, so the Vim
 //! editor never sees them; the preview's own keys (↵ or `i` to edit, Esc to hide) are the ones
 //! nothing focused took. After Tinycast's note window (⌘N, ⌘P, ⌘W) and Raycast Notes.
 
@@ -20,6 +20,8 @@ pub fn capture(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
         'p' if s.switcher.is_open() => switcher::send(s, rymi_feature_switcher::Event::Close, tx),
         'p' => switcher::send(s, rymi_feature_switcher::Event::Open { query: String::new() }, tx),
         'e' => editor::send(s, Event::Show(View::Toggle), Some(tx)),
+        // ⌘, opens an app's settings on macOS (Rycast's `surfaces/settings.rs`).
+        ',' => crate::surfaces::settings::open(s, None, tx),
         // Off macOS ⌘ is Ctrl, and Ctrl-W deletes a word in Vim's Insert mode: there it's Vim's.
         'w' if cfg!(target_os = "macos") || !s.editor.editing() => window(s, WindowEvent::Hide, tx),
         _ => return false,

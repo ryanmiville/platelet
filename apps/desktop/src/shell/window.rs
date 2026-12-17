@@ -24,6 +24,14 @@ const SCENES: &[Scene] = &[
     }),
     ("light", |s| s.core.prefs.appearance = rymi_notes::Appearance::Light),
     ("dark", |s| s.core.prefs.appearance = rymi_notes::Appearance::Dark),
+    // Settings, drawn in the notes window (a headless run shows one window).
+    ("settings", |s| crate::surfaces::settings::preview(s, rymi_feature_settings::Tab::General)),
+    ("settings-appearance", |s| crate::surfaces::settings::preview(s, rymi_feature_settings::Tab::Appearance)),
+    ("settings-light", |s| {
+        s.core.prefs.appearance = rymi_notes::Appearance::Light;
+        crate::surfaces::settings::preview(s, rymi_feature_settings::Tab::Appearance);
+    }),
+    ("large-text", |s| s.core.prefs.text_size = rymi_notes::TextSize::XLarge),
 ];
 
 pub fn run() {
@@ -38,12 +46,9 @@ pub fn run() {
         };
         let app = RuneApp::new(spec);
         let me = app.handle();
-        // The hotkey that summons the window from anywhere (`hotkey` in prefs.json).
-        let hotkey = rymi_notes::Prefs::load(&rymi_platform::Paths::resolve().data).hotkey;
-        let app = app
-            .init(move || App::new(Some(me)))
-            .on_key_capture(crate::shell::keys::capture)
-            .global_shortcut_named(&hotkey, "rymi.toggle", "Show or hide rymi", |s: &mut App, tx| crate::shell::window(s, crate::shell::WindowEvent::Toggle, tx));
+        // The global hotkey registers on the frame clock (`shell::hotkey`), so Settings can
+        // change it while rymi runs.
+        let app = app.init(move || App::new(Some(me))).on_key_capture(crate::shell::keys::capture);
         let options = if cfg!(target_os = "macos") {
             WindowOptions::launcher_panel().resizable(true)
         } else {

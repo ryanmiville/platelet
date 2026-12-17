@@ -8,7 +8,7 @@
 use std::time::Duration;
 
 use rymi_notes::edit::Task;
-use rymi_notes::{Appearance, NoteId, Summary};
+use rymi_notes::{Appearance, NoteId, Setting, Summary, TextSize};
 use serde::{Deserialize, Serialize};
 
 /// Bumped on any breaking change to [`Command`] or [`Reply`]. An app and a CLI that disagree
@@ -36,6 +36,30 @@ pub enum View {
     Edit,
     /// Whichever isn't showing (⌘E).
     Toggle,
+}
+
+/// A page of the Settings window.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SettingsTab {
+    #[default]
+    General,
+    Appearance,
+}
+
+impl SettingsTab {
+    pub const ALL: [SettingsTab; 2] = [SettingsTab::General, SettingsTab::Appearance];
+
+    pub fn word(self) -> &'static str {
+        match self {
+            SettingsTab::General => "general",
+            SettingsTab::Appearance => "appearance",
+        }
+    }
+
+    pub fn parse(w: &str) -> Option<SettingsTab> {
+        Self::ALL.into_iter().find(|t| t.word() == w)
+    }
 }
 
 /// Every action. `note: None` means the note the window shows (the last one shown, with the
@@ -79,12 +103,18 @@ pub enum Command {
     /// Closes the switcher.
     CloseBrowser,
     Theme { appearance: Appearance },
+    /// Opens the Settings window (⌘,) on a page.
+    Settings { tab: Option<SettingsTab> },
+    /// Every setting's value.
+    Config,
+    /// Changes one setting, as the Settings window does.
+    Set { setting: Setting },
 }
 
 impl Command {
     /// Whether only the running app can answer (it is about the window).
     pub fn needs_app(&self) -> bool {
-        matches!(self, Command::Status | Command::Show | Command::Hide | Command::Toggle | Command::Open { .. } | Command::View { .. } | Command::Keys { .. } | Command::Browse { .. } | Command::CloseBrowser)
+        matches!(self, Command::Status | Command::Show | Command::Hide | Command::Toggle | Command::Open { .. } | Command::View { .. } | Command::Keys { .. } | Command::Browse { .. } | Command::CloseBrowser | Command::Settings { .. })
     }
 
     pub fn timeout(&self) -> Duration {
@@ -115,6 +145,19 @@ pub struct Status {
     pub folder: String,
 }
 
+/// Every setting, for `rymi config`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Config {
+    pub hotkey: String,
+    /// Why the OS refused the hotkey, when it did (only the running app knows).
+    pub hotkey_refused: Option<String>,
+    pub theme: Appearance,
+    pub text_size: TextSize,
+    pub notes_folder: String,
+    /// Whether the notes folder is the default one.
+    pub notes_folder_default: bool,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ErrorCode {
@@ -138,6 +181,7 @@ pub enum Reply {
     Notes { notes: Vec<Summary> },
     Note { id: NoteId, title: String, text: String },
     Tasks { id: NoteId, tasks: Vec<Task> },
+    Config(Config),
     Error { code: ErrorCode, message: String },
 }
 

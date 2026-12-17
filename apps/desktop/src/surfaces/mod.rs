@@ -2,4 +2,5 @@
 //! runs its effects.
 
 pub mod editor;
+pub mod settings;
 pub mod switcher;

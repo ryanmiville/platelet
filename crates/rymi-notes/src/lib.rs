@@ -11,5 +11,5 @@ pub mod search;
 pub mod store;
 pub mod title;
 
-pub use prefs::{Appearance, Prefs};
+pub use prefs::{Appearance, Prefs, Setting, TextSize};
 pub use store::{NoteId, Store, StoreError, Summary};

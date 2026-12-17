@@ -32,7 +32,10 @@ pub const COMMANDS: &[Row] = &[
     Row { name: "keys", usage: "rymi keys <vim keys…>", summary: "Types keys into the Vim editor, in Vim's notation: `ggdd`, `ciwhello<Esc>`, `<C-r>`.", example: "rymi keys \"Goremember the milk<Esc>\"" },
     Row { name: "browse", usage: "rymi browse [query…]", summary: "Opens the note switcher (⌘P), searching the query.", example: "rymi browse plans" },
     Row { name: "close-browser", usage: "rymi browse --close", summary: "Closes the note switcher.", example: "rymi browse --close" },
-    Row { name: "theme", usage: "rymi theme system|light|dark", summary: "The appearance: follow the system, or always light or dark.", example: "rymi theme dark" },
+    Row { name: "theme", usage: "rymi theme system|light|dark", summary: "The appearance: follow the system, or always light or dark (same as `rymi set theme`).", example: "rymi theme dark" },
+    Row { name: "settings", usage: "rymi settings [general|appearance]", summary: "Opens the Settings window (⌘,) on a page.", example: "rymi settings appearance" },
+    Row { name: "config", usage: "rymi config", summary: "Every setting: hotkey, theme, text size, notes folder.", example: "rymi config" },
+    Row { name: "set", usage: "rymi set <setting> <value…>", summary: "Changes a setting, as the Settings window does: `hotkey cmd+alt+n`, `theme system|light|dark`, `text-size small|default|large|x-large`, `notes-folder <folder>|default`.", example: "rymi set text-size large" },
 ];
 
 impl Command {
@@ -59,6 +62,9 @@ impl Command {
             Command::Browse { .. } => "browse",
             Command::CloseBrowser => "close-browser",
             Command::Theme { .. } => "theme",
+            Command::Settings { .. } => "settings",
+            Command::Config => "config",
+            Command::Set { .. } => "set",
         }
     }
 }

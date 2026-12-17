@@ -1,6 +1,8 @@
-//! What the app and the CLI share besides the notes: the note showing and the appearance, in
-//! `<data>/prefs.json`. The app writes it on change; a CLI command run with the app closed reads
-//! it (so `rymi read` with no note means the one you were last looking at).
+//! What the app and the CLI share besides the notes: the note showing and the settings
+//! (appearance, text size, hotkey, notes folder), in `<data>/prefs.json`. The app writes it on
+//! change; a CLI command run with the app closed reads and writes it too (so `rymi read` with no
+//! note means the one you were last looking at, and `rymi set` works whether rymi runs or not).
+//! Every setting changes through [`Prefs::apply`], whoever asks: the Settings window, `rymi set`.
 
 use std::path::{Path, PathBuf};
 
@@ -32,6 +34,81 @@ impl Appearance {
     }
 }
 
+/// How large notes are drawn: the rendered Markdown and the editor scale together.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TextSize {
+    Small,
+    #[default]
+    Default,
+    Large,
+    XLarge,
+}
+
+impl TextSize {
+    pub const ALL: [TextSize; 4] = [TextSize::Small, TextSize::Default, TextSize::Large, TextSize::XLarge];
+
+    pub fn word(self) -> &'static str {
+        match self {
+            TextSize::Small => "small",
+            TextSize::Default => "default",
+            TextSize::Large => "large",
+            TextSize::XLarge => "x-large",
+        }
+    }
+
+    /// Its name in the Settings window.
+    pub fn label(self) -> &'static str {
+        match self {
+            TextSize::Small => "Small",
+            TextSize::Default => "Default",
+            TextSize::Large => "Large",
+            TextSize::XLarge => "Extra Large",
+        }
+    }
+
+    pub fn parse(w: &str) -> Option<TextSize> {
+        Self::ALL.into_iter().find(|t| t.word() == w)
+    }
+
+    /// The factor on the note's type sizes (body 15 pt at the default).
+    pub fn scale(self) -> f32 {
+        match self {
+            TextSize::Small => 13.0 / 15.0,
+            TextSize::Default => 1.0,
+            TextSize::Large => 17.0 / 15.0,
+            TextSize::XLarge => 19.0 / 15.0,
+        }
+    }
+}
+
+/// One setting changed: what the Settings window and `rymi set` send.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "key", content = "value", rename_all = "kebab-case")]
+pub enum Setting {
+    /// The global hotkey, in Rune's accelerator syntax (`cmd+alt+n`).
+    Hotkey(String),
+    Theme(Appearance),
+    TextSize(TextSize),
+    /// The notes folder (absolute), or `None` for the default (`<data>/notes`).
+    NotesFolder(Option<PathBuf>),
+}
+
+impl Setting {
+    /// The setting's name, as `rymi set` spells it.
+    pub fn key(&self) -> &'static str {
+        match self {
+            Setting::Hotkey(_) => "hotkey",
+            Setting::Theme(_) => "theme",
+            Setting::TextSize(_) => "text-size",
+            Setting::NotesFolder(_) => "notes-folder",
+        }
+    }
+}
+
+/// Every setting's name, for `rymi set`'s help and errors.
+pub const SETTING_KEYS: [&str; 4] = ["hotkey", "theme", "text-size", "notes-folder"];
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Prefs {
@@ -41,6 +118,9 @@ pub struct Prefs {
     /// The global hotkey that shows and hides the window, in Rune's accelerator syntax
     /// (`cmd+alt+n`: ⌥⌘N on macOS, Super+Alt+N elsewhere). Read at launch.
     pub hotkey: String,
+    pub text_size: TextSize,
+    /// Where the notes are, when not the default `<data>/notes` (`RYMI_NOTES_DIR` still wins).
+    pub notes_folder: Option<PathBuf>,
 }
 
 /// The hotkey a first run gets.
@@ -48,11 +128,53 @@ pub const DEFAULT_HOTKEY: &str = "cmd+alt+n";
 
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { active: None, appearance: Appearance::System, hotkey: DEFAULT_HOTKEY.to_owned() }
+        Prefs { active: None, appearance: Appearance::System, hotkey: DEFAULT_HOTKEY.to_owned(), text_size: TextSize::Default, notes_folder: None }
     }
 }
 
 impl Prefs {
+    /// Changes one setting; the words say what it is now. Only the shape is checked here (no
+    /// Rune): the app says when the OS refuses a hotkey.
+    pub fn apply(&mut self, setting: Setting) -> Result<String, String> {
+        match setting {
+            Setting::Hotkey(chord) => {
+                let chord = chord.trim().to_lowercase().replace(' ', "");
+                let parts: Vec<&str> = chord.split('+').collect();
+                if parts.len() < 2 || parts.iter().any(|p| p.is_empty()) {
+                    return Err(format!("“{chord}” isn't a hotkey: modifiers and a key, like cmd+alt+n"));
+                }
+                self.hotkey = chord;
+                Ok(format!("hotkey: {}", self.hotkey))
+            }
+            Setting::Theme(a) => {
+                self.appearance = a;
+                Ok(format!("theme: {}", a.word()))
+            }
+            Setting::TextSize(t) => {
+                self.text_size = t;
+                Ok(format!("text size: {}", t.word()))
+            }
+            Setting::NotesFolder(None) => {
+                self.notes_folder = None;
+                // The note showing was in the old folder.
+                self.active = None;
+                Ok("notes folder: the default".into())
+            }
+            Setting::NotesFolder(Some(dir)) => {
+                if !dir.is_absolute() {
+                    return Err(format!("{} isn't an absolute path", dir.display()));
+                }
+                std::fs::create_dir_all(&dir).map_err(|e| format!("can't use {}: {e}", dir.display()))?;
+                let words = format!("notes folder: {}", dir.display());
+                if self.notes_folder.as_deref() != Some(dir.as_path()) {
+                    self.active = None;
+                }
+                self.notes_folder = Some(dir);
+                Ok(words)
+            }
+        }
+    }
+
     pub fn path(data: &Path) -> PathBuf {
         data.join("prefs.json")
     }

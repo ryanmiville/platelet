@@ -58,7 +58,7 @@ pub fn keys(chord: &str, p: &Palette) -> El {
     labels.iter().fold(row().gap(3.0).center_y(), |r, k| r.child(cap(k, p)))
 }
 
-fn cap(label: &str, p: &Palette) -> El {
+pub fn cap(label: &str, p: &Palette) -> El {
     row().min_w(20.0).h(20.0).px(5.0).center().radius(4.0).fill(p.control).child(text(label).font(type_::CAP).color(p.secondary_text))
 }
 

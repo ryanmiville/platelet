@@ -4,10 +4,10 @@
 
 use std::io::{IsTerminal, Read};
 
-use rymi_notes::{Appearance, Prefs, Store};
+use rymi_notes::{Appearance, Prefs, Setting, Store, TextSize};
 use rymi_platform::Paths;
 
-use crate::proto::{Command, ErrorCode, Reply, View};
+use crate::proto::{Command, ErrorCode, Reply, SettingsTab, View};
 use crate::table::COMMANDS;
 use crate::transport;
 
@@ -157,9 +157,33 @@ pub fn parse(args: &[String]) -> Result<Option<Parsed>, String> {
             let w = rest(&words).ok_or("system, light or dark?")?;
             Command::Theme { appearance: Appearance::parse(w.trim()).ok_or_else(|| format!("“{w}” isn't system, light or dark"))? }
         }
+        "settings" | "preferences" => Command::Settings {
+            tab: match rest(&words) {
+                None => None,
+                Some(w) => Some(SettingsTab::parse(w.trim()).ok_or_else(|| format!("“{w}” isn't a settings page: general or appearance"))?),
+            },
+        },
+        "config" => Command::Config,
+        "set" => Command::Set { setting: setting(&words)? },
         other => return Err(format!("unknown command “{other}”: `rymi help` lists them")),
     };
     Ok(Some(Parsed { command, json }))
+}
+
+/// `rymi set <setting> <value…>`'s words as a [`Setting`].
+fn setting(words: &[String]) -> Result<Setting, String> {
+    let keys = rymi_notes::prefs::SETTING_KEYS.join(", ");
+    let (key, value) = words.split_first().ok_or_else(|| format!("set which setting? {keys}"))?;
+    let value = rest(value).ok_or_else(|| format!("set {key} to what?"))?;
+    let value = value.trim();
+    Ok(match key.as_str() {
+        "hotkey" => Setting::Hotkey(value.to_owned()),
+        "theme" | "appearance" => Setting::Theme(Appearance::parse(value).ok_or_else(|| format!("“{value}” isn't system, light or dark"))?),
+        "text-size" => Setting::TextSize(TextSize::parse(value).ok_or_else(|| format!("“{value}” isn't small, default, large or x-large"))?),
+        "notes-folder" if value == "default" => Setting::NotesFolder(None),
+        "notes-folder" => Setting::NotesFolder(Some(rymi_platform::expand_path(value))),
+        other => return Err(format!("“{other}” isn't a setting: {keys}")),
+    })
 }
 
 /// The help text.
@@ -222,8 +246,9 @@ pub fn dispatch(command: Command, paths: &Paths) -> Reply {
 
 /// Answers a notes command in this process, keeping the shared prefs.
 fn local(command: &Command, paths: &Paths) -> Reply {
-    let store = Store::open(&paths.notes);
     let mut prefs = Prefs::load(&paths.data);
+    let paths = paths.clone().with_notes_folder(prefs.notes_folder.as_deref());
+    let store = Store::open(&paths.notes);
     let before = prefs.clone();
     let reply = crate::exec::answer(&store, &mut prefs, command).unwrap_or_else(|| Reply::error(ErrorCode::NotRunning, "rymi isn't running"));
     if prefs != before
@@ -285,6 +310,15 @@ fn print_reply(reply: &Reply, json: bool) -> i32 {
             for (i, t) in tasks.iter().enumerate() {
                 println!("{}. [{}] {}", i + 1, if t.done { "x" } else { " " }, t.text);
             }
+        }
+        Reply::Config(c) => {
+            match &c.hotkey_refused {
+                Some(why) => println!("hotkey:        {} (not working: {why})", c.hotkey),
+                None => println!("hotkey:        {}", c.hotkey),
+            }
+            println!("theme:         {}", c.theme.word());
+            println!("text-size:     {}", c.text_size.word());
+            println!("notes-folder:  {}{}", c.notes_folder, if c.notes_folder_default { " (default)" } else { "" });
         }
         Reply::Error { message, .. } => {
             eprintln!("rymi: {message}");

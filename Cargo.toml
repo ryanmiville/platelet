@@ -4,6 +4,7 @@ resolver = "3"
 members = [
     "apps/desktop",
     "features/editor",
+    "features/settings",
     "features/switcher",
     "crates/rymi-control",
     "crates/rymi-notes",

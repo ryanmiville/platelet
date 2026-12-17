@@ -716,6 +716,7 @@ dependencies = [
  "rune-vim",
  "rymi-control",
  "rymi-feature-editor",
+ "rymi-feature-settings",
  "rymi-feature-switcher",
  "rymi-notes",
  "rymi-platform",
@@ -729,6 +730,16 @@ dependencies = [
  "rune",
  "rune-kit",
  "rune-vim",
+ "rymi-notes",
+ "rymi-ui",
+]
+
+[[package]]
+name = "rymi-feature-settings"
+version = "0.0.1"
+dependencies = [
+ "rune",
+ "rune-kit",
  "rymi-notes",
  "rymi-ui",
 ]

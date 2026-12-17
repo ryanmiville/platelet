@@ -16,7 +16,7 @@ pub fn body<S: EditorHost + 'static>(s: &S) -> El {
         Phase::Empty => widgets::empty_state(icons::STICKY, "No Notes", "Press ⌘N, or run `rymi new`, to start one.", &p),
         Phase::Preview(doc) => {
             let md = if doc.saved.trim().is_empty() {
-                text("Empty note. Press ↵ to write.").font(rymi_ui::markdown::BODY).color(p.tertiary_text)
+                text("Empty note. Press ↵ to write.").font(rymi_ui::markdown::body()).color(p.tertiary_text)
             } else {
                 Markdown::new(e.text().to_owned())
                     .selectable(true)
@@ -29,7 +29,7 @@ pub fn body<S: EditorHost + 'static>(s: &S) -> El {
         Phase::Edit(_) => {
             let field = e
                 .field
-                .view(type_::EDITOR, |s: &mut S| &mut s.editor_mut().field)
+                .view(type_::editor(), |s: &mut S| &mut s.editor_mut().field)
                 .key(FIELD_KEY)
                 .label("Note")
                 .w_full()

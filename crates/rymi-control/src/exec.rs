@@ -7,9 +7,9 @@
 //! note shows, a renamed one keeps showing, a deleted one gives way to the next), and the app
 //! follows it.
 
-use rymi_notes::{NoteId, Prefs, Store, edit};
+use rymi_notes::{NoteId, Prefs, Setting, Store, edit};
 
-use crate::proto::{Command, ErrorCode, Reply};
+use crate::proto::{Command, Config, ErrorCode, Reply};
 
 /// The answer to `command`, or `None` for a command only the app can answer.
 pub fn answer(store: &Store, prefs: &mut Prefs, command: &Command) -> Option<Reply> {
@@ -91,12 +91,31 @@ pub fn answer(store: &Store, prefs: &mut Prefs, command: &Command) -> Option<Rep
                 None => Ok(Reply::error(ErrorCode::NotFound, format!("{id} has no task {number}"))),
             }
         }),
-        Command::Theme { appearance } => {
-            prefs.appearance = *appearance;
-            Reply::ok(format!("appearance: {}", appearance.word()))
-        }
+        Command::Theme { appearance } => set(prefs, Setting::Theme(*appearance)),
+        Command::Set { setting } => set(prefs, setting.clone()),
+        Command::Config => Reply::Config(config(store, prefs, None)),
         _ => return None,
     })
+}
+
+/// Changes one setting in `prefs` (the caller saves them, and the app follows the change).
+pub fn set(prefs: &mut Prefs, setting: Setting) -> Reply {
+    match prefs.apply(setting) {
+        Ok(words) => Reply::ok(words),
+        Err(e) => Reply::error(ErrorCode::Invalid, e),
+    }
+}
+
+/// Every setting's value; `hotkey_refused` is the running app's word on the hotkey.
+pub fn config(store: &Store, prefs: &Prefs, hotkey_refused: Option<String>) -> Config {
+    Config {
+        hotkey: prefs.hotkey.clone(),
+        hotkey_refused,
+        theme: prefs.appearance,
+        text_size: prefs.text_size,
+        notes_folder: store.dir().display().to_string(),
+        notes_folder_default: prefs.notes_folder.is_none(),
+    }
 }
 
 /// Runs `f` on the note `query` names (the active note for `None`).

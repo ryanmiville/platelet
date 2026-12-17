@@ -1,6 +1,8 @@
 //! What every domain shares: [`Core`] (the notes, the prefs, the inbox), [`Shell`] (the window's
 //! state), the frame clock's [`setup`] and [`poll`], and the palette drawing now.
 
+pub mod config;
+pub mod hotkey;
 pub mod keys;
 pub mod notes;
 pub mod opens;
@@ -61,8 +63,9 @@ pub struct Core {
 impl Core {
     pub fn load() -> Core {
         let paths = Paths::resolve();
-        let store = Store::open(&paths.notes);
         let prefs = Prefs::load(&paths.data);
+        let paths = paths.with_notes_folder(prefs.notes_folder.as_deref());
+        let store = Store::open(&paths.notes);
         Core { paths, store, prefs, inbox: Inbox::default() }
     }
 
@@ -118,6 +121,10 @@ pub struct Shell {
     pub system_dark: Cell<bool>,
     /// The appearance the editor's cursor was last coloured for.
     pub styled_dark: Cell<bool>,
+    /// The global hotkey's registration.
+    pub hotkey: hotkey::Hotkey,
+    /// Why the last change in Settings failed, shown on its page.
+    pub settings_error: Option<String>,
 }
 
 /// Whether rymi draws dark now.
@@ -163,7 +170,7 @@ pub fn setup(s: &mut App, waker: Waker) {
 /// The frame clock: drains the inbox, saves what was typed, and keeps the editor's colours with
 /// the appearance. Returns whether to redraw.
 pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
-    let mut redraw = false;
+    let mut redraw = hotkey::poll(s);
     for msg in s.core.inbox.take() {
         redraw = true;
         match msg {

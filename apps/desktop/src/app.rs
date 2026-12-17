@@ -3,6 +3,7 @@
 
 use rune::AppHandle;
 use rymi_feature_editor::Editor;
+use rymi_feature_settings::Phase as Settings;
 use rymi_feature_switcher::Switcher;
 
 use crate::shell::{Core, Shell};
@@ -12,6 +13,8 @@ pub struct App {
     pub core: Core,
     pub editor: Editor,
     pub switcher: Switcher,
+    /// The Settings window (⌘,): closed or open on a page.
+    pub settings: Settings,
     /// The window's own state: shown or hidden, the appearance drawing.
     pub shell: Shell,
     /// This window, to show and hide it (none in headless runs).
@@ -21,7 +24,7 @@ pub struct App {
 impl App {
     /// Loads the prefs and the note last shown (seeding a welcome note on the very first run).
     pub fn new(me: Option<AppHandle<App>>) -> Self {
-        let mut app = App { core: Core::load(), editor: Editor::default(), switcher: Switcher::default(), shell: Shell::default(), me };
+        let mut app = App { core: Core::load(), editor: Editor::default(), switcher: Switcher::default(), settings: Settings::default(), shell: Shell::default(), me };
         crate::shell::notes::start(&mut app);
         app
     }

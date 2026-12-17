@@ -2,7 +2,7 @@
 
 #![forbid(unsafe_code)]
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Points every folder at one root: `RYMI_HOME=/tmp/demo rymi …` runs against a scratch copy
 /// (the headless demo and agents use it).
@@ -19,6 +19,8 @@ pub struct Paths {
     pub notes: PathBuf,
     /// App state: the control socket, settings (theme, active note).
     pub data: PathBuf,
+    /// Whether `RYMI_NOTES_DIR` chose [`Self::notes`] (it wins over the Settings' folder).
+    pub notes_from_env: bool,
 }
 
 impl Paths {
@@ -29,9 +31,33 @@ impl Paths {
         } else {
             default_data()
         };
+        let notes_from_env = notes_override.is_some();
         let notes = notes_override.unwrap_or_else(|| data.join("notes"));
-        Paths { notes, data }
+        Paths { notes, data, notes_from_env }
     }
+
+    /// The notes folder the Settings chose (`None`: the default `<data>/notes`), unless
+    /// `RYMI_NOTES_DIR` names one.
+    pub fn with_notes_folder(mut self, folder: Option<&Path>) -> Self {
+        if !self.notes_from_env {
+            self.notes = folder.map_or_else(|| self.data.join("notes"), Path::to_path_buf);
+        }
+        self
+    }
+}
+
+/// A folder as typed in a shell: `~` is home, and a relative path is from the working folder.
+pub fn expand_path(typed: &str) -> PathBuf {
+    let p = match typed.strip_prefix("~") {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => home().join(rest.trim_start_matches('/')),
+        _ => PathBuf::from(typed),
+    };
+    if p.is_absolute() { p } else { std::env::current_dir().map(|d| d.join(&p)).unwrap_or(p) }
+}
+
+/// The home folder (for writing paths as `~/…`).
+pub fn home_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME").filter(|v| !v.is_empty()).map(PathBuf::from)
 }
 
 fn home() -> PathBuf {

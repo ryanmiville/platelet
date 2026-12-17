@@ -26,6 +26,7 @@ rune = { workspace = true, features = ["tooling"] }
 rune-vim.workspace = true
 rymi-control = { path = "../../crates/rymi-control" }
 rymi-feature-editor = { path = "../../features/editor" }
+rymi-feature-settings = { path = "../../features/settings" }
 rymi-feature-switcher = { path = "../../features/switcher" }
 rymi-notes = { path = "../../crates/rymi-notes" }
 rymi-platform = { path = "../../crates/rymi-platform" }

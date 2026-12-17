@@ -6,6 +6,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod form;
 pub mod icons;
 pub mod markdown;
 pub mod theme;
@@ -32,10 +33,53 @@ pub mod type_ {
     pub const HEADING: TextStyle = TextStyle::new(12.5, 450.0);
     /// The editor: Markdown source in monospace, the size of rendered body text.
     pub const EDITOR: TextStyle = TextStyle::new(14.0, 400.0).lh(22.0).mono();
+
+    /// [`EDITOR`] at the text size Settings chose ([`crate::text_scale`]).
+    pub fn editor() -> TextStyle {
+        crate::text_scale::scaled(EDITOR)
+    }
+
+    /// The Settings window's page title, body and caption, and its section headings.
+    pub const PAGE_TITLE: TextStyle = TextStyle::new(15.0, 650.0);
+    pub const BODY: TextStyle = TextStyle::new(13.0, 400.0).lh(17.0);
+    pub const CAPTION: TextStyle = TextStyle::new(11.5, 400.0).lh(15.0);
+    pub const SECTION: TextStyle = TextStyle::new(13.0, 600.0);
+    pub const GROUP: TextStyle = TextStyle::new(11.0, 600.0);
     /// The Vim mode badge.
     pub const MODE: TextStyle = TextStyle::new(11.0, 650.0).tracking(0.6);
     /// Small monospace (a pending key, line:column).
     pub const MONO_SMALL: TextStyle = TextStyle::new(12.0, 400.0).mono();
+}
+
+/// The note's text size (Settings → Appearance → Text size): a factor on the note's type, set by
+/// the app before it draws and read by [`markdown::style`] and [`type_::editor`], so the
+/// features draw at the chosen size without passing it around. One UI thread, one value.
+pub mod text_scale {
+    use std::cell::Cell;
+
+    use rune::TextStyle;
+
+    thread_local! {
+        static SCALE: Cell<f32> = const { Cell::new(1.0) };
+    }
+
+    pub fn set(scale: f32) {
+        SCALE.with(|s| s.set(scale));
+    }
+
+    pub fn get() -> f32 {
+        SCALE.with(Cell::get)
+    }
+
+    /// `t` at the current scale: its size and line height, rounded to half points.
+    pub fn scaled(t: TextStyle) -> TextStyle {
+        let k = get();
+        if k == 1.0 {
+            return t;
+        }
+        let half = |v: f32| (v * k * 2.0).round() / 2.0;
+        TextStyle { size: half(t.size), line_height: half(t.line_height), ..t }
+    }
 }
 
 /// Geometry, in points (Rycast's defaults where they exist).
@@ -59,4 +103,6 @@ pub mod metrics {
     /// The switcher's width and its list's tallest.
     pub const SWITCHER_WIDTH: f32 = 460.0;
     pub const SWITCHER_LIST_MAX: f32 = 340.0;
+    /// The Settings window (Rycast's is 860 × 560; rymi has fewer settings).
+    pub const SETTINGS: (f32, f32) = (720.0, 480.0);
 }

@@ -84,7 +84,7 @@ The loop is the budget: edit, see it, move on. No guardrail scripts, no clippy g
 - **Look (agents' default):** `scripts/look.sh [scene…]` builds incrementally (about 1.3 s after an
   edit) and renders every scene headless in parallel (about 0.5 s) to `/tmp/rymi-look/<scene>.png`,
   each from a fresh scratch `RYMI_HOME`. Read the PNGs. Scenes: preview, edit, insert, visual,
-  switcher, light, dark. Add one in `apps/desktop/src/shell/window.rs` when a state is hard to reach.
+  switcher, light, dark, settings, settings-appearance, settings-light, large-text. Add one in `apps/desktop/src/shell/window.rs` when a state is hard to reach.
 - **Drive:** `RYMI_HOME=/tmp/x rymi toggle`, then `rymi keys …`, `rymi browse …`, `rymi --json status`.
 - **Live:** `scripts/dev.sh`: with `rune` and `dx` 0.7.10 installed, edits to `apps/desktop/src`
   hot-patch the running window in about 0.3 s and keep its state; anything else relaunches in

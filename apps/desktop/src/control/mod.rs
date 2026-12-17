@@ -6,7 +6,7 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use rune::Tx;
-use rymi_control::proto::{Status, View as WireView};
+use rymi_control::proto::{SettingsTab, Status, View as WireView};
 use rymi_control::transport::{self, Bind, Listener, Serving};
 use rymi_control::{Command, ErrorCode, Reply};
 use rymi_feature_editor::{Event, View};
@@ -168,6 +168,17 @@ pub fn answer(s: &mut App, command: Command, tx: &mut Tx) -> Reply {
             switcher::send(s, rymi_feature_switcher::Event::Close, tx);
             Reply::ok("closed")
         }
+        Command::Settings { tab } => {
+            let tab = tab.map(|t| match t {
+                SettingsTab::General => rymi_feature_settings::Tab::General,
+                SettingsTab::Appearance => rymi_feature_settings::Tab::Appearance,
+            });
+            crate::surfaces::settings::open(s, tab, tx);
+            Reply::ok("settings open")
+        }
+        Command::Set { setting } => crate::shell::config::set(s, setting, tx),
+        Command::Theme { appearance } => crate::shell::config::set(s, rymi_notes::Setting::Theme(appearance), tx),
+        Command::Config => Reply::Config(crate::shell::config::config(s)),
         // A new note shows, as ⌘N's does.
         ref c @ Command::New { .. } => {
             let reply = notes::exec(s, c, tx);

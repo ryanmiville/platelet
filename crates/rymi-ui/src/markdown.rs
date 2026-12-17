@@ -8,11 +8,17 @@ use rune::TextStyle;
 use rune_kit::MarkdownStyle;
 
 use crate::Palette;
+use crate::text_scale::scaled;
 
 /// Body text: larger than a row's, as Raycast's note text is.
 pub const BODY: TextStyle = TextStyle::new(15.0, 400.0).lh(22.0);
 
-/// The renderer's look, from the palette.
+/// [`BODY`] at the text size Settings chose.
+pub fn body() -> TextStyle {
+    scaled(BODY)
+}
+
+/// The renderer's look, from the palette, at the text size Settings chose.
 pub fn style(p: &Palette) -> MarkdownStyle {
     MarkdownStyle::neutral(p.dark)
         .text(p.text)
@@ -28,11 +34,11 @@ pub fn style(p: &Palette) -> MarkdownStyle {
         .code_margin(4.0, 14.0)
         .quote_rule(p.separator)
         .rule(p.separator)
-        .body_font(BODY)
-        .heading_font(1, TextStyle::new(26.0, 700.0).lh(32.0))
-        .heading_font(2, TextStyle::new(20.0, 700.0).lh(26.0))
-        .heading_font(3, TextStyle::new(17.0, 650.0).lh(22.0))
-        .heading_font(4, TextStyle::new(15.0, 650.0).lh(21.0))
+        .body_font(body())
+        .heading_font(1, scaled(TextStyle::new(26.0, 700.0).lh(32.0)))
+        .heading_font(2, scaled(TextStyle::new(20.0, 700.0).lh(26.0)))
+        .heading_font(3, scaled(TextStyle::new(17.0, 650.0).lh(22.0)))
+        .heading_font(4, scaled(TextStyle::new(15.0, 650.0).lh(21.0)))
         .heading_margin(1, 4.0, 10.0)
         .heading_margin(2, 22.0, 10.0)
         .heading_margin(3, 18.0, 8.0)
