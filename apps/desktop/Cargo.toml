@@ -17,6 +17,8 @@ path = "src/main.rs"
 [features]
 # Keycaps and pointer ripples drawn over headless `--video` recordings (the demo).
 keys-overlay = ["rune/keys-overlay"]
+# Live Rust patching under `rune dev` (scripts/dev.sh).
+hot = ["rune/hot"]
 
 [dependencies]
 # `tooling`: release builds keep Rune's headless flags (`--snap`, `--script`, `--video`).

@@ -29,8 +29,8 @@ No script plugins: Rycast's Psychoscript layer is left out on purpose.
 
 Application code only (Rycast's rule, from opencode-rune: "Application code is truth, tests are a
 poor replica"): no unit tests, `#[test]`, `#[cfg(test)]`, `tests/` folders, mocks, golden or
-snapshot files, or CI test steps. Verify a change by running the app: live, headless with Rune's
-tooling (`rymi --snap out.png --scene edit`), or by driving it with `rymi <command>`. Scenes
+snapshot files, or CI test steps. Verify a change by looking at it (`scripts/look.sh`), running it live
+(`scripts/dev.sh`), or driving it with `rymi <command>`. Scenes
 (`apps/desktop/src/shell/window.rs`) are for looking at the app, not assertions.
 
 ## 100% agent-drivable
@@ -79,12 +79,20 @@ touches showing the window, rendering or search (Rune prints frame timings for `
 
 ## Working here
 
-- **Before pushing:** `scripts/guardrails.sh` (Bun or Node 18+): `arch-check` (downward layers,
-  zero cross-feature deps, headless engines never reach Rune, `#![forbid(unsafe_code)]`, a small
-  `App`, a thin desktop root, no tests, `rymi-feature-*` naming, workspace completeness, one Rune
-  rev across the lockfile), `file-size` (600 lines per `.rs`), `private-strings`, `tables-check`.
-- **Slow checks:** `scripts/clippy.sh`.
+The loop is the budget: edit, see it, move on. No guardrail scripts, no clippy gate, no CI.
+
+- **Look (agents' default):** `scripts/look.sh [scene…]` builds incrementally (about 1.3 s after an
+  edit) and renders every scene headless in parallel (about 0.5 s) to `/tmp/rymi-look/<scene>.png`,
+  each from a fresh scratch `RYMI_HOME`. Read the PNGs. Scenes: preview, edit, insert, visual,
+  switcher, light, dark. Add one in `apps/desktop/src/shell/window.rs` when a state is hard to reach.
+- **Drive:** `RYMI_HOME=/tmp/x rymi toggle`, then `rymi keys …`, `rymi browse …`, `rymi --json status`.
+- **Live:** `scripts/dev.sh`: with `rune` and `dx` 0.7.10 installed, edits to `apps/desktop/src`
+  hot-patch the running window in about 0.3 s and keep its state; anything else relaunches in
+  about 3 s. `scripts/dev.sh -- --snap-on-patch out.png --scene edit` does it headless.
+- **Builds:** dev has no debug info and dependencies at `opt-level = 1` (Rune, rune-text and
+  `rymi-notes` at 3). Keep slow-to-compile work out of `apps/desktop` so the app crate, the one
+  that hot-patches, stays small.
 - **Rune** comes from `anomalyco/rune`'s `dev` branch at the same rev as Rycast. `rune-vim` must be
-  pinned to a commit built on that same rev, or Cargo builds two Runes (arch-check catches it).
-  Bump them together.
+  pinned to a commit built on that same rev, or Cargo builds two Runes. Bump them together.
+- After changing a command, `cargo run -p rymi-control -- --write` regenerates `docs/cli.md`.
 - Keep personal paths, hostnames and credentials out of code, scripts and commits.

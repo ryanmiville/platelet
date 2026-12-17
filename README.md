@@ -48,10 +48,11 @@ rymi --json status
 
 Commands about the notes run with the app closed too, on the same code the app runs.
 
-## Looking at it headless
+## Working on it
 
 ```sh
-cargo run -p rymi-desktop -- --snap out.png --scene preview   # preview, edit, insert, visual, switcher, light, dark
+scripts/look.sh            # build, then render every scene headless to /tmp/rymi-look/*.png (~2 s)
+scripts/dev.sh             # the live window; with rune-cli + dx it hot-patches as you save
 ```
 
 `demo/record.sh out.mp4` records the live tour in [`demo/tour.sh`](demo/tour.sh) (the app next to a

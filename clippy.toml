@@ -1,6 +1,0 @@
-disallowed-methods = [
-  { path = "std::env::var", reason = "read host paths and flags through rymi_platform (the one place that reads the environment)" },
-  { path = "std::env::var_os", reason = "read host paths and flags through rymi_platform (the one place that reads the environment)" },
-  { path = "std::time::SystemTime::now", reason = "use rymi_platform::wall_ms() so time stays in one place" },
-  { path = "rune::Tx::open_url", reason = "use crate::shell::opens::url: a headless run records the link instead of opening the browser" },
-]

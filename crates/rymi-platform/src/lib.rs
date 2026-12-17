@@ -1,9 +1,6 @@
-//! The one place rymi reads the environment and the wall clock (`std::env::var` and
-//! `SystemTime::now` are `disallowed-methods` everywhere else, `clippy.toml`). After
-//! `rycast-platform`.
+//! The one place rymi reads the environment and the wall clock. After `rycast-platform`.
 
 #![forbid(unsafe_code)]
-#![allow(clippy::disallowed_methods)]
 
 use std::path::PathBuf;
 

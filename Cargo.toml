@@ -22,11 +22,16 @@ license = "MIT"
 rune = { git = "https://github.com/anomalyco/rune", rev = "0fcc146b31a428d2c8cae604830141735214be5a" }
 rune-kit = { git = "https://github.com/anomalyco/rune", rev = "0fcc146b31a428d2c8cae604830141735214be5a", default-features = false, features = ["markdown", "syntax"] }
 # Vim keybindings for Rune text inputs (ryanmiville/rune-vim): the editor's motions.
-rune-vim = { git = "https://github.com/ryanmiville/rune-vim", rev = "aeb63b9ef7c772f2a293c841730ac8eca68a7c71" }
+rune-vim = { git = "https://github.com/ryanmiville/rune-vim", rev = "9e5db606336f01102aab45b090d435f7579f0de8" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 # Lean dependencies in dev, full speed where glyphs are drawn and notes are searched.
+# The edit-run loop is the budget: no debug info anywhere (backtraces still name functions),
+# dependencies at opt-level 1 and the hot ones at 3 so the dev app stays usable.
+[profile.dev]
+debug = 0
+
 [profile.dev.package."*"]
 debug = false
 opt-level = 1
@@ -55,4 +60,3 @@ expect_used = "warn"
 todo = "warn"
 unwrap_used = "warn"
 let_underscore_must_use = "warn"
-disallowed_methods = "warn"

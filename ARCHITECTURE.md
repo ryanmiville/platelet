@@ -64,7 +64,7 @@ Root files are wiring only (`app.rs`: `struct App`, `lib.rs`, `main.rs`). Domain
 - **Summoning:** the global hotkey (`hotkey` in prefs, default `cmd+alt+n`) and `rymi toggle` both
   send `WindowEvent::Toggle` through `shell::window`.
 
-## 4. Dependency layers and guardrails
+## 4. Dependency layers
 
 ```mermaid
 flowchart TB
@@ -85,11 +85,6 @@ flowchart TB
   VIM --> RUNE
 ```
 
-`scripts/guardrails.sh` (`scripts/guardrails/`): `arch-check` (strict downward layers from
-`cargo metadata`; zero cross-feature dependencies; `rymi-notes`, `rymi-control` and
-`rymi-platform` never reach Rune; `#![forbid(unsafe_code)]` everywhere; at most 6 root files in
-`apps/desktop/src/` and 5 fields on `App`; no tests; `rymi-feature-*` naming; workspace
-completeness; one `anomalyco/rune` rev in the whole graph, rune-vim's included), `file-size`
-(600 lines per `.rs`), `private-strings`, `tables-check` (`cargo run -p rymi-control -- --check`).
-`scripts/clippy.sh` is the slow check. `clippy.toml` keeps `std::env::var`, `SystemTime::now` and
-`Tx::open_url` to their one home.
+Nothing enforces these layers; keep them by hand: features never depend on each other, and
+`rymi-notes`, `rymi-control` and `rymi-platform` never reach Rune. One `anomalyco/rune` rev in the
+whole graph, rune-vim's included.

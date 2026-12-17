@@ -1,4 +1,4 @@
-//! Every outside open goes through here (`clippy.toml` disallows `Tx::open_url` elsewhere): a
+//! Every outside open goes through here: a
 //! headless run (`--snap`, `--script`, `--video`) records the link to `RYMI_OPENS` instead of
 //! opening a browser. After Rycast's `shell/opens.rs`.
 
@@ -27,7 +27,6 @@ pub fn url(tx: &mut Tx, url: &str) {
         }
         return;
     }
-    #[allow(clippy::disallowed_methods)]
     if let Err(e) = tx.open_url(url) {
         eprintln!("rymi: can't open {url}: {e:?}");
     }
