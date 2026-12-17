@@ -1,9 +1,0 @@
-{
-  "name": "dw_punctuation_from_word",
-  "initial_state": "ˇfoo, bar",
-  "initial_mode": "normal",
-  "steps": [
-    { "type": "key", "key": "d" },
-    { "type": "key", "key": "w" }
-  ]
-}

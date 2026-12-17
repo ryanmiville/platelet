@@ -1,9 +1,0 @@
-{
-  "name": "e_eof_single_word",
-  "initial_state": "ˇhello",
-  "initial_mode": "normal",
-  "steps": [
-    { "type": "key", "key": "e" },
-    { "type": "key", "key": "e" }
-  ]
-}

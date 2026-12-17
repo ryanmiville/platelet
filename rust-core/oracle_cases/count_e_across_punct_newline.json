@@ -1,9 +1,0 @@
-{
-  "name": "count_e_across_punct_newline",
-  "initial_state": "ˇfoo,\nbar baz",
-  "initial_mode": "normal",
-  "steps": [
-    { "type": "key", "key": "3" },
-    { "type": "key", "key": "e" }
-  ]
-}

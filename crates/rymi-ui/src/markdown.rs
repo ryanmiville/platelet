@@ -1,0 +1,53 @@
+//! How a note's Markdown looks rendered: Rune Kit's renderer (CommonMark plus GitHub's tables,
+//! task lists, strikethrough and autolinks, code fences coloured by language) styled as Rycast
+//! styles its Markdown (`ryanmiville/rycast` `apps/desktop/src/launcher/markdown.rs`, after
+//! Raycast's detail view): large bold headings, roomy paragraphs, accent bullets, links and task
+//! boxes, and tables in a hairline frame with a tinted header row.
+
+use rune::TextStyle;
+use rune_kit::MarkdownStyle;
+
+use crate::Palette;
+
+/// Body text: larger than a row's, as Raycast's note text is.
+pub const BODY: TextStyle = TextStyle::new(15.0, 400.0).lh(22.0);
+
+/// The renderer's look, from the palette.
+pub fn style(p: &Palette) -> MarkdownStyle {
+    MarkdownStyle::neutral(p.dark)
+        .text(p.text)
+        // Rune Kit draws list markers in `muted`: Raycast's bullets are the accent.
+        .muted(p.accent)
+        .heading_color(p.text)
+        .link(p.accent)
+        .link_underline(p.accent.alpha(0.0))
+        .inline_code_bg(p.control)
+        .code_block(p.control, p.separator)
+        // Rune Kit's shell-word ink reads as disabled text in light mode.
+        .syntax(rune_kit::syntax::Syntax::Variable, p.text)
+        .code_margin(4.0, 14.0)
+        .quote_rule(p.separator)
+        .rule(p.separator)
+        .body_font(BODY)
+        .heading_font(1, TextStyle::new(26.0, 700.0).lh(32.0))
+        .heading_font(2, TextStyle::new(20.0, 700.0).lh(26.0))
+        .heading_font(3, TextStyle::new(17.0, 650.0).lh(22.0))
+        .heading_font(4, TextStyle::new(15.0, 650.0).lh(21.0))
+        .heading_margin(1, 4.0, 10.0)
+        .heading_margin(2, 22.0, 10.0)
+        .heading_margin(3, 18.0, 8.0)
+        .heading_margin(4, 14.0, 6.0)
+        .paragraph_margin(0.0, 12.0)
+        .list(26.0, 10.0)
+        .list_margin(4.0, 12.0)
+        .strong_weight(650.0)
+        .task_checkbox(16.0, 5.0, 2.0, None, p.accent, p.raised.alpha(1.0), rune::Color::TRANSPARENT, p.accent)
+        .table(p.border, p.control)
+        .table_outline(Some(p.border))
+        .table_column_rules(Some(p.border))
+        .table_header_text(p.text)
+        .table_header_weight(600.0)
+        .table_cell_padding(10.0, 10.0)
+        .table_full_width(true)
+        .table_margin(8.0, 12.0)
+}

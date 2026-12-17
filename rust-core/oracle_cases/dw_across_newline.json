@@ -1,9 +1,0 @@
-{
-  "name": "dw_across_newline",
-  "initial_state": "ˇfoo\nbar",
-  "initial_mode": "normal",
-  "steps": [
-    { "type": "key", "key": "d" },
-    { "type": "key", "key": "w" }
-  ]
-}

@@ -1,0 +1,185 @@
+//! What every domain shares: [`Core`] (the notes, the prefs, the inbox), [`Shell`] (the window's
+//! state), the frame clock's [`setup`] and [`poll`], and the palette drawing now.
+
+pub mod keys;
+pub mod notes;
+pub mod opens;
+pub mod view;
+pub mod window;
+
+use std::cell::Cell;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use rune::{Tx, Waker};
+use rymi_control::transport::Responder;
+use rymi_control::Command;
+use rymi_notes::{Appearance, Prefs, Store};
+use rymi_platform::Paths;
+use rymi_ui::Palette;
+
+use crate::App;
+
+/// What background threads hand the UI thread.
+pub enum Msg {
+    /// A `rymi <command>` from the control socket.
+    Control(Command, Responder),
+}
+
+/// A mailbox the UI thread drains on its frame clock; senders wake the window.
+#[derive(Clone, Default)]
+pub struct Inbox {
+    queue: Arc<Mutex<Vec<Msg>>>,
+    waker: Arc<Mutex<Option<Waker>>>,
+}
+
+impl Inbox {
+    pub fn send(&self, msg: Msg) {
+        self.queue.lock().unwrap_or_else(PoisonError::into_inner).push(msg);
+        if let Some(w) = self.waker.lock().unwrap_or_else(PoisonError::into_inner).as_ref() {
+            w();
+        }
+    }
+
+    fn take(&self) -> Vec<Msg> {
+        std::mem::take(&mut *self.queue.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    fn set_waker(&self, waker: Waker) {
+        *self.waker.lock().unwrap_or_else(PoisonError::into_inner) = Some(waker);
+    }
+}
+
+/// The notes and what the app and the CLI share.
+pub struct Core {
+    pub paths: Paths,
+    pub store: Store,
+    /// The note showing and the appearance (`<data>/prefs.json`).
+    pub prefs: Prefs,
+    pub inbox: Inbox,
+}
+
+impl Core {
+    pub fn load() -> Core {
+        let paths = Paths::resolve();
+        let store = Store::open(&paths.notes);
+        let prefs = Prefs::load(&paths.data);
+        Core { paths, store, prefs, inbox: Inbox::default() }
+    }
+
+    /// Saves the prefs if they changed.
+    pub fn set_prefs(&mut self, prefs: Prefs) {
+        if prefs == self.prefs {
+            return;
+        }
+        self.prefs = prefs;
+        if let Err(e) = self.prefs.save(&self.paths.data) {
+            eprintln!("rymi: {e}");
+        }
+    }
+}
+
+/// The window: hidden until summoned, or showing. An explicit state machine: [`window_step`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Window {
+    #[default]
+    Shown,
+    Hidden,
+}
+
+pub enum WindowEvent {
+    Show,
+    Hide,
+    Toggle,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum WindowEffect {
+    Show,
+    Hide,
+}
+
+/// The window's one transition function.
+pub fn window_step(w: &mut Window, ev: WindowEvent) -> Option<WindowEffect> {
+    let (next, fx) = match (*w, ev) {
+        (Window::Hidden, WindowEvent::Show | WindowEvent::Toggle) => (Window::Shown, Some(WindowEffect::Show)),
+        // Showing again brings it forward (it may be behind another app).
+        (Window::Shown, WindowEvent::Show) => (Window::Shown, Some(WindowEffect::Show)),
+        (Window::Shown, WindowEvent::Hide | WindowEvent::Toggle) => (Window::Hidden, Some(WindowEffect::Hide)),
+        (Window::Hidden, WindowEvent::Hide) => (Window::Hidden, None),
+    };
+    *w = next;
+    fx
+}
+
+#[derive(Default)]
+pub struct Shell {
+    pub window: Window,
+    /// What the system's appearance was at the last frame (the view sees it).
+    pub system_dark: Cell<bool>,
+    /// The appearance the editor's cursor was last coloured for.
+    pub styled_dark: Cell<bool>,
+}
+
+/// Whether rymi draws dark now.
+pub fn dark(s: &App) -> bool {
+    match s.core.prefs.appearance {
+        Appearance::System => s.shell.system_dark.get(),
+        Appearance::Light => false,
+        Appearance::Dark => true,
+    }
+}
+
+/// The palette drawing now: Rycast Dark or Rycast Light.
+pub fn palette(s: &App) -> Palette {
+    Palette::base(dark(s))
+}
+
+/// Shows, hides or toggles the window.
+pub fn window(s: &mut App, ev: WindowEvent, tx: &mut Tx) {
+    let Some(fx) = window_step(&mut s.shell.window, ev) else { return };
+    match fx {
+        WindowEffect::Show => {
+            // A fresh look at the folder: another editor may have changed the note.
+            notes::refresh(s, Some(tx));
+            if let Some(me) = &s.me {
+                me.show();
+                me.focus();
+            }
+        }
+        WindowEffect::Hide => {
+            if let Some(me) = &s.me {
+                me.hide();
+            }
+        }
+    }
+}
+
+/// Runs once, with the frame clock's waker: commands can reach the UI thread from now on.
+pub fn setup(s: &mut App, waker: Waker) {
+    s.core.inbox.set_waker(waker);
+    crate::control::window_ready(&s.core.inbox);
+}
+
+/// The frame clock: drains the inbox, saves what was typed, and keeps the editor's colours with
+/// the appearance. Returns whether to redraw.
+pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
+    let mut redraw = false;
+    for msg in s.core.inbox.take() {
+        redraw = true;
+        match msg {
+            Msg::Control(command, responder) => {
+                let reply = crate::control::answer(s, command, tx);
+                responder.respond(reply);
+            }
+        }
+    }
+    crate::surfaces::editor::send(s, rymi_feature_editor::Event::Typed, Some(tx));
+    crate::surfaces::switcher::send(s, rymi_feature_switcher::Event::Typed, tx);
+    let d = dark(s);
+    if s.shell.styled_dark.get() != d {
+        s.shell.styled_dark.set(d);
+        crate::surfaces::editor::send(s, rymi_feature_editor::Event::Restyle(Box::new(Palette::base(d))), Some(tx));
+        redraw = true;
+    }
+    redraw
+}

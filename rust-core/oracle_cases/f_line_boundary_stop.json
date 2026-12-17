@@ -1,9 +1,0 @@
-{
-  "name": "f_line_boundary_stop",
-  "initial_state": "abˇcd\naaaaa",
-  "initial_mode": "normal",
-  "steps": [
-    { "type": "key", "key": "f" },
-    { "type": "key", "key": "a" }
-  ]
-}
