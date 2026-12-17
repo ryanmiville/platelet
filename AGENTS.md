@@ -3,8 +3,8 @@
 `ryanmiville/rymi-notes` is **rymi**: quick Markdown notes in a floating window you toggle with a
 hotkey, written in Rust on the [Rune](https://github.com/anomalyco/rune) GUI library. It is the
 notes half of [Rycast](https://github.com/ryanmiville/rycast) (a Raycast alternative): a separate
-app that looks and behaves like part of the same family. Notes render as GitHub-flavored Markdown
-and are edited with Vim motions ([`rune-vim`](https://github.com/ryanmiville/rune-vim)). The
+app that looks and behaves like part of the same family. Notes are edited with Vim motions in a live preview (rendered
+Markdown, the cursor's line as source, like Obsidian) ([`rune-vim`](https://github.com/ryanmiville/rune-vim)). The
 repository's shape follows Rycast's (and through it `anomalyco/opencode-rune`).
 
 ## Layout (Progressive Disclosure)
@@ -83,8 +83,9 @@ The loop is the budget: edit, see it, move on. No guardrail scripts, no clippy g
 
 - **Look (agents' default):** `scripts/look.sh [scene…]` builds incrementally (about 1.3 s after an
   edit) and renders every scene headless in parallel (about 0.5 s) to `/tmp/rymi-look/<scene>.png`,
-  each from a fresh scratch `RYMI_HOME`. Read the PNGs. Scenes: preview, edit, insert, visual,
-  switcher, light, dark. Add one in `apps/desktop/src/shell/window.rs` when a state is hard to reach.
+  each from a fresh scratch `RYMI_HOME`. Read the PNGs. Scenes: note, task, insert, visual,
+  switcher, light, dark. Headless runs don't focus the editor; a
+  `--script` with a `tap` focuses it (and shows the cursor). Add one in `apps/desktop/src/shell/window.rs` when a state is hard to reach.
 - **Drive:** `RYMI_HOME=/tmp/x rymi toggle`, then `rymi keys …`, `rymi browse …`, `rymi --json status`.
 - **Live:** `scripts/dev.sh`: with `rune` and `dx` 0.7.10 installed, edits to `apps/desktop/src`
   hot-patch the running window in about 0.3 s and keep its state; anything else relaunches in

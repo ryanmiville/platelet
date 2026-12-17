@@ -13,7 +13,7 @@ while (($#)); do
   if [[ $1 == -- ]]; then shift; extra=("$@"); break; fi
   scenes+=("$1"); shift
 done
-((${#scenes[@]})) || scenes=(preview edit insert visual switcher light)
+((${#scenes[@]})) || scenes=(note task insert visual switcher light)
 start=$(date +%s%N)
 cargo build -q -p rymi-desktop
 built=$(date +%s%N)

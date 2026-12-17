@@ -30,8 +30,6 @@ pub mod type_ {
     pub const BAR: TextStyle = TextStyle::new(12.5, 450.0);
     /// Section headings.
     pub const HEADING: TextStyle = TextStyle::new(12.5, 450.0);
-    /// The editor: Markdown source in monospace, the size of rendered body text.
-    pub const EDITOR: TextStyle = TextStyle::new(14.0, 400.0).lh(22.0).mono();
     /// The Vim mode badge.
     pub const MODE: TextStyle = TextStyle::new(11.0, 650.0).tracking(0.6);
     /// Small monospace (a pending key, line:column).

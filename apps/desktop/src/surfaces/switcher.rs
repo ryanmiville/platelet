@@ -46,7 +46,7 @@ pub fn send(s: &mut App, ev: Event, tx: &mut Tx) {
                 }
                 Effect::Focus(key) => tx.focus_when_shown(key, false),
                 Effect::Closed => {
-                    if s.editor.editing() {
+                    if s.editor.doc().is_some() {
                         tx.focus(rymi_feature_editor::FIELD_KEY, false);
                     } else {
                         tx.blur();

@@ -1,27 +1,25 @@
 # Welcome to rymi ✨
 
-Quick notes in **Markdown**, rendered as you'd expect, with *Vim motions* when you write.
+Quick notes in **Markdown** that render as you write, with *Vim motions*. The line under the cursor shows its Markdown; every other line shows what it means.
 
 ## Getting around
 
-- Press `↵` to edit this note, `⌘E` to read it rendered again
 - `⌘P` finds any note, `⌘N` starts a new one
-- `Esc` hides the window; the global hotkey (or `rymi toggle`) brings it back
+- `↵` on a task checks it, and on a [link](https://github.com/ryanmiville/rymi-notes) opens it
+- `⌘W` hides the window; the global hotkey (or `rymi toggle`) brings it back
 
 ## Today
 
 - [x] Install rymi
 - [ ] Write the first note
-- [ ] Try `ciw`, `dd` and `.` in the editor
+- [ ] Try `ciw`, `dd` and `.` on this line
 
-## Vim in the editor
+## Vim
 
-| Keys | Does |
-| --- | --- |
-| `i` `a` `o` | Insert before, after, on a new line |
-| `w` `b` `e` | Move by words |
-| `dd` `yy` `p` | Delete, yank and put lines |
-| `u` `<C-r>` | Undo and redo |
+- `i` `a` `o` insert before, after, on a new line
+- `w` `b` `e` move by words, `j` `k` by lines
+- `dd` `yy` `p` delete, yank and put lines
+- `u` and `<C-r>` undo and redo
 
 > Everything here is also a command: `rymi help` lists them.
 

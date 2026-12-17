@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 /// Bumped on any breaking change to [`Command`] or [`Reply`]. An app and a CLI that disagree
 /// answer [`ErrorCode::Outdated`] instead of guessing.
-pub const CONTROL_VERSION: u32 = 1;
+pub const CONTROL_VERSION: u32 = 2;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Request {
@@ -28,22 +28,12 @@ impl Request {
     }
 }
 
-/// How the window draws the note: rendered Markdown, or its source in the Vim editor.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum View {
-    Preview,
-    Edit,
-    /// Whichever isn't showing (⌘E).
-    Toggle,
-}
-
 /// Every action. `note: None` means the note the window shows (the last one shown, with the
 /// app closed). A note is named by id, title or a search that finds only it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "command", rename_all = "kebab-case")]
 pub enum Command {
-    /// What the app shows: window, note, view, Vim mode, theme.
+    /// What the app shows: window, note, Vim mode, theme.
     Status,
     /// Shows the window (starting rymi if it isn't running).
     Show,
@@ -70,9 +60,7 @@ pub enum Command {
     Tasks { note: Option<String> },
     /// Checks or unchecks task `number`.
     Task { note: Option<String>, number: usize },
-    /// Rendered Markdown or the Vim editor.
-    View { view: View },
-    /// Types Vim keys into the editor (`ggdd`, `ciwhello<Esc>`), switching to it.
+    /// Types Vim keys into the editor (`ggdd`, `ciwhello<Esc>`).
     Keys { keys: String },
     /// Opens the note switcher (⌘P), searching `query`.
     Browse { query: Option<String> },
@@ -84,7 +72,7 @@ pub enum Command {
 impl Command {
     /// Whether only the running app can answer (it is about the window).
     pub fn needs_app(&self) -> bool {
-        matches!(self, Command::Status | Command::Show | Command::Hide | Command::Toggle | Command::Open { .. } | Command::View { .. } | Command::Keys { .. } | Command::Browse { .. } | Command::CloseBrowser)
+        matches!(self, Command::Status | Command::Show | Command::Hide | Command::Toggle | Command::Open { .. } | Command::Keys { .. } | Command::Browse { .. } | Command::CloseBrowser)
     }
 
     pub fn timeout(&self) -> Duration {
@@ -98,9 +86,7 @@ pub struct Status {
     pub version: String,
     pub visible: bool,
     pub note: Option<Summary>,
-    /// `preview` or `edit`.
-    pub view: String,
-    /// The Vim mode (`NORMAL`, `INSERT`, …) while editing.
+    /// The Vim mode (`NORMAL`, `INSERT`, …) while a note is open.
     pub vim_mode: Option<String>,
     /// Half-typed Vim keys (`d2`).
     pub pending: String,
