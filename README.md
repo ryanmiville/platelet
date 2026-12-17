@@ -31,6 +31,8 @@ brew install --cask ryanmiville/tap/rymi     # then: brew upgrade --cask rymi
 ```
 
 The cask puts `rymi.app` in `/Applications` and `rymi` on your `PATH` (Apple Silicon, macOS 13+).
+From a checkout, `apps/desktop/scripts/build-app.sh --install` does the same with a fresh build
+(don't `cp` over an installed `rymi.app`: macOS then kills the binary at launch).
 Releases are manual, as Rycast's are: run the Release workflow (`gh workflow run release.yml`), or
 `scripts/release.sh` on an Apple Silicon Mac from a clean, pushed `main`. Either builds and zips the
 app (`apps/desktop/scripts/build-app.sh`), checks it draws (`smoke-app.sh`), publishes it as a

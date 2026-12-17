@@ -179,9 +179,9 @@ fn saved(e: &Editor, mut doc: Doc) -> (Doc, Vec<Effect>) {
     (doc, fx)
 }
 
-/// The Vim cursor and selection in the palette's accent (a block of one monospace character).
+/// The Vim cursor and selection in the palette's accent (the block covers the char under the cursor).
 pub fn look(p: &Palette) -> Look {
-    Look { block: p.accent.alpha(0.6), block_width: 8.4, selection: p.accent.alpha(0.3) }
+    Look { block: p.accent.alpha(0.6), selection: p.accent.alpha(0.3) }
 }
 
 /// The Vim mode's name, as Vim's status line writes it.
