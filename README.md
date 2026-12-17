@@ -6,8 +6,9 @@ write. Built in Rust on [Rune](https://github.com/anomalyco/rune), in the same l
 
 - **Notes are files:** one `.md` file per note in a folder you can open in anything. A note you
   haven't named shows its first line as its title.
-- **GitHub-flavored Markdown, rendered:** headings, emphasis, strikethrough, links, lists, task
-  lists you can tick, tables, quotes, code fences with syntax colours.
+- **Rendered while you write**, like Obsidian's Live Preview: headings, emphasis, strikethrough,
+  links, bullets, task boxes, quotes and code blocks draw rendered, and only the line under the
+  cursor shows its Markdown. There is no separate preview.
 - **Vim motions** in the editor ([`rune-vim`](https://github.com/ryanmiville/rune-vim)): Normal,
   Insert, Visual and Visual Line modes, operators and text objects, counts, `.`, undo and registers.
 - **Quick:** `⌥⌘N` (or `rymi toggle`) shows and hides the window; `⌘P` finds a note; `⌘N` starts one.
@@ -16,11 +17,10 @@ write. Built in Rust on [Rune](https://github.com/anomalyco/rune), in the same l
 | Keys | Does |
 | --- | --- |
 | `⌥⌘N` | Show or hide rymi from anywhere (`hotkey` in `prefs.json`) |
-| `↵` or `i` | Edit the note (in the preview) |
-| `⌘E` | Switch between the preview and the editor |
+| `↵` | On a task: check or uncheck it. On a link: open it (Normal mode) |
 | `⌘P` | Find a note (↑↓ ↵, `⌘⌫` moves it to the trash) |
 | `⌘N` | New note |
-| `Esc` / `⌘W` | Hide the window (from the preview) |
+| `⌘W` | Hide the window |
 
 Off macOS, `⌘` is `Ctrl` and the hotkey is Super+Alt+N.
 

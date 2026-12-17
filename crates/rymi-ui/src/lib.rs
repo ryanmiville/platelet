@@ -31,14 +31,6 @@ pub mod type_ {
     pub const BAR: TextStyle = TextStyle::new(12.5, 450.0);
     /// Section headings.
     pub const HEADING: TextStyle = TextStyle::new(12.5, 450.0);
-    /// The editor: Markdown source in monospace, the size of rendered body text.
-    pub const EDITOR: TextStyle = TextStyle::new(14.0, 400.0).lh(22.0).mono();
-
-    /// [`EDITOR`] at the text size Settings chose ([`crate::text_scale`]).
-    pub fn editor() -> TextStyle {
-        crate::text_scale::scaled(EDITOR)
-    }
-
     /// The Settings window's page title, body and caption, and its section headings.
     pub const PAGE_TITLE: TextStyle = TextStyle::new(15.0, 650.0);
     pub const BODY: TextStyle = TextStyle::new(13.0, 400.0).lh(17.0);
@@ -52,7 +44,7 @@ pub mod type_ {
 }
 
 /// The note's text size (Settings → Appearance → Text size): a factor on the note's type, set by
-/// the app before it draws and read by [`markdown::style`] and [`type_::editor`], so the
+/// the app before it draws and read by [`markdown::body`] and [`markdown::style`], so the
 /// features draw at the chosen size without passing it around. One UI thread, one value.
 pub mod text_scale {
     use std::cell::Cell;

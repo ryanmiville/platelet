@@ -6,10 +6,10 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use rune::Tx;
-use rymi_control::proto::{SettingsTab, Status, View as WireView};
+use rymi_control::proto::{SettingsTab, Status};
 use rymi_control::transport::{self, Bind, Listener, Serving};
 use rymi_control::{Command, ErrorCode, Reply};
-use rymi_feature_editor::{Event, View};
+use rymi_feature_editor::Event;
 
 use crate::App;
 use crate::shell::{Inbox, Msg, WindowEvent, notes, window};
@@ -131,18 +131,6 @@ pub fn answer(s: &mut App, command: Command, tx: &mut Tx) -> Reply {
             }
             Err(e) => e.into(),
         },
-        Command::View { view } => {
-            if s.editor.doc().is_none() {
-                return Reply::error(ErrorCode::NotFound, "no note is open");
-            }
-            let v = match view {
-                WireView::Preview => View::Preview,
-                WireView::Edit => View::Edit,
-                WireView::Toggle => View::Toggle,
-            };
-            editor::send(s, Event::Show(v), Some(tx));
-            Reply::ok(if s.editor.editing() { "edit" } else { "preview" })
-        }
         Command::Keys { keys } => {
             if s.editor.doc().is_none() {
                 return Reply::error(ErrorCode::NotFound, "no note is open");
@@ -191,14 +179,13 @@ pub fn answer(s: &mut App, command: Command, tx: &mut Tx) -> Reply {
 }
 
 fn status(s: &App) -> Status {
-    let vim = s.editor.editing().then(|| s.editor.field.vim());
+    let vim = s.editor.doc().is_some().then(|| s.editor.field.vim());
     let list = s.core.store.list().unwrap_or_default();
     let id = s.editor.doc().map(|d| d.id.as_str());
     Status {
         version: crate::VERSION.to_owned(),
         visible: s.shell.window == crate::shell::Window::Shown,
         note: list.iter().find(|n| Some(n.id.as_str()) == id).cloned(),
-        view: if s.editor.editing() { "edit" } else { "preview" }.to_owned(),
         vim_mode: vim.map(|v| rymi_feature_editor::mode_name(v.mode()).to_owned()),
         pending: vim.map(|v| rune_vim::notation(v.pending())).unwrap_or_default(),
         browsing: s.switcher.query().map(str::to_owned),

@@ -632,7 +632,7 @@ dependencies = [
 [[package]]
 name = "rune-vim"
 version = "0.0.1"
-source = "git+https://github.com/ryanmiville/rune-vim?rev=969ca7d9e218813e4b6b68b10c308a5a28b9a38c#969ca7d9e218813e4b6b68b10c308a5a28b9a38c"
+source = "git+https://github.com/ryanmiville/rune-vim?rev=1f77a7346db5a7b1aa80b12a6137325855babfb8#1f77a7346db5a7b1aa80b12a6137325855babfb8"
 dependencies = [
  "rune",
 ]
@@ -728,7 +728,6 @@ name = "rymi-feature-editor"
 version = "0.0.1"
 dependencies = [
  "rune",
- "rune-kit",
  "rune-vim",
  "rymi-notes",
  "rymi-ui",

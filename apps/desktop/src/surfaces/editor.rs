@@ -20,9 +20,6 @@ impl EditorHost for App {
     fn send_editor(&mut self, ev: Event, tx: &mut Tx) {
         send(self, ev, Some(tx));
     }
-    fn open_link(&mut self, url: &str, tx: &mut Tx) {
-        crate::shell::opens::url(tx, url);
-    }
 }
 
 /// Steps the editor and runs its effects. Without a `tx` (at launch, in a scene) focus waits.
@@ -37,6 +34,11 @@ pub fn send(s: &mut App, ev: Event, mut tx: Option<&mut Tx>) {
             Effect::Focus(key) => {
                 if let Some(tx) = tx.as_deref_mut() {
                     tx.focus_when_shown(key, false);
+                }
+            }
+            Effect::OpenLink(url) => {
+                if let Some(tx) = tx.as_deref_mut() {
+                    crate::shell::opens::url(tx, &url);
                 }
             }
             Effect::Blur => {

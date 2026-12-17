@@ -99,7 +99,7 @@ fn appearance<H: SettingsHost + 'static>(s: &H, p: &Palette, page: El) -> El {
         None,
         vec![
             setting("Appearance", Some("Rycast Light or Rycast Dark, or whichever the system shows."), None, theme, p),
-            setting("Text size", Some("How large notes are drawn, rendered and in the editor."), None, size, p),
+            setting("Text size", Some("How large notes are drawn."), None, size, p),
         ],
         p,
     );

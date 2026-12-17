@@ -13,7 +13,7 @@ pub struct Row {
 }
 
 pub const COMMANDS: &[Row] = &[
-    Row { name: "status", usage: "rymi status", summary: "What the window shows: note, view, Vim mode, theme, counts.", example: "rymi status" },
+    Row { name: "status", usage: "rymi status", summary: "What the window shows: note, Vim mode, theme, counts.", example: "rymi status" },
     Row { name: "show", usage: "rymi show", summary: "Shows the notes window (starting rymi if it isn't running).", example: "rymi show" },
     Row { name: "hide", usage: "rymi hide", summary: "Hides the window.", example: "rymi hide" },
     Row { name: "toggle", usage: "rymi toggle", summary: "Shows the window, or hides it if it shows: what the global hotkey does. Starts rymi if needed.", example: "rymi toggle" },
@@ -28,7 +28,6 @@ pub const COMMANDS: &[Row] = &[
     Row { name: "delete", usage: "rymi delete [note…]", summary: "Moves a note to the trash (the notes folder's .trash/).", example: "rymi delete Groceries" },
     Row { name: "tasks", usage: "rymi tasks [note…]", summary: "Lists a note's task items, numbered.", example: "rymi tasks Groceries" },
     Row { name: "task", usage: "rymi task [--note <note>] <number>", summary: "Checks or unchecks a task item.", example: "rymi task --note Groceries 2" },
-    Row { name: "view", usage: "rymi view preview|edit|toggle", summary: "Rendered Markdown or the Vim editor (⌘E toggles).", example: "rymi view edit" },
     Row { name: "keys", usage: "rymi keys <vim keys…>", summary: "Types keys into the Vim editor, in Vim's notation: `ggdd`, `ciwhello<Esc>`, `<C-r>`.", example: "rymi keys \"Goremember the milk<Esc>\"" },
     Row { name: "browse", usage: "rymi browse [query…]", summary: "Opens the note switcher (⌘P), searching the query.", example: "rymi browse plans" },
     Row { name: "close-browser", usage: "rymi browse --close", summary: "Closes the note switcher.", example: "rymi browse --close" },
@@ -57,7 +56,6 @@ impl Command {
             Command::Delete { .. } => "delete",
             Command::Tasks { .. } => "tasks",
             Command::Task { .. } => "task",
-            Command::View { .. } => "view",
             Command::Keys { .. } => "keys",
             Command::Browse { .. } => "browse",
             Command::CloseBrowser => "close-browser",

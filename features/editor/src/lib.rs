@@ -1,17 +1,20 @@
-//! The note in the window: rendered GitHub-flavored Markdown (Preview), or its source in a Vim
-//! editor (Edit, `rune-vim`'s `VimField`), the way Raycast Notes and Tinycast's floating note
-//! show one note at a time (`Tinycast/Features/Notes/UI/NoteEditorView.swift`). Tinycast renders
-//! in place with the caret's line raw; rymi keeps the two apart, a preview to read and the whole
-//! source to edit, which is what makes Vim's motions work on plain text.
+//! The note in the window: one editor that is also the rendered note, like Obsidian's Live
+//! Preview. The note's Markdown source sits in a Vim field (`rune-vim`'s `VimField`), and
+//! [`rymi_notes::live`] decides how it draws: the cursor's line as source with its syntax dimmed,
+//! every other line rendered (headings, bold, links, bullets, checkboxes, code blocks). Tinycast
+//! renders in place with the caret's line raw too (`Tinycast/Features/Notes/UI/NoteEditorView.swift`).
+//! Because the text never changes to draw it, Vim's motions work on the plain Markdown.
 //!
 //! An explicit state machine ([`Phase`], [`Event`], [`Effect`], [`step`]): the app runs the
-//! effects (saving, focus) through its [`EditorHost`].
+//! effects (saving, focus, opening a link) through its [`EditorHost`].
 
 #![forbid(unsafe_code)]
 
 mod view;
 
-use rune_vim::{Key, Look, Mode, VimField};
+use rune::{Block, Mark, MarkRange, TextEdit};
+use rune_vim::{Key, Look, Mode, Vim, VimField};
+use rymi_notes::live::{self, Line, Style};
 use rymi_notes::{NoteId, edit, title};
 use rymi_ui::Palette;
 
@@ -32,33 +35,22 @@ pub struct Doc {
 pub enum Phase {
     /// No notes at all.
     Empty,
-    /// The note, rendered.
-    Preview(Doc),
-    /// The note's source in the Vim editor.
-    Edit(Doc),
-}
-
-/// Which way to show the note.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum View {
-    Preview,
-    Edit,
-    Toggle,
+    /// The note, in the live-preview editor.
+    Open(Doc),
 }
 
 pub enum Event {
-    /// Show this note (keeping the current view).
+    /// Show this note.
     Load { id: NoteId, text: String },
     /// There is no note to show.
     Clear,
-    Show(View),
-    /// Vim keys from outside (`rymi keys`): typed into the editor, which opens.
+    /// Vim keys from outside (`rymi keys`).
     Keys(Vec<Key>),
-    /// A rendered task's box was pressed: its `[` is at `offset` in the source.
-    Task { offset: usize, checked: bool },
+    /// ↵ in Normal mode on a task or a link ([`Editor::target`]): check the box, or open it.
+    Activate,
     /// Input reached the editor (the frame's poll): save what changed.
     Typed,
-    /// The palette changed: the cursor and selection follow it.
+    /// The palette changed: the cursor, selection and dimmed syntax follow it.
     Restyle(Box<Palette>),
 }
 
@@ -67,8 +59,16 @@ pub enum Effect {
     Save { id: NoteId, text: String },
     /// Move keyboard focus to the element with this key.
     Focus(&'static str),
-    /// Take focus off the editor (Preview reads keys at the window).
     Blur,
+    OpenLink(String),
+}
+
+/// What ↵ does on the cursor's line, in Normal mode.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Target {
+    /// The task box whose `[` is at this offset, and whether it is checked.
+    Task { offset: usize, done: bool },
+    Link(String),
 }
 
 /// The editor's key, for focus.
@@ -82,7 +82,7 @@ pub struct Editor {
 
 impl Default for Editor {
     fn default() -> Self {
-        Editor { phase: Phase::Empty, field: VimField::new("") }
+        Editor { phase: Phase::Empty, field: field(&Palette::base(true)) }
     }
 }
 
@@ -90,12 +90,8 @@ impl Editor {
     pub fn doc(&self) -> Option<&Doc> {
         match &self.phase {
             Phase::Empty => None,
-            Phase::Preview(d) | Phase::Edit(d) => Some(d),
+            Phase::Open(d) => Some(d),
         }
-    }
-
-    pub fn editing(&self) -> bool {
-        matches!(self.phase, Phase::Edit(_))
     }
 
     /// The text showing (what's in the buffer).
@@ -106,61 +102,69 @@ impl Editor {
     pub fn words(&self) -> usize {
         edit::word_count(self.field.text())
     }
+
+    /// What ↵ would do: in Normal mode with no keys pending, on a task's line or a link.
+    pub fn target(&self) -> Option<Target> {
+        let vim = self.field.vim();
+        if self.doc().is_none() || vim.mode() != Mode::Normal || !vim.pending().is_empty() {
+            return None;
+        }
+        let text = vim.text();
+        let line = vim.line_col().0;
+        if let Some(t) = edit::tasks(text).into_iter().find(|t| live::line_of(text, t.offset) == line) {
+            return Some(Target::Task { offset: t.offset, done: t.done });
+        }
+        live::link_at(text, vim.cursor()).map(Target::Link)
+    }
 }
 
 /// The one transition function.
 pub fn step(e: &mut Editor, ev: Event) -> Vec<Effect> {
+    // Read while the phase is still in place.
+    let target = if matches!(ev, Event::Activate) { e.target() } else { None };
     let phase = std::mem::replace(&mut e.phase, Phase::Empty);
     let (phase, effects) = match (phase, ev) {
-        (phase, Event::Load { id, text }) => {
+        (_, Event::Load { id, text }) => {
             let doc = Doc { title: title::display(&id, &text), id, saved: text.clone() };
             e.field.set_text(text);
-            match phase {
-                Phase::Edit(_) => (Phase::Edit(doc), vec![Effect::Focus(FIELD_KEY)]),
-                _ => (Phase::Preview(doc), vec![Effect::Blur]),
-            }
+            (Phase::Open(doc), vec![Effect::Focus(FIELD_KEY)])
         }
         (_, Event::Clear) => {
             e.field.set_text("");
             (Phase::Empty, vec![Effect::Blur])
         }
-        (Phase::Empty, Event::Show(_) | Event::Keys(_) | Event::Task { .. } | Event::Typed) => (Phase::Empty, vec![]),
-        (Phase::Preview(doc), Event::Show(View::Edit | View::Toggle)) => (Phase::Edit(doc), vec![Effect::Focus(FIELD_KEY)]),
-        (Phase::Edit(doc), Event::Show(View::Preview | View::Toggle)) => {
-            let (doc, mut fx) = saved(e, doc);
-            fx.push(Effect::Blur);
-            (Phase::Preview(doc), fx)
-        }
-        (phase @ (Phase::Preview(_) | Phase::Edit(_)), Event::Show(_)) => (phase, vec![]),
-        (Phase::Preview(doc) | Phase::Edit(doc), Event::Keys(keys)) => {
+        (Phase::Empty, Event::Keys(_) | Event::Activate | Event::Typed) => (Phase::Empty, vec![]),
+        (Phase::Open(doc), Event::Keys(keys)) => {
             for k in keys {
                 e.field.vim_mut().feed(k);
             }
             e.field.sync();
             let (doc, mut fx) = saved(e, doc);
             fx.push(Effect::Focus(FIELD_KEY));
-            (Phase::Edit(doc), fx)
+            (Phase::Open(doc), fx)
         }
-        (Phase::Preview(doc), Event::Task { offset, checked }) => {
-            let mut text = e.field.text().to_owned();
-            if edit::set_task_at(&mut text, offset, checked) {
-                e.field.set_text(text);
+        (Phase::Open(doc), Event::Activate) => match target {
+            Some(Target::Task { offset, done }) => {
+                let cursor = e.field.vim().cursor();
+                let mut text = e.field.text().to_owned();
+                if edit::set_task_at(&mut text, offset, !done) {
+                    e.field.set_text(text);
+                    e.field.vim_mut().set_cursor(cursor);
+                    e.field.sync();
+                }
+                let (doc, fx) = saved(e, doc);
+                (Phase::Open(doc), fx)
             }
+            Some(Target::Link(url)) => (Phase::Open(doc), vec![Effect::OpenLink(url)]),
+            None => (Phase::Open(doc), vec![]),
+        },
+        (Phase::Open(doc), Event::Typed) => {
             let (doc, fx) = saved(e, doc);
-            (Phase::Preview(doc), fx)
-        }
-        (Phase::Edit(doc), Event::Task { .. }) => (Phase::Edit(doc), vec![]),
-        (Phase::Preview(doc), Event::Typed) => {
-            let (doc, fx) = saved(e, doc);
-            (Phase::Preview(doc), fx)
-        }
-        (Phase::Edit(doc), Event::Typed) => {
-            let (doc, fx) = saved(e, doc);
-            (Phase::Edit(doc), fx)
+            (Phase::Open(doc), fx)
         }
         (phase, Event::Restyle(p)) => {
-            let field = std::mem::replace(&mut e.field, VimField::new(""));
-            e.field = field.with_look(look(&p));
+            let old = std::mem::replace(&mut e.field, VimField::new(""));
+            e.field = old.with_look(look(&p)).with_decorate(decorator(&p));
             (phase, vec![])
         }
     };
@@ -179,9 +183,58 @@ fn saved(e: &Editor, mut doc: Doc) -> (Doc, Vec<Effect>) {
     (doc, fx)
 }
 
+fn field(p: &Palette) -> VimField {
+    VimField::new("").with_look(look(p)).with_decorate(decorator(p))
+}
+
 /// The Vim cursor and selection in the palette's accent (the block covers the char under the cursor).
 pub fn look(p: &Palette) -> Look {
     Look { block: p.accent.alpha(0.6), selection: p.accent.alpha(0.3) }
+}
+
+/// The live preview: [`live::live`]'s ranges as the field's concealed text, replacements, marks
+/// and line blocks.
+fn decorator(p: &Palette) -> impl Fn(&mut TextEdit, &Vim) + 'static {
+    // Text colours are `#rrggbb` (`hex()` adds the alpha).
+    let ink = |c: rune::Color| Mark::Color(c.hex()[..7].to_owned());
+    let (dim, done, marker) = (ink(p.tertiary_text), ink(p.secondary_text), ink(p.accent));
+    move |edit: &mut TextEdit, vim: &Vim| {
+        let l = live::live(vim.text(), vim.line_col().0);
+        if !edit.allows_mark(&dim) {
+            *edit = std::mem::take(edit).allow_color(true);
+        }
+        let blocks = l
+            .lines
+            .iter()
+            .map(|line| match *line {
+                Line::Text => Block::Paragraph,
+                Line::Heading(n) => Block::Heading(n),
+                Line::Quote => Block::Quote,
+                Line::Code => Block::Code,
+            })
+            .collect();
+        let mut marks = Vec::with_capacity(l.styles.len());
+        for (r, s) in l.styles {
+            let mark = match s {
+                Style::Bold => Mark::Bold,
+                Style::Italic => Mark::Italic,
+                Style::Strike => Mark::Strike,
+                Style::Code => Mark::Code,
+                Style::Link(url) => Mark::Link(url),
+                Style::Dim => dim.clone(),
+                Style::Marker => marker.clone(),
+                Style::Done => {
+                    marks.push(MarkRange::new(r.clone(), Mark::Strike));
+                    done.clone()
+                }
+            };
+            marks.push(MarkRange::new(r, mark));
+        }
+        edit.set_concealed(l.hidden);
+        edit.set_replacements(l.shown_as);
+        edit.set_blocks(blocks);
+        edit.set_marks(marks);
+    }
 }
 
 /// The Vim mode's name, as Vim's status line writes it.
@@ -202,6 +255,4 @@ pub trait EditorHost {
     fn editor_mut(&mut self) -> &mut Editor;
     fn palette(&self) -> Palette;
     fn send_editor(&mut self, ev: Event, tx: &mut rune::Tx);
-    /// Opens a link the note's Markdown holds.
-    fn open_link(&mut self, url: &str, tx: &mut rune::Tx);
 }

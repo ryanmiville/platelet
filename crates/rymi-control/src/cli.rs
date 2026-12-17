@@ -7,7 +7,7 @@ use std::io::{IsTerminal, Read};
 use rymi_notes::{Appearance, Prefs, Setting, Store, TextSize};
 use rymi_platform::Paths;
 
-use crate::proto::{Command, ErrorCode, Reply, SettingsTab, View};
+use crate::proto::{Command, ErrorCode, Reply, SettingsTab};
 use crate::table::COMMANDS;
 use crate::transport;
 
@@ -142,14 +142,6 @@ pub fn parse(args: &[String]) -> Result<Option<Parsed>, String> {
             let n = rest(&words).ok_or("which task? give its number (`rymi tasks` lists them)")?;
             Command::Task { note, number: n.trim().parse().map_err(|_| format!("“{n}” isn't a task number"))? }
         }
-        "view" => Command::View {
-            view: match rest(&words).as_deref() {
-                Some("preview") => View::Preview,
-                Some("edit") => View::Edit,
-                Some("toggle") | None => View::Toggle,
-                Some(other) => return Err(format!("“{other}” isn't a view: preview, edit or toggle")),
-            },
-        },
         "keys" => Command::Keys { keys: rest(&words).ok_or("which keys?")? },
         "browse" if words.iter().any(|w| w == "--close") => Command::CloseBrowser,
         "browse" => Command::Browse { query: rest(&words) },
@@ -285,7 +277,6 @@ fn print_reply(reply: &Reply, json: bool) -> i32 {
                 Some(n) => println!("note:       {} [{}]", n.title, n.id),
                 None => println!("note:       none"),
             }
-            println!("view:       {}", s.view);
             if let Some(m) = &s.vim_mode {
                 println!("vim:        {m}{}", if s.pending.is_empty() { String::new() } else { format!(" (pending {})", s.pending) });
             }

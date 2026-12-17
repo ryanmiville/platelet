@@ -57,3 +57,9 @@ pub fn style(p: &Palette) -> MarkdownStyle {
         .table_full_width(true)
         .table_margin(8.0, 12.0)
 }
+
+/// The live-preview editor's rich marks and blocks (inline code, links, quotes, code blocks),
+/// matching [`style`].
+pub fn rich(p: &Palette) -> rune::RichStyle {
+    rune::RichStyle { code_fg: None, code_bg: p.control, code_block_bg: p.control, link: p.accent, quote_bar: p.separator, marker: Some(p.accent) }
+}

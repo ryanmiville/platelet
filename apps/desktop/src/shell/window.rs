@@ -2,7 +2,7 @@
 //! looking at it (`rymi --snap out.png --scene edit`).
 
 use rune::{App as RuneApp, AppSpec, WindowOptions, WindowSpec};
-use rymi_feature_editor::{Event, View};
+use rymi_feature_editor::Event;
 use rymi_ui::metrics;
 
 use crate::App;
@@ -12,8 +12,10 @@ type Scene = (&'static str, fn(&mut App));
 
 /// Ways to look at the app headless. Each starts from the notes in `RYMI_HOME`.
 const SCENES: &[Scene] = &[
-    ("preview", |_| {}),
-    ("edit", |s| editor::send(s, Event::Show(View::Edit), None)),
+    // The welcome note, the cursor on its first line.
+    ("note", |_| {}),
+    // The cursor on a task: its line shows its source, ↵ checks it.
+    ("task", |s| editor::send(s, Event::Keys(rune_vim::Key::parse("13j")), None)),
     // Typing: Insert mode, half a line in.
     ("insert", |s| editor::send(s, Event::Keys(rune_vim::Key::parse("jjA and more")), None)),
     // A Visual Line selection over three lines.

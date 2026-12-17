@@ -1,41 +1,30 @@
-//! The note's body (rendered, or the Vim editor) and its status pill (the Vim mode, the cursor's
+//! The note's body (the live-preview Vim editor) and its status pill (the Vim mode, the cursor's
 //! line and column, half-typed keys, the word count).
 
-use rune::{ScrollSpec, El, Tx, col, row, text};
-use rune_kit::Markdown;
+use rune::{El, ScrollSpec, col, row, text};
 use rune_vim::{Mode, notation};
 use rymi_ui::{Palette, icons, metrics, type_, widgets};
 
-use crate::{EditorHost, Event, FIELD_KEY, Phase, mode_name};
+use crate::{EditorHost, FIELD_KEY, Phase, mode_name};
 
-/// The window's body: the note rendered, the editor, or the empty state.
+/// The window's body: the note in the live-preview editor, or the empty state.
 pub fn body<S: EditorHost + 'static>(s: &S) -> El {
     let p = s.palette();
     let e = s.editor();
     match &e.phase {
         Phase::Empty => widgets::empty_state(icons::STICKY, "No Notes", "Press ⌘N, or run `rymi new`, to start one.", &p),
-        Phase::Preview(doc) => {
-            let md = if doc.saved.trim().is_empty() {
-                text("Empty note. Press ↵ to write.").font(rymi_ui::markdown::body()).color(p.tertiary_text)
-            } else {
-                Markdown::new(e.text().to_owned())
-                    .selectable(true)
-                    .on_link_tx(|s: &mut S, url: &str, tx: &mut Tx| s.open_link(url, tx))
-                    .on_task_tx(|s: &mut S, _block: &str, offset: usize, checked: bool, tx: &mut Tx| s.send_editor(Event::Task { offset, checked }, tx))
-                    .render(&rymi_ui::markdown::style(&p))
-            };
-            page("preview", col().key("note").w_full().min_w(0.0).child(md))
-        }
-        Phase::Edit(_) => {
+        Phase::Open(_) => {
             let field = e
                 .field
-                .view(type_::editor(), |s: &mut S| &mut s.editor_mut().field)
+                .view(rymi_ui::markdown::body(), |s: &mut S| &mut s.editor_mut().field)
                 .key(FIELD_KEY)
                 .label("Note")
                 .w_full()
                 .min_h(400.0)
-                .color(p.text);
-            page("source", field)
+                .color(p.text)
+                .rich_style(rymi_ui::markdown::rich(&p))
+                .code_padding(12.0, 8.0);
+            page("note", field)
         }
     }
 }
@@ -62,8 +51,7 @@ fn mode_tint(m: Mode, p: &Palette) -> rune::Color {
     }
 }
 
-/// The pill at the foot's left: in the editor, Vim's mode, pending keys and line:column; in the
-/// preview, the word count.
+/// The pill at the foot's left: Vim's mode, pending keys, line:column and the word count.
 pub fn status<S: EditorHost + 'static>(s: &S) -> El {
     let p = s.palette();
     let e = s.editor();
@@ -71,8 +59,7 @@ pub fn status<S: EditorHost + 'static>(s: &S) -> El {
     let words = format!("{words} word{}", if words == 1 { "" } else { "s" });
     match &e.phase {
         Phase::Empty => row(),
-        Phase::Preview(_) => widgets::status_pill("status", &p).pl(14.0).child(text(words).font(type_::BAR).color(p.secondary_text)),
-        Phase::Edit(_) => {
+        Phase::Open(_) => {
             let vim = e.field.vim();
             let (line, column) = vim.line_col();
             let mut pill = widgets::status_pill("status", &p).child(widgets::badge(mode_name(vim.mode()), mode_tint(vim.mode(), &p)).key("vim-mode"));
