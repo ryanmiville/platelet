@@ -2,6 +2,7 @@
 //! line and column, half-typed keys, the word count).
 
 use rune::{El, ScrollSpec, col, row, text};
+use rune_kit::Markdown;
 use rune_vim::{Mode, notation};
 use rymi_ui::{Palette, icons, metrics, type_, widgets};
 
@@ -24,9 +25,28 @@ pub fn body<S: EditorHost + 'static>(s: &S) -> El {
                 .color(p.text)
                 .rich_style(rymi_ui::markdown::rich(&p))
                 .code_padding(12.0, 8.0);
-            page("note", field)
+            page("note", tables(field, e.field.vim(), &p))
         }
     }
+}
+
+/// Each GFM table off the cursor drawn as a real table (Rycast's Markdown table: hairline frame,
+/// tinted header, padded proportional cells) in a widget under the line before it, its source
+/// concealed by [`rymi_notes::live`]. The text field reserves the widget's height, so carets,
+/// hit-testing and the lines after it shift down with it.
+fn tables(mut field: El, vim: &rune_vim::Vim, p: &Palette) -> El {
+    let text = vim.text();
+    let l = rymi_notes::live::live(text, vim.line_col().0);
+    if l.tables.is_empty() {
+        return field;
+    }
+    // Rycast's table, a little tighter so a table reads as part of the note's lines.
+    let style = rymi_ui::markdown::style(p).table_cell_padding(12.0, 7.0);
+    for (i, t) in l.tables.into_iter().enumerate() {
+        let table = Markdown::new(&text[t.clone()]).render(&style).key(format!("table-{i}"));
+        field = field.line_widget_auto(t.start.saturating_sub(1), table);
+    }
+    field
 }
 
 /// A scrolling page with the note's margins, leaving room for the action bar at its foot.
