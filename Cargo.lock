@@ -728,6 +728,7 @@ name = "rymi-feature-editor"
 version = "0.0.1"
 dependencies = [
  "rune",
+ "rune-kit",
  "rune-vim",
  "rymi-notes",
  "rymi-ui",

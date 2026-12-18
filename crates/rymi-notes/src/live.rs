@@ -36,8 +36,6 @@ pub enum Style {
     Dim,
     /// A checked task's text.
     Done,
-    /// A table row: monospace, so its columns line up.
-    Grid,
     /// A list bullet or task box, drawn rendered.
     Marker,
 }
@@ -52,6 +50,8 @@ pub struct Live {
     pub hidden: Vec<Range<usize>>,
     /// Syntax drawn as other text (`- ` as `• `, `- [ ] ` as a box).
     pub shown_as: Vec<(Range<usize>, String)>,
+    /// GFM tables drawn as tables (their source, concealed): each one's bytes, header to last row.
+    pub tables: Vec<Range<usize>>,
 }
 
 /// The bullet a list item's `- ` is drawn as.
@@ -96,10 +96,20 @@ pub fn live(text: &str, cursor_line: usize) -> Live {
             table = None;
         }
         if table.is_none() && indent < 4 && trimmed.starts_with('|') {
-            table = Table::at(text, &all, n, range.start);
+            table = Table::at(&all, n, range.start);
+            if let Some(t) = &table
+                && !(t.rule - 1..t.end).contains(&cursor_line)
+            {
+                // Drawn as a widget: its lines (and the `\n` before it) concealed.
+                let from = t.bytes.start.saturating_sub(1);
+                out.hidden.push(from..t.bytes.end);
+                out.tables.push(t.bytes.clone());
+            }
         }
         if let Some(t) = &table {
-            t.row(text, &mut out, n, range.clone(), here);
+            if (t.rule - 1..t.end).contains(&cursor_line) {
+                t.row(text, &mut out, n, range.clone());
+            }
             out.lines.push(Line::Text);
             continue;
         }
@@ -190,214 +200,57 @@ fn is_table_rule(t: &str) -> bool {
     t.contains('-') && t.chars().all(|c| matches!(c, '|' | '-' | ':' | ' ' | '\t'))
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Align {
-    Left,
-    Center,
-    Right,
-}
-
-/// A GFM table, drawn the way render-markdown.nvim draws one: every row an aligned grid, the
-/// `| --- |` rule a line of `─`, and the cursor's row as typed. Monospace, so `│`s line up.
+/// A GFM table. Off the cursor it is drawn as a real table (Rycast's Markdown table, in a
+/// widget under the line before it) and its source is concealed; with the cursor on any of its
+/// lines the whole table shows as typed, pipes quiet, the way Obsidian falls back to source.
 struct Table {
     /// The line of its `| --- |` rule.
     rule: usize,
     /// The line after its last row.
     end: usize,
-    /// Each column's width in drawn chars, and how it aligns.
-    cols: Vec<(usize, Align)>,
+    /// Its bytes, from its header row's start to its last row's end.
+    bytes: Range<usize>,
 }
 
 impl Table {
     /// The table whose header row is line `n` (starting at byte `start`), if `n + 1` is its rule.
-    fn at(text: &str, lines: &[&str], n: usize, start: usize) -> Option<Table> {
+    fn at(lines: &[&str], n: usize, start: usize) -> Option<Table> {
         let rule = lines.get(n + 1)?.trim();
         if !(rule.starts_with('|') && is_table_rule(rule)) {
             return None;
         }
-        let aligns: Vec<Align> = cells(rule)
-            .iter()
-            .map(|c| {
-                let c = rule[c.clone()].trim();
-                match (c.starts_with(':'), c.ends_with(':')) {
-                    (true, true) => Align::Center,
-                    (false, true) => Align::Right,
-                    _ => Align::Left,
-                }
-            })
-            .collect();
-        let mut cols: Vec<(usize, Align)> = aligns.iter().map(|&a| (1, a)).collect();
         let (mut at, mut end) = (start, n);
+        let mut last = start;
         for (i, line) in lines.iter().enumerate().skip(n) {
             let t = line.trim_start();
             if !t.starts_with('|') || line.len() - t.len() >= 4 {
                 break;
             }
-            if i != n + 1 {
-                for (c, r) in cells(line).into_iter().enumerate() {
-                    let r = trim(line, r);
-                    let w = drawn_width(text, r.start + at..r.end + at);
-                    match cols.get_mut(c) {
-                        Some(col) => col.0 = col.0.max(w),
-                        None => cols.push((w.max(1), Align::Left)),
-                    }
-                }
-            }
+            last = at + line.len();
             at += line.len() + 1;
             end = i + 1;
         }
-        Some(Table { rule: n + 1, end, cols })
+        Some(Table { rule: n + 1, end, bytes: start..last })
     }
 
-    /// Line `n`'s ranges: as typed (pipes quiet) on the cursor's line, else a grid row.
-    fn row(&self, text: &str, out: &mut Live, n: usize, range: Range<usize>, here: bool) {
+    /// Line `n` as typed, its pipes quiet (the cursor is in the table).
+    fn row(&self, text: &str, out: &mut Live, n: usize, range: Range<usize>) {
         let line = &text[range.clone()];
-        let at = |i: usize| range.start + i;
-        out.styles.push((range.clone(), Style::Grid));
-        let pipes = pipes(line);
-        if here {
-            for &p in &pipes {
-                out.styles.push((at(p)..at(p + 1), Style::Dim));
-            }
-            if n == self.rule {
-                out.styles.push((range.clone(), Style::Dim));
-            } else {
-                inline(text, range, true, out);
-            }
-            return;
-        }
-        let last = pipes.len() - 1;
-        let open = line.len() > pipes[last] + 1 && !line[pipes[last] + 1..].trim().is_empty();
         if n == self.rule {
-            // `├────┼────┤`: each cell's dashes go on the pipe after it.
-            out.styles.push((range.clone(), Style::Dim));
-            for (i, &p) in pipes.iter().enumerate() {
-                let mut s = String::new();
-                if i > 0 {
-                    s.push_str(&dashes(self.width(i - 1)));
-                    if p > pipes[i - 1] + 1 {
-                        out.hidden.push(at(pipes[i - 1] + 1)..at(p));
-                    }
-                }
-                let closes = i == last && !open;
-                s.push(match i {
-                    0 => '├',
-                    _ if closes && i >= self.cols.len() => '┤',
-                    _ => '┼',
-                });
-                if closes {
-                    for c in i..self.cols.len() {
-                        s.push_str(&dashes(self.width(c)));
-                        s.push(if c + 1 == self.cols.len() { '┤' } else { '┼' });
-                    }
-                }
-                out.shown_as.push((at(p)..at(p + 1), s));
-            }
-            if line.len() > pipes[last] + 1 {
-                out.hidden.push(at(pipes[last] + 1)..range.end);
-            }
+            out.styles.push((range, Style::Dim));
             return;
         }
-        // `│ a   │ b │`: each pipe carries the padding on either side of it.
-        let cells = cells(line);
-        let pad = |c: usize| -> (usize, usize) {
-            let r = trim(line, cells[c].clone());
-            let room = self.width(c).saturating_sub(drawn_width(text, at(r.start)..at(r.end)));
-            match self.cols.get(c).map_or(Align::Left, |c| c.1) {
-                Align::Left => (0, room),
-                Align::Right => (room, 0),
-                Align::Center => (room / 2, room - room / 2),
-            }
-        };
-        for (i, &p) in pipes.iter().enumerate() {
-            let mut s = String::new();
-            if i > 0 {
-                s.push_str(&" ".repeat(pad(i - 1).1 + 1));
-            }
-            s.push('│');
-            if i < last || open {
-                s.push_str(&" ".repeat(pad(i).0 + 1));
-            } else {
-                s.push_str(&self.missing(i));
-            }
-            out.styles.push((at(p)..at(p + 1), Style::Dim));
-            out.shown_as.push((at(p)..at(p + 1), s));
+        for p in pipes(line) {
+            out.styles.push((range.start + p..range.start + p + 1, Style::Dim));
         }
-        if !open && line.len() > pipes[last] + 1 {
-            out.hidden.push(at(pipes[last] + 1)..range.end);
-        }
-        for (c, r) in cells.iter().enumerate() {
-            let body = trim(line, r.clone());
-            for gap in [r.start..body.start, body.end..r.end] {
-                if !gap.is_empty() {
-                    out.hidden.push(at(gap.start)..at(gap.end));
-                }
-            }
-            if body.is_empty() {
-                continue;
-            }
-            if n + 1 == self.rule {
-                out.styles.push((at(body.start)..at(body.end), Style::Bold));
-            }
-            let hidden = out.hidden.len();
-            inline(text, at(body.start)..at(body.end), false, out);
-            // A last cell with no closing pipe: its padding and `│` after its last drawn char.
-            if open && c == cells.len() - 1 {
-                let shown = |i: usize| !out.hidden[hidden..].iter().any(|h| h.contains(&at(i)));
-                if let Some((i, ch)) = line[body.clone()].char_indices().rev().map(|(i, ch)| (body.start + i, ch)).find(|&(i, _)| shown(i)) {
-                    let tail = at(i)..at(i + ch.len_utf8());
-                    out.shown_as.push((tail, format!("{ch}{} │{}", " ".repeat(pad(c).1), self.missing(c + 1))));
-                }
-            }
-        }
+        inline(text, range, true, out);
     }
-
-    /// Empty cells for the columns from `from` on, after a short row's closing `│`.
-    fn missing(&self, from: usize) -> String {
-        (from..self.cols.len()).map(|c| format!("{}│", " ".repeat(self.width(c) + 2))).collect()
-    }
-
-    fn width(&self, c: usize) -> usize {
-        self.cols.get(c).map_or(1, |c| c.0)
-    }
-}
-
-fn dashes(width: usize) -> String {
-    "─".repeat(width + 2)
 }
 
 /// The byte offsets of a row's unescaped `|`s.
 fn pipes(line: &str) -> Vec<usize> {
     let b = line.as_bytes();
     (0..b.len()).filter(|&i| b[i] == b'|' && (i == 0 || b[i - 1] != b'\\')).collect()
-}
-
-/// A row's cells: between its pipes, and after the last one if anything is there.
-fn cells(line: &str) -> Vec<Range<usize>> {
-    let p = pipes(line);
-    let mut out: Vec<Range<usize>> = p.windows(2).map(|w| w[0] + 1..w[1]).collect();
-    if let Some(&last) = p.last()
-        && !line[last + 1..].trim().is_empty()
-    {
-        out.push(last + 1..line.len());
-    }
-    out
-}
-
-/// `r` in `line` without its surrounding whitespace.
-fn trim(line: &str, r: Range<usize>) -> Range<usize> {
-    let s = &line[r.clone()];
-    let lead = s.len() - s.trim_start().len();
-    let body = s.trim();
-    r.start + lead..r.start + lead + body.len()
-}
-
-/// How many chars `r` draws as once its inline syntax hides (one per char; wide glyphs are off).
-fn drawn_width(text: &str, r: Range<usize>) -> usize {
-    let mut l = Live::default();
-    inline(text, r.clone(), false, &mut l);
-    let hidden: usize = l.hidden.iter().map(|h| text[h.clone()].chars().count()).sum();
-    text[r].chars().count().saturating_sub(hidden)
 }
 
 /// A list item's marker length (`- `, `* `, `+ `) and, for a task, whether it is checked.
