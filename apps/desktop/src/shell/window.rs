@@ -34,7 +34,34 @@ const SCENES: &[Scene] = &[
         crate::surfaces::settings::preview(s, rymi_feature_settings::Tab::Appearance);
     }),
     ("large-text", |s| s.core.prefs.text_size = rymi_notes::TextSize::XLarge),
+    // A table drawn as a grid, the cursor's row as typed.
+    ("table", |s| table(s, "7j")),
+    ("table-light", |s| {
+        s.core.prefs.appearance = rymi_notes::Appearance::Light;
+        table(s, "");
+    }),
 ];
+
+const TABLE: &str = "# Trip budget
+
+Split three ways, settled on Sunday.
+
+| Item | Who | Cost |
+| :--- | :---: | ---: |
+| Cabin, 2 nights | Sam | $420.00 |
+| **Groceries** | Ana | $86.40 |
+| Gas | Lee | $51 |
+| Ski passes (`day`) | everyone | $270.00 |
+
+- [ ] Send Lee the [split](https://example.com)
+";
+
+/// The scratch note's text swapped for [`TABLE`], then `keys`.
+fn table(s: &mut App, keys: &str) {
+    let id = s.core.prefs.active.clone().unwrap_or_default();
+    editor::send(s, Event::Load { id, text: TABLE.to_owned() }, None);
+    editor::send(s, Event::Keys(rune_vim::Key::parse(keys)), None);
+}
 
 pub fn run() {
     rune::run_windows(|_displays| {
