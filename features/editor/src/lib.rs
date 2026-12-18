@@ -219,7 +219,7 @@ fn decorator(p: &Palette) -> impl Fn(&mut TextEdit, &Vim) + 'static {
                 Style::Bold => Mark::Bold,
                 Style::Italic => Mark::Italic,
                 Style::Strike => Mark::Strike,
-                Style::Code => Mark::Code,
+                Style::Code | Style::Grid => Mark::Code,
                 Style::Link(url) => Mark::Link(url),
                 Style::Dim => dim.clone(),
                 Style::Marker => marker.clone(),
