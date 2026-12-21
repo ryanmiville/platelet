@@ -6,6 +6,7 @@
 
 use rune::TextStyle;
 use rune_kit::MarkdownStyle;
+use rune_kit::syntax::{Syntax, SyntaxTheme};
 
 use crate::Palette;
 use crate::text_scale::scaled;
@@ -29,8 +30,7 @@ pub fn style(p: &Palette) -> MarkdownStyle {
         .link_underline(p.accent.alpha(0.0))
         .inline_code_bg(p.control)
         .code_block(p.control, p.separator)
-        // Rune Kit's shell-word ink reads as disabled text in light mode.
-        .syntax(rune_kit::syntax::Syntax::Variable, p.text)
+        .syntax_theme(syntax(p))
         .code_margin(4.0, 14.0)
         .quote_rule(p.separator)
         .rule(p.separator)
@@ -56,6 +56,13 @@ pub fn style(p: &Palette) -> MarkdownStyle {
         .table_cell_padding(10.0, 10.0)
         .table_full_width(true)
         .table_margin(8.0, 12.0)
+}
+
+/// Code's token colours, in the note's code blocks and in anything [`style`] renders: Rune Kit's
+/// muted hues for the appearance.
+pub fn syntax(p: &Palette) -> SyntaxTheme {
+    // Rune Kit's shell-word ink reads as disabled text in light mode.
+    SyntaxTheme::neutral(p.dark).with(Syntax::Variable, p.text)
 }
 
 /// The live-preview editor's rich marks and blocks (inline code, links, quotes, code blocks),

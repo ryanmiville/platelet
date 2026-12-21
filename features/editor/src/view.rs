@@ -3,6 +3,7 @@
 
 use rune::{El, ScrollSpec, col, row, text};
 use rune_kit::Markdown;
+use rune_kit::syntax::Highlighter;
 use rune_vim::{Mode, notation};
 use rymi_ui::{Palette, icons, metrics, type_, widgets};
 
@@ -34,11 +35,24 @@ pub fn body<S: EditorHost + 'static>(s: &S) -> El {
                 });
             let vim = e.field.vim();
             let l = rymi_notes::live::live(vim.text(), vim.line_col().0);
+            let field = highlighted(field, vim.text(), &l.code, &p);
             let field = diagrams(tables(field, vim.text(), l.tables, &p), vim.text(), l.diagrams, &p);
             let field = pictures(s, field, l.images, &p);
             page("note", field)
         }
     }
+}
+
+/// Fenced code coloured by its language, the cursor in it or not: Rune's built-in lexers (80
+/// languages; others get a general one), whose output is cached per block, so a keystroke lexes
+/// only the block it is in.
+fn highlighted(field: El, text: &str, code: &[rymi_notes::live::CodeBlock], p: &Palette) -> El {
+    if code.is_empty() {
+        return field;
+    }
+    let (lexer, theme) = (Highlighter::builtin(), rymi_ui::markdown::syntax(p));
+    let spans: Vec<_> = code.iter().flat_map(|c| theme.spans(&lexer.highlight(Some(&c.lang), &text[c.source.clone()]), c.source.start)).collect();
+    field.decorations(spans)
 }
 
 /// Each GFM table off the cursor drawn as a real table (Rycast's Markdown table: hairline frame,

@@ -54,8 +54,20 @@ pub struct Live {
     pub tables: Vec<Range<usize>>,
     /// ```` ```mermaid ```` blocks drawn as diagrams (their fences and source, concealed).
     pub diagrams: Vec<Diagram>,
+    /// Fenced code that names its language, for the editor to colour (not mermaid: Rune has no
+    /// lexer for it, and its general one takes `-- yes -->` for a comment).
+    pub code: Vec<CodeBlock>,
     /// Image lines (`![alt](src)` alone on a line), drawn as their pictures.
     pub images: Vec<Picture>,
+}
+
+/// A fenced code block with a language, closed or still being typed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CodeBlock {
+    /// The language as written: the first word after the fence (`rust` in ```` ```rust,ignore ````).
+    pub lang: String,
+    /// The code's bytes: the lines between the fences.
+    pub source: Range<usize>,
 }
 
 /// A closed ```` ```mermaid ```` block off the cursor.
@@ -89,6 +101,8 @@ pub const DONE_TASK: &str = "☑  ";
 pub fn live(text: &str, cursor_line: usize) -> Live {
     let mut out = Live::default();
     let mut fence: Option<&str> = None;
+    // The fence open now, when it names a language: its last line so far ends its code.
+    let mut code: Option<CodeBlock> = None;
     let mut table: Option<Table> = None;
     // The last line of a diagram being skipped (its lines are concealed).
     let mut diagram_end: Option<usize> = None;
@@ -114,6 +128,9 @@ pub fn live(text: &str, cursor_line: usize) -> Live {
             if indent < 4 && trimmed.starts_with(open) && trimmed[open.len()..].trim().is_empty() {
                 fence = None;
                 hide_line(&mut out, &range, here);
+                out.code.extend(code.take());
+            } else if let Some(c) = &mut code {
+                c.source.end = range.end;
             }
             out.lines.push(Line::Code);
             continue;
@@ -134,6 +151,7 @@ pub fn live(text: &str, cursor_line: usize) -> Live {
                 continue;
             }
             fence = Some(&trimmed[..3]);
+            code = code_lang(trimmed).map(|lang| CodeBlock { lang: lang.to_owned(), source: start.min(text.len())..start.min(text.len()) });
             hide_line(&mut out, &range, here);
             out.lines.push(Line::Code);
             continue;
@@ -225,6 +243,7 @@ pub fn live(text: &str, cursor_line: usize) -> Live {
         inline(text, body.min(range.end)..range.end, here, &mut out);
         out.lines.push(kind);
     }
+    out.code.extend(code);
     out.styles.sort_by_key(|(r, _)| r.start);
     out.hidden.sort_by_key(|r| r.start);
     out.shown_as.sort_by_key(|(r, _)| r.start);
@@ -245,6 +264,12 @@ fn syntax(out: &mut Live, r: Range<usize>, here: bool) {
 
 fn hide_line(out: &mut Live, r: &Range<usize>, here: bool) {
     syntax(out, r.clone(), here);
+}
+
+/// The language an opening fence names, if any.
+fn code_lang(open: &str) -> Option<&str> {
+    let info = open.trim_start_matches(['`', '~']).trim_start();
+    info.split(|c: char| c.is_whitespace() || matches!(c, ',' | '{')).next().filter(|l| !l.is_empty() && !l.eq_ignore_ascii_case("mermaid"))
 }
 
 fn heading(t: &str) -> Option<u8> {
