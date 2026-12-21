@@ -86,5 +86,5 @@ pub fn new_note(s: &mut App, tx: &mut Tx) {
         eprintln!("rymi: {reply:?}");
         return;
     }
-    editor::send(s, Event::Keys(rune_vim::Key::parse("i")), Some(tx));
+    editor::send(s, Event::Insert, Some(tx));
 }

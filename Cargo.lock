@@ -646,7 +646,7 @@ dependencies = [
 [[package]]
 name = "rune-vim"
 version = "0.0.1"
-source = "git+https://github.com/ryanmiville/rune-vim?rev=d4b207d0cd06bacfca952e6cb431a50074a46d4d#d4b207d0cd06bacfca952e6cb431a50074a46d4d"
+source = "git+https://github.com/ryanmiville/rune-vim?rev=3a544055139bcfcca1e63884bde2c3d0011a44f2#3a544055139bcfcca1e63884bde2c3d0011a44f2"
 dependencies = [
  "rune",
 ]
@@ -716,6 +716,7 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 name = "rymi-control"
 version = "0.0.1"
 dependencies = [
+ "rune-vim",
  "rymi-notes",
  "rymi-platform",
  "serde",

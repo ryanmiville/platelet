@@ -9,7 +9,7 @@
 
 use rymi_notes::{NoteId, Prefs, Setting, Store, edit};
 
-use crate::proto::{Command, Config, ErrorCode, Reply};
+use crate::proto::{Command, Config, ErrorCode, Keymap, Mapping, Reply};
 
 /// The answer to `command`, or `None` for a command only the app can answer.
 pub fn answer(store: &Store, prefs: &mut Prefs, command: &Command) -> Option<Reply> {
@@ -105,8 +105,25 @@ pub fn answer(store: &Store, prefs: &mut Prefs, command: &Command) -> Option<Rep
         Command::Theme { appearance } => set(prefs, Setting::Theme(*appearance)),
         Command::Set { setting } => set(prefs, setting.clone()),
         Command::Config => Reply::Config(config(store, prefs, None)),
+        Command::Keymap => Reply::Keymap(keymap()),
         _ => return None,
     })
+}
+
+/// The user's Vim mappings, read from the file rune-vim shares between apps.
+fn keymap() -> Keymap {
+    let shared = rune_vim::read_shared();
+    let mapping = |m: &rune_vim::Mapping| Mapping {
+        keys: rune_vim::notation(&m.from),
+        does: if m.to.is_empty() { "<Nop>".to_owned() } else { rune_vim::notation(&m.to) },
+        modes: m.modes.to_string(),
+    };
+    Keymap {
+        file: shared.path.map(|p| p.display().to_string()).unwrap_or_default(),
+        exists: shared.exists,
+        mappings: shared.keymap.mappings().iter().map(mapping).collect(),
+        problems: shared.problems.iter().map(ToString::to_string).collect(),
+    }
 }
 
 /// Changes one setting in `prefs` (the caller saves them, and the app follows the change).

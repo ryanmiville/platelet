@@ -89,6 +89,8 @@ pub enum Command {
     Task { note: Option<String>, number: usize },
     /// Types Vim keys into the editor (`ggdd`, `ciwhello<Esc>`).
     Keys { keys: String },
+    /// The user's own Vim mappings, and the file they're in.
+    Keymap,
     /// Opens the note switcher (⌘P), searching `query`.
     Browse { query: Option<String> },
     /// Closes the switcher.
@@ -147,6 +149,24 @@ pub struct Config {
     pub notes_folder_default: bool,
 }
 
+/// The Vim mappings every rune-vim app shares, for `rymi keymap`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Keymap {
+    pub file: String,
+    pub exists: bool,
+    pub mappings: Vec<Mapping>,
+    /// The lines that can't be used, and why.
+    pub problems: Vec<String>,
+}
+
+/// One mapping, in Vim's notation (`gl` to `$`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Mapping {
+    pub keys: String,
+    pub does: String,
+    pub modes: String,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ErrorCode {
@@ -171,6 +191,7 @@ pub enum Reply {
     Note { id: NoteId, title: String, text: String },
     Tasks { id: NoteId, tasks: Vec<Task> },
     Config(Config),
+    Keymap(Keymap),
     Error { code: ErrorCode, message: String },
 }
 

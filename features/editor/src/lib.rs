@@ -44,8 +44,10 @@ pub enum Event {
     Load { id: NoteId, text: String },
     /// There is no note to show.
     Clear,
-    /// Vim keys from outside (`rymi keys`).
+    /// Vim keys from outside (`rymi keys`), through the user's mappings as if typed.
     Keys(Vec<Key>),
+    /// Start typing at the cursor (a new note), whatever `i` is mapped to.
+    Insert,
     /// ↵ in Normal mode on a task or a link ([`Editor::target`]): check the box, or open it.
     Activate,
     /// Input reached the editor (the frame's poll): save what changed.
@@ -149,7 +151,7 @@ pub fn step(e: &mut Editor, ev: Event) -> Vec<Effect> {
             e.field.set_text("");
             (Phase::Empty, vec![Effect::Blur])
         }
-        (Phase::Empty, Event::Keys(_) | Event::Activate | Event::Typed | Event::Paste(_) | Event::Attached(_)) => (Phase::Empty, vec![]),
+        (Phase::Empty, Event::Keys(_) | Event::Insert | Event::Activate | Event::Typed | Event::Paste(_) | Event::Attached(_)) => (Phase::Empty, vec![]),
         (Phase::Open(doc), Event::Paste(p)) => (Phase::Open(doc), vec![Effect::Attach(p)]),
         (Phase::Open(doc), Event::Attached(paths)) => {
             insert_pictures(&mut e.field, &paths);
@@ -158,13 +160,17 @@ pub fn step(e: &mut Editor, ev: Event) -> Vec<Effect> {
             (Phase::Open(doc), fx)
         }
         (Phase::Open(doc), Event::Keys(keys)) => {
-            for k in keys {
-                e.field.vim_mut().feed(k);
-            }
-            e.field.sync();
+            e.field.feed(&keys);
             let (doc, mut fx) = saved(e, doc);
             fx.push(Effect::Focus(FIELD_KEY));
             (Phase::Open(doc), fx)
+        }
+        (Phase::Open(doc), Event::Insert) => {
+            if !e.field.mode().is_typing() {
+                e.field.vim_mut().feed_builtin(Key::Char('i'));
+                e.field.sync();
+            }
+            (Phase::Open(doc), vec![Effect::Focus(FIELD_KEY)])
         }
         (Phase::Open(doc), Event::Activate) => match target {
             Some(Target::Task { offset, done }) => {
