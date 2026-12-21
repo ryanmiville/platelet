@@ -71,6 +71,9 @@ pub enum Pasted {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
     Save { id: NoteId, text: String },
+    /// Feed the field these keys (`VimField::feed`: some need the layout), then send
+    /// [`Event::Typed`].
+    Feed(Vec<Key>),
     /// Move keyboard focus to the element with this key.
     Focus(&'static str),
     Blur,
@@ -89,6 +92,8 @@ pub enum Target {
 
 /// The editor's key, for focus.
 pub const FIELD_KEY: &str = "editor";
+/// The key of the page that scrolls it.
+pub const PAGE_KEY: &str = "note";
 
 pub struct Editor {
     pub phase: Phase,
@@ -158,13 +163,7 @@ pub fn step(e: &mut Editor, ev: Event) -> Vec<Effect> {
             (Phase::Open(doc), fx)
         }
         (Phase::Open(doc), Event::Keys(keys)) => {
-            for k in keys {
-                e.field.vim_mut().feed(k);
-            }
-            e.field.sync();
-            let (doc, mut fx) = saved(e, doc);
-            fx.push(Effect::Focus(FIELD_KEY));
-            (Phase::Open(doc), fx)
+            (Phase::Open(doc), vec![Effect::Feed(keys), Effect::Focus(FIELD_KEY)])
         }
         (Phase::Open(doc), Event::Activate) => match target {
             Some(Target::Task { offset, done }) => {
@@ -231,7 +230,11 @@ fn saved(e: &Editor, mut doc: Doc) -> (Doc, Vec<Effect>) {
 }
 
 fn field(p: &Palette) -> VimField {
-    VimField::new("").with_look(look(p)).with_decorate(decorator(p))
+    // Searches ignore case until a capital is typed, as in most editors' find.
+    let mut f = VimField::new("").with_look(look(p)).with_decorate(decorator(p)).with_viewport(PAGE_KEY, [view::EDGE, rymi_ui::metrics::FOOT_HEIGHT]);
+    let options = &mut f.vim_mut().options;
+    (options.ignorecase, options.smartcase) = (true, true);
+    f
 }
 
 /// The Vim cursor and selection in the palette's accent (the block covers the char under the cursor).

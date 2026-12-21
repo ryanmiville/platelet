@@ -4,7 +4,8 @@
 use std::path::PathBuf;
 
 use rune::Tx;
-use rymi_feature_editor::{Editor, EditorHost, Effect, Event, Pasted, step};
+use rune_vim::VimField;
+use rymi_feature_editor::{Editor, EditorHost, Effect, Event, FIELD_KEY, Pasted, step};
 use rymi_notes::attach;
 use rymi_ui::Palette;
 
@@ -71,6 +72,16 @@ pub fn send(s: &mut App, ev: Event, mut tx: Option<&mut Tx>) {
                 if let Err(e) = s.core.store.write(&id, &text) {
                     eprintln!("rymi: {e}");
                 }
+            }
+            Effect::Feed(keys) => {
+                match tx.as_deref_mut() {
+                    Some(tx) => VimField::feed(s, &keys, FIELD_KEY, |s: &mut App| &mut s.editor.field, tx),
+                    None => {
+                        s.editor.field.vim_mut().feed_all(&keys);
+                        s.editor.field.sync();
+                    }
+                }
+                send(s, Event::Typed, tx.as_deref_mut());
             }
             Effect::Focus(key) => {
                 if let Some(tx) = tx.as_deref_mut() {
