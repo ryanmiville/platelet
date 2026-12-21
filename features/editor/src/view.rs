@@ -25,20 +25,30 @@ pub fn body<S: EditorHost + 'static>(s: &S) -> El {
                 .color(p.text)
                 .rich_style(rymi_ui::markdown::rich(&p))
                 .code_padding(12.0, 8.0);
-            page("note", tables(field, e.field.vim(), &p))
+            page("note", blocks(field, e.field.vim(), &p))
         }
     }
 }
 
-/// Each GFM table off the cursor drawn as a real table (Rycast's Markdown table: hairline frame,
-/// tinted header, padded proportional cells) in a widget under the line before it, its source
-/// concealed by [`rymi_notes::live`]. The text field reserves the widget's height, so carets,
-/// hit-testing and the lines after it shift down with it.
-fn tables(mut field: El, vim: &rune_vim::Vim, p: &Palette) -> El {
+/// The blocks drawn in widgets under the line before them, their source concealed by
+/// [`rymi_notes::live`]. The text field reserves each widget's height, so carets, hit-testing and
+/// the lines after it shift down with it.
+///
+/// Each GFM table off the cursor is drawn as a real table (Rycast's Markdown table: hairline
+/// frame, tinted header, padded proportional cells), and each ```` ```mermaid ```` block as its
+/// diagram ([`rymi_ui::markdown::diagram`]), or as a code block when Rune can't draw it.
+fn blocks(mut field: El, vim: &rune_vim::Vim, p: &Palette) -> El {
     let text = vim.text();
     let l = rymi_notes::live::live(text, vim.line_col().0);
-    if l.tables.is_empty() {
+    if l.tables.is_empty() && l.diagrams.is_empty() {
         return field;
+    }
+    for (i, d) in l.diagrams.into_iter().enumerate() {
+        let src = &text[d.source.clone()];
+        let el = rune_kit::mermaid::render_with_hover(src, &rymi_ui::markdown::diagram(p), rune_kit::mermaid::Hover::Off, p.accent)
+            .unwrap_or_else(|| Markdown::new(&text[d.bytes.clone()]).render(&rymi_ui::markdown::style(p)))
+            .key(format!("diagram-{i}"));
+        field = field.line_widget_auto(d.bytes.start.saturating_sub(1), col().w_full().py(6.0).child(el));
     }
     // Rycast's table, a little tighter so a table reads as part of the note's lines.
     let style = rymi_ui::markdown::style(p).table_cell_padding(12.0, 7.0);
