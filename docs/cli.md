@@ -23,7 +23,7 @@ Every action in the app is also a command, so anything a person can do an agent 
 | `rymi tasks [note…]` | Lists a note's task items, numbered. | `rymi tasks Groceries` | no |
 | `rymi task [--note <note>] <number>` | Checks or unchecks a task item. | `rymi task --note Groceries 2` | no |
 | `rymi keys <vim keys…>` | Types keys into the Vim editor, in Vim's notation: `ggdd`, `ciwhello<Esc>`, `<C-r>`. | `rymi keys "Goremember the milk<Esc>"` | yes |
-| `rymi keymap` | Your own Vim mappings (`map gl $`) and the file they're in, shared by every rune-vim app, with any lines that can't be used. Edit the file to change them; no restart. | `rymi keymap` | no |
+| `rymi keymap` | Your own Vim mappings, by mode, and the file they're in, shared by every rune-vim app, with any lines that can't be used. Edit the file to change them; no restart. | `rymi keymap` | no |
 | `rymi browse [query…]` | Opens the note switcher (⌘P), searching the query. | `rymi browse plans` | yes |
 | `rymi browse --close` | Closes the note switcher. | `rymi browse --close` | yes |
 | `rymi theme system\|light\|dark` | The appearance: follow the system, or always light or dark (same as `rymi set theme`). | `rymi theme dark` | no |

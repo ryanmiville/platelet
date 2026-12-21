@@ -113,9 +113,11 @@ pub fn answer(store: &Store, prefs: &mut Prefs, command: &Command) -> Option<Rep
 /// The user's Vim mappings, read from the file rune-vim shares between apps.
 fn keymap() -> Keymap {
     let shared = rune_vim::read_shared();
+    // A space shows as the user writes it.
+    let written = |keys: &[rune_vim::Key]| rune_vim::notation(keys).replace(' ', "<Space>");
     let mapping = |m: &rune_vim::Mapping| Mapping {
-        keys: rune_vim::notation(&m.from),
-        does: if m.to.is_empty() { "<Nop>".to_owned() } else { rune_vim::notation(&m.to) },
+        keys: written(&m.from),
+        does: if m.to.is_empty() { "<Nop>".to_owned() } else { written(&m.to) },
         modes: m.modes.to_string(),
     };
     Keymap {

@@ -7,7 +7,7 @@
 # RYMI_HOME (the welcome note), so your own notes are never touched and every look is the same.
 set -euo pipefail
 # The scenes type built-in Vim keys: your own mappings stay out of them.
-export RUNE_VIM_VIMRC=/dev/null
+export RUNE_VIM_CONFIG=/dev/null
 cd "$(dirname "$0")/.."
 out=${LOOK_DIR:-/tmp/rymi-look}
 scenes=() extra=()
