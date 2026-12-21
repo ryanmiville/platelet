@@ -52,6 +52,17 @@ pub fn answer(store: &Store, prefs: &mut Prefs, command: &Command) -> Option<Rep
             store.write(id, &body)?;
             Ok(Reply::ok(format!("appended to {id}")))
         }),
+        Command::Attach { note, path } => with_note(store, active, note.as_deref(), |id| {
+            let rel = store.attach_file(std::path::Path::new(path))?;
+            let mut body = store.read(id)?;
+            if !body.is_empty() && !body.ends_with('\n') {
+                body.push('\n');
+            }
+            body.push_str(&rymi_notes::attach::line(&rel));
+            body.push('\n');
+            store.write(id, &body)?;
+            Ok(Reply::ok(format!("attached {rel} to {id}")))
+        }),
         Command::Rename { note, title } => {
             let mut renamed = None;
             let reply = with_note(store, active, note.as_deref(), |id| {

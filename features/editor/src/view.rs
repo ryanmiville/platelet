@@ -6,7 +6,7 @@ use rune_kit::Markdown;
 use rune_vim::{Mode, notation};
 use rymi_ui::{Palette, icons, metrics, type_, widgets};
 
-use crate::{EditorHost, FIELD_KEY, Phase, mode_name};
+use crate::{EditorHost, Event, FIELD_KEY, Pasted, Phase, mode_name};
 
 /// The window's body: the note in the live-preview editor, or the empty state.
 pub fn body<S: EditorHost + 'static>(s: &S) -> El {
@@ -24,8 +24,18 @@ pub fn body<S: EditorHost + 'static>(s: &S) -> El {
                 .min_h(400.0)
                 .color(p.text)
                 .rich_style(rymi_ui::markdown::rich(&p))
-                .code_padding(12.0, 8.0);
-            page("note", tables(field, e.field.vim(), &p))
+                .code_padding(12.0, 8.0)
+                .on_input_paste(|s: &mut S, content, tx| match pasted(content) {
+                    Some(p) => {
+                        s.send_editor(Event::Paste(p), tx);
+                        true
+                    }
+                    None => false,
+                });
+            let vim = e.field.vim();
+            let l = rymi_notes::live::live(vim.text(), vim.line_col().0);
+            let field = pictures(s, tables(field, vim.text(), l.tables, &p), l.images, &p);
+            page("note", field)
         }
     }
 }
@@ -34,17 +44,44 @@ pub fn body<S: EditorHost + 'static>(s: &S) -> El {
 /// tinted header, padded proportional cells) in a widget under the line before it, its source
 /// concealed by [`rymi_notes::live`]. The text field reserves the widget's height, so carets,
 /// hit-testing and the lines after it shift down with it.
-fn tables(mut field: El, vim: &rune_vim::Vim, p: &Palette) -> El {
-    let text = vim.text();
-    let l = rymi_notes::live::live(text, vim.line_col().0);
-    if l.tables.is_empty() {
+fn tables(mut field: El, text: &str, tables: Vec<std::ops::Range<usize>>, p: &Palette) -> El {
+    if tables.is_empty() {
         return field;
     }
     // Rycast's table, a little tighter so a table reads as part of the note's lines.
     let style = rymi_ui::markdown::style(p).table_cell_padding(12.0, 7.0);
-    for (i, t) in l.tables.into_iter().enumerate() {
+    for (i, t) in tables.into_iter().enumerate() {
         let table = Markdown::new(&text[t.clone()]).render(&style).key(format!("table-{i}"));
         field = field.line_widget_auto(t.start.saturating_sub(1), table);
+    }
+    field
+}
+
+/// The pictures on the clipboard, if it holds any: image files copied in a file manager, else
+/// an image. Text with neither pastes as text.
+fn pasted(content: &rune::ClipboardContent) -> Option<Pasted> {
+    let files: Vec<_> = content.files().iter().filter(|f| rymi_notes::attach::image_ext(f).is_some()).cloned().collect();
+    if !files.is_empty() {
+        return Some(Pasted::Files(files));
+    }
+    content.image().map(|i| Pasted::Png(i.png().to_vec()))
+}
+
+/// Each image line's picture in a widget under its line ([`rymi_notes::live::Picture`]), its
+/// source concealed off the cursor's line. Until it decodes, or when it can't, its alt text (or
+/// source) stands in.
+fn pictures<S: EditorHost + 'static>(s: &S, mut field: El, images: Vec<rymi_notes::live::Picture>, p: &Palette) -> El {
+    for (i, pic) in images.into_iter().enumerate() {
+        let image = s.picture(&pic.src);
+        let shown = image.as_ref().filter(|i| i.is_ready() && i.error().is_none()).and_then(|i| Some((i.size()?, i)));
+        let child = match shown {
+            Some((size, image)) => widgets::picture(image, size),
+            None => {
+                let failed = image.as_ref().is_none_or(|i| i.error().is_some());
+                widgets::missing_picture(if pic.alt.is_empty() { &pic.src } else { &pic.alt }, failed, p)
+            }
+        };
+        field = field.line_widget_auto(pic.at, child.key(format!("picture-{i}")));
     }
     field
 }

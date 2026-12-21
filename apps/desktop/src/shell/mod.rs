@@ -9,10 +9,12 @@ pub mod opens;
 pub mod view;
 pub mod window;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use rune::{Tx, Waker};
+use rune::{Image, ImageCache, Tx, Waker};
 use rymi_control::transport::Responder;
 use rymi_control::Command;
 use rymi_notes::{Appearance, Prefs, Store};
@@ -58,6 +60,12 @@ pub struct Core {
     /// The note showing and the appearance (`<data>/prefs.json`).
     pub prefs: Prefs,
     pub inbox: Inbox,
+    /// Decodes notes' pictures off the UI thread (made with the frame clock's waker).
+    pub images: Option<ImageCache>,
+    /// The pictures drawn lately, held so the cache keeps them while the note redraws, and
+    /// whether each was decoded when last drawn (one that has decoded since needs a redraw).
+    /// Interior mutability: the view asks for them while it draws, which only borrows the app.
+    pub held: RefCell<HashMap<PathBuf, (Image, bool)>>,
 }
 
 impl Core {
@@ -66,7 +74,7 @@ impl Core {
         let prefs = Prefs::load(&paths.data);
         let paths = paths.with_notes_folder(prefs.notes_folder.as_deref());
         let store = Store::open(&paths.notes);
-        Core { paths, store, prefs, inbox: Inbox::default() }
+        Core { paths, store, prefs, inbox: Inbox::default(), images: None, held: RefCell::default() }
     }
 
     /// Saves the prefs if they changed.
@@ -163,7 +171,8 @@ pub fn window(s: &mut App, ev: WindowEvent, tx: &mut Tx) {
 
 /// Runs once, with the frame clock's waker: commands can reach the UI thread from now on.
 pub fn setup(s: &mut App, waker: Waker) {
-    s.core.inbox.set_waker(waker);
+    s.core.inbox.set_waker(waker.clone());
+    s.core.images = Some(ImageCache::new(waker));
     crate::control::window_ready(&s.core.inbox);
 }
 
@@ -182,6 +191,8 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
     }
     crate::surfaces::editor::send(s, rymi_feature_editor::Event::Typed, Some(tx));
     crate::surfaces::switcher::send(s, rymi_feature_switcher::Event::Typed, tx);
+    // A picture decoded off-thread woke the clock: draw it.
+    redraw |= s.core.held.borrow().values().any(|(image, drawn)| !drawn && image.is_ready());
     let d = dark(s);
     if s.shell.styled_dark.get() != d {
         s.shell.styled_dark.set(d);
