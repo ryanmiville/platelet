@@ -7,7 +7,7 @@ use rune_kit::syntax::Highlighter;
 use rune_vim::{Mode, notation};
 use rymi_ui::{Palette, icons, metrics, type_, widgets};
 
-use crate::{EditorHost, Event, FIELD_KEY, Pasted, Phase, mode_name};
+use crate::{EditorHost, Event, FIELD_KEY, PAGE_KEY, Pasted, Phase, mode_name};
 
 /// The window's body: the note in the live-preview editor, or the empty state.
 pub fn body<S: EditorHost + 'static>(s: &S) -> El {
@@ -38,7 +38,7 @@ pub fn body<S: EditorHost + 'static>(s: &S) -> El {
             let field = highlighted(field, vim.text(), &l.code, &p);
             let field = diagrams(tables(field, vim.text(), l.tables, &p), vim.text(), l.diagrams, &p);
             let field = pictures(s, field, l.images, &p);
-            page("note", field)
+            page(PAGE_KEY, field)
         }
     }
 }
@@ -115,6 +115,9 @@ fn pictures<S: EditorHost + 'static>(s: &S, mut field: El, images: Vec<rymi_note
     field
 }
 
+/// How far the page's edges fade, which the cursor's row keeps clear of.
+pub(crate) const EDGE: f32 = 16.0;
+
 /// A scrolling page with the note's margins, leaving room for the action bar at its foot.
 fn page(key: &str, content: El) -> El {
     col()
@@ -124,7 +127,7 @@ fn page(key: &str, content: El) -> El {
         .min_h(0.0)
         .clip_rounded(0.0)
         .scroll(ScrollSpec::default())
-        .scroll_edge_fade(16.0)
+        .scroll_edge_fade(EDGE)
         .child(col().w_full().min_w(0.0).px(metrics::PAGE_PADDING).pt(18.0).pb(metrics::FOOT_HEIGHT + 12.0).child(content))
 }
 
