@@ -9,7 +9,7 @@ publish = false
 [dependencies]
 rune.workspace = true
 rune-kit.workspace = true
-rune-vim.workspace = true
+rune-vim = { workspace = true, features = ["rune"] }
 rymi-notes = { path = "../../crates/rymi-notes" }
 rymi-ui = { path = "../../crates/rymi-ui" }
 
