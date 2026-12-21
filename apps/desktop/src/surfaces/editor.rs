@@ -75,10 +75,9 @@ pub fn send(s: &mut App, ev: Event, mut tx: Option<&mut Tx>) {
             }
             Effect::Feed(keys) => {
                 match tx.as_deref_mut() {
-                    Some(tx) => VimField::feed(s, &keys, FIELD_KEY, |s: &mut App| &mut s.editor.field, tx),
+                    Some(tx) => VimField::feed_in_view(s, &keys, FIELD_KEY, |s: &mut App| &mut s.editor.field, tx),
                     None => {
-                        s.editor.field.vim_mut().feed_all(&keys);
-                        s.editor.field.sync();
+                        s.editor.field.feed(&keys);
                     }
                 }
                 send(s, Event::Typed, tx.as_deref_mut());

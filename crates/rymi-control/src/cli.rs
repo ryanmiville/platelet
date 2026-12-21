@@ -148,6 +148,7 @@ pub fn parse(args: &[String]) -> Result<Option<Parsed>, String> {
             Command::Task { note, number: n.trim().parse().map_err(|_| format!("“{n}” isn't a task number"))? }
         }
         "keys" => Command::Keys { keys: rest(&words).ok_or("which keys?")? },
+        "keymap" => Command::Keymap,
         "browse" if words.iter().any(|w| w == "--close") => Command::CloseBrowser,
         "browse" => Command::Browse { query: rest(&words) },
         "theme" => {
@@ -315,6 +316,16 @@ fn print_reply(reply: &Reply, json: bool) -> i32 {
             println!("theme:         {}", c.theme.word());
             println!("text-size:     {}", c.text_size.word());
             println!("notes-folder:  {}{}", c.notes_folder, if c.notes_folder_default { " (default)" } else { "" });
+        }
+        Reply::Keymap(k) => {
+            println!("{}{}", k.file, if k.exists { "" } else { " (not there yet: create it with lines like `map gl $`)" });
+            let width = k.mappings.iter().map(|m| m.keys.chars().count()).max().unwrap_or(0);
+            for m in &k.mappings {
+                println!("  {:width$}  {}  ({})", m.keys, m.does, m.modes);
+            }
+            for p in &k.problems {
+                eprintln!("rymi: skipped {p}");
+            }
         }
         Reply::Error { message, .. } => {
             eprintln!("rymi: {message}");
