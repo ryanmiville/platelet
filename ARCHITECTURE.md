@@ -14,7 +14,7 @@ never depend on each other; the app passes between them.
 
 | Path | Crate | Scope | Engine | Adapter (`apps/desktop/src/surfaces/`) |
 | --- | --- | --- | --- | --- |
-| `features/editor` | `rymi-feature-editor` | The note: one live-preview editor, its Markdown source in `rune-vim`'s `VimField` drawn rendered (the cursor's line as source) through `rymi-notes` `live`; ↵ checks a task or opens a link; ⌘V with an image (or image files) saves it to `attachments/` and adds its `![](…)` line, and image lines draw as their pictures; the status pill (Vim mode, pending keys, line:column, words); saving what changed | `rymi-notes` `edit`, `title`, `live` | `editor.rs` |
+| `features/editor` | `rymi-feature-editor` | The note: one live-preview editor, its Markdown source in `rune-vim`'s `VimField` drawn rendered (the cursor's line as source) through `rymi-notes` `live`; ↵ checks a task or opens a link; ⌘V with an image (or image files) saves it to `attachments/` and adds its `![](…)` line, and image lines draw as their pictures; fenced code is coloured by its language (Rune Kit's lexers); the status pill (Vim mode, pending keys, line:column, words); saving what changed | `rymi-notes` `edit`, `title`, `live` | `editor.rs` |
 | `features/settings` | `rymi-feature-settings` | The Settings window (⌘,), after Rycast's: a floating sidebar (General, Appearance) and inset cards. General: the hotkey (recorded by pressing it), the notes and data folders. Appearance: theme, text size, a preview. Every change is a `Setting` applied as `rymi set` applies it | `rymi-notes` `prefs` | `settings.rs` |
 | `features/switcher` | `rymi-feature-switcher` | The note switcher (⌘P): the popover, its search field, rows, ↑↓ ↵ Esc ⌘⌫ | `rymi-notes` `search` | `switcher.rs` |
 

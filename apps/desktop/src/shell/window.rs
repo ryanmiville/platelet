@@ -48,6 +48,13 @@ const SCENES: &[Scene] = &[
         s.core.prefs.appearance = rymi_notes::Appearance::Light;
         load(s, DIAGRAM, "");
     }),
+    // Code blocks coloured by language, the cursor off them, in one, and light.
+    ("code", |s| load(s, CODE, "")),
+    ("code-cursor", |s| load(s, CODE, "6j")),
+    ("code-light", |s| {
+        s.core.prefs.appearance = rymi_notes::Appearance::Light;
+        load(s, CODE, "");
+    }),
     // A picture pasted under a line (the real paste path: saved to attachments/, its line
     // added), the cursor back on the heading so it draws; then with the cursor on its line.
     ("image", |s| image(s, "gg")),
@@ -75,6 +82,34 @@ sequenceDiagram
   Agent->>Disk: edit note
   Disk-->>rymi: changed
   rymi->>rymi: merge both edits
+```
+";
+
+const CODE: &str = "# Retry *snippets*
+
+- [x] Back off, then **give up**
+
+```rust
+/// Runs `f` until it works, at most `tries` times.
+fn retry<T>(tries: u32, f: impl Fn() -> Option<T>) -> Option<T> {
+    (0..tries).find_map(|n| {
+        sleep(Duration::from_millis(50 << n)); // back off
+        f()
+    })
+}
+```
+
+```ts
+const res = await fetch(`/notes/${id}`, { method: \"PUT\" });
+if (!res.ok) throw new Error(\"not saved\");
+```
+
+```sh
+rymi new --title Ideas \"# Ideas\" | grep -v '^$'
+```
+
+```
+no language, no colour: let x = 1;
 ```
 ";
 
