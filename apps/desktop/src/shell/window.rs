@@ -41,11 +41,42 @@ const SCENES: &[Scene] = &[
         s.core.prefs.appearance = rymi_notes::Appearance::Light;
         table(s, "");
     }),
+    // Mermaid diagrams off the cursor (drawn), with the cursor in the first (its source), light.
+    ("diagram", |s| load(s, DIAGRAM, "")),
+    ("diagram-source", |s| load(s, DIAGRAM, "4j")),
+    ("diagram-light", |s| {
+        s.core.prefs.appearance = rymi_notes::Appearance::Light;
+        load(s, DIAGRAM, "");
+    }),
     // A picture pasted under a line (the real paste path: saved to attachments/, its line
     // added), the cursor back on the heading so it draws; then with the cursor on its line.
     ("image", |s| image(s, "gg")),
     ("image-cursor", |s| image(s, "k")),
 ];
+
+const DIAGRAM: &str = "# How a note ships
+
+```mermaid
+flowchart LR
+  A[Write note] --> B{Ready?}
+  B -- yes --> C[Publish]
+  B -- no --> D[Keep editing]
+  D -. revise .-> A
+```
+
+## When an agent edits too
+
+```mermaid
+sequenceDiagram
+  participant rymi
+  participant Disk
+  participant Agent
+  rymi->>Disk: save note
+  Agent->>Disk: edit note
+  Disk-->>rymi: changed
+  rymi->>rymi: merge both edits
+```
+";
 
 const PICTURE_NOTE: &str = "# Moodboard
 
@@ -87,8 +118,13 @@ Split three ways, settled on Sunday.
 
 /// The scratch note's text swapped for [`TABLE`], then `keys`.
 fn table(s: &mut App, keys: &str) {
+    load(s, TABLE, keys);
+}
+
+/// The scratch note's text swapped for `text`, then `keys`.
+fn load(s: &mut App, text: &str, keys: &str) {
     let id = s.core.prefs.active.clone().unwrap_or_default();
-    editor::send(s, Event::Load { id, text: TABLE.to_owned() }, None);
+    editor::send(s, Event::Load { id, text: text.to_owned() }, None);
     editor::send(s, Event::Keys(rune_vim::Key::parse(keys)), None);
 }
 

@@ -63,3 +63,27 @@ pub fn style(p: &Palette) -> MarkdownStyle {
 pub fn rich(p: &Palette) -> rune::RichStyle {
     rune::RichStyle { code_fg: None, code_bg: p.control, code_block_bg: p.control, link: p.accent, quote_bar: p.separator, marker: Some(p.accent) }
 }
+
+/// How a ```` ```mermaid ```` diagram looks (the "quiet cards" look): no frame of its own, nodes
+/// as cards like a table's (a faint fill, the hairline), edges and their labels in secondary
+/// grey, at the note's text size. Rune draws it natively (`rune_kit::mermaid`), so it follows the
+/// palette and stays crisp.
+pub fn diagram(p: &Palette) -> rune_kit::mermaid::DiagramStyle {
+    use rune::Color;
+    let mut s = rune_kit::mermaid::DiagramStyle::neutral(p.dark)
+        .min_scale(0.7)
+        .flowchart_geometry(rune_kit::mermaid::FlowchartGeometry::default().rect_min_size([96.0, 38.0]).rect_padding([16.0, 9.0]).rect_radius(9.0).node_spacing(28.0).rank_spacing(48.0));
+    s.text = p.text;
+    s.muted = p.secondary_text;
+    s.surface = Color::TRANSPARENT;
+    s.surface_border = Color::TRANSPARENT;
+    s.node_fill = if p.dark { p.text.alpha(0.06) } else { p.raised };
+    s.node_border = p.border;
+    s.line = p.secondary_text;
+    s.cluster_fill = p.text.alpha(if p.dark { 0.03 } else { 0.025 });
+    s.note_fill = p.control;
+    s.note_border = p.border;
+    s.font = scaled(TextStyle::new(14.0, 500.0).lh(19.0));
+    s.max_width = 552.0;
+    s
+}

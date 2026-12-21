@@ -21,7 +21,7 @@ license = "MIT"
 # the two apps draw alike. Every anomalyco/rune dependency stays on one rev, and rune-vim must be
 # built against that same rev (scripts/guardrails/arch-check.mjs checks the lockfile). Bump together.
 rune = { git = "https://github.com/anomalyco/rune", rev = "0fcc146b31a428d2c8cae604830141735214be5a" }
-rune-kit = { git = "https://github.com/anomalyco/rune", rev = "0fcc146b31a428d2c8cae604830141735214be5a", default-features = false, features = ["markdown", "syntax"] }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "0fcc146b31a428d2c8cae604830141735214be5a", default-features = false, features = ["markdown", "mermaid", "syntax"] }
 # Vim keybindings for Rune text inputs (ryanmiville/rune-vim): the editor's motions.
 rune-vim = { git = "https://github.com/ryanmiville/rune-vim", rev = "d4b207d0cd06bacfca952e6cb431a50074a46d4d" }
 serde = { version = "1", features = ["derive"] }

@@ -52,8 +52,19 @@ pub struct Live {
     pub shown_as: Vec<(Range<usize>, String)>,
     /// GFM tables drawn as tables (their source, concealed): each one's bytes, header to last row.
     pub tables: Vec<Range<usize>>,
+    /// ```` ```mermaid ```` blocks drawn as diagrams (their fences and source, concealed).
+    pub diagrams: Vec<Diagram>,
     /// Image lines (`![alt](src)` alone on a line), drawn as their pictures.
     pub images: Vec<Picture>,
+}
+
+/// A closed ```` ```mermaid ```` block off the cursor.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Diagram {
+    /// The block's bytes, opening fence to closing fence.
+    pub bytes: Range<usize>,
+    /// The diagram's source: the lines between the fences.
+    pub source: Range<usize>,
 }
 
 /// An image line's picture: drawn under the line holding byte `at`. Off the cursor that is the
@@ -79,6 +90,8 @@ pub fn live(text: &str, cursor_line: usize) -> Live {
     let mut out = Live::default();
     let mut fence: Option<&str> = None;
     let mut table: Option<Table> = None;
+    // The last line of a diagram being skipped (its lines are concealed).
+    let mut diagram_end: Option<usize> = None;
     let mut start = 0;
     let all: Vec<&str> = text.split('\n').collect();
     for (n, &line) in all.iter().enumerate() {
@@ -87,6 +100,14 @@ pub fn live(text: &str, cursor_line: usize) -> Live {
         start = range.end + 1;
         let trimmed = line.trim_start();
         let indent = line.len() - trimmed.len();
+
+        if let Some(last) = diagram_end {
+            if n == last {
+                diagram_end = None;
+            }
+            out.lines.push(Line::Text);
+            continue;
+        }
 
         // Fenced code: the fences hide off the cursor's line, leaving the block's padding.
         if let Some(open) = fence {
@@ -98,6 +119,20 @@ pub fn live(text: &str, cursor_line: usize) -> Live {
             continue;
         }
         if indent < 4 && (trimmed.starts_with("```") || trimmed.starts_with("~~~")) {
+            // A closed ```mermaid block off the cursor is drawn as a diagram (the cursor anywhere
+            // in it shows the source, as a table does).
+            if let Some(d) = Diagram::at(&all, n, range.start)
+                && !(n..=d.0).contains(&cursor_line)
+            {
+                let (last, diagram) = d;
+                out.hidden.push(diagram.bytes.start.saturating_sub(1)..diagram.bytes.end);
+                out.diagrams.push(diagram);
+                if last > n {
+                    diagram_end = Some(last);
+                }
+                out.lines.push(Line::Text);
+                continue;
+            }
             fence = Some(&trimmed[..3]);
             hide_line(&mut out, &range, here);
             out.lines.push(Line::Code);
@@ -226,6 +261,28 @@ fn is_rule(t: &str) -> bool {
 
 fn is_table_rule(t: &str) -> bool {
     t.contains('-') && t.chars().all(|c| matches!(c, '|' | '-' | ':' | ' ' | '\t'))
+}
+
+impl Diagram {
+    /// The ```` ```mermaid ```` block whose opening fence is line `n` (starting at byte `start`),
+    /// if it closes: its last line and its ranges.
+    fn at(lines: &[&str], n: usize, start: usize) -> Option<(usize, Diagram)> {
+        let open = lines[n].trim_start();
+        let fence = &open[..3];
+        if !open[3..].trim_start_matches(fence.as_bytes()[0] as char).trim().eq_ignore_ascii_case("mermaid") {
+            return None;
+        }
+        let source = start + lines[n].len() + 1;
+        let mut at = source;
+        for (i, line) in lines.iter().enumerate().skip(n + 1) {
+            let t = line.trim_start();
+            if line.len() - t.len() < 4 && t.starts_with(fence) && t.trim_start_matches(fence.as_bytes()[0] as char).trim().is_empty() {
+                return Some((i, Diagram { bytes: start..at + line.len(), source: source..at.saturating_sub(1).max(source) }));
+            }
+            at += line.len() + 1;
+        }
+        None
+    }
 }
 
 /// A GFM table. Off the cursor it is drawn as a real table (Rycast's Markdown table, in a

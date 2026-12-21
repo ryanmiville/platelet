@@ -34,7 +34,8 @@ pub fn body<S: EditorHost + 'static>(s: &S) -> El {
                 });
             let vim = e.field.vim();
             let l = rymi_notes::live::live(vim.text(), vim.line_col().0);
-            let field = pictures(s, tables(field, vim.text(), l.tables, &p), l.images, &p);
+            let field = diagrams(tables(field, vim.text(), l.tables, &p), vim.text(), l.diagrams, &p);
+            let field = pictures(s, field, l.images, &p);
             page("note", field)
         }
     }
@@ -53,6 +54,20 @@ fn tables(mut field: El, text: &str, tables: Vec<std::ops::Range<usize>>, p: &Pa
     for (i, t) in tables.into_iter().enumerate() {
         let table = Markdown::new(&text[t.clone()]).render(&style).key(format!("table-{i}"));
         field = field.line_widget_auto(t.start.saturating_sub(1), table);
+    }
+    field
+}
+
+/// Each ```` ```mermaid ```` block off the cursor drawn as its diagram
+/// ([`rymi_ui::markdown::diagram`], Rune's native renderer) under the line before it, its fences
+/// and source concealed, as a table's are; a diagram Rune can't draw shows as a code block.
+fn diagrams(mut field: El, text: &str, diagrams: Vec<rymi_notes::live::Diagram>, p: &Palette) -> El {
+    for (i, d) in diagrams.into_iter().enumerate() {
+        let src = &text[d.source.clone()];
+        let el = rune_kit::mermaid::render_with_hover(src, &rymi_ui::markdown::diagram(p), rune_kit::mermaid::Hover::Off, p.accent)
+            .unwrap_or_else(|| Markdown::new(&text[d.bytes.clone()]).render(&rymi_ui::markdown::style(p)))
+            .key(format!("diagram-{i}"));
+        field = field.line_widget_auto(d.bytes.start.saturating_sub(1), col().w_full().py(6.0).child(el));
     }
     field
 }
