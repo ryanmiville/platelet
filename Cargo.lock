@@ -632,7 +632,7 @@ dependencies = [
 [[package]]
 name = "rune-vim"
 version = "0.0.1"
-source = "git+https://github.com/ryanmiville/rune-vim?rev=1f77a7346db5a7b1aa80b12a6137325855babfb8#1f77a7346db5a7b1aa80b12a6137325855babfb8"
+source = "git+https://github.com/ryanmiville/rune-vim?rev=d4b207d0cd06bacfca952e6cb431a50074a46d4d#d4b207d0cd06bacfca952e6cb431a50074a46d4d"
 dependencies = [
  "rune",
 ]
