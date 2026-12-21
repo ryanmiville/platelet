@@ -48,6 +48,10 @@ const SCENES: &[Scene] = &[
         s.core.prefs.appearance = rymi_notes::Appearance::Light;
         load(s, DIAGRAM, "");
     }),
+    // A picture pasted under a line (the real paste path: saved to attachments/, its line
+    // added), the cursor back on the heading so it draws; then with the cursor on its line.
+    ("image", |s| image(s, "gg")),
+    ("image-cursor", |s| image(s, "k")),
 ];
 
 const DIAGRAM: &str = "# How a note ships
@@ -73,6 +77,30 @@ sequenceDiagram
   rymi->>rymi: merge both edits
 ```
 ";
+
+const PICTURE_NOTE: &str = "# Moodboard
+
+The colours we liked for the cabin, from Sam's phone:
+";
+
+/// A note with a pasted picture (a made-up gradient, 1200×720 px: a Retina screenshot's size),
+/// then `keys`.
+fn image(s: &mut App, keys: &str) {
+    let id = s.core.prefs.active.clone().unwrap_or_default();
+    editor::send(s, Event::Load { id, text: PICTURE_NOTE.to_owned() }, None);
+    editor::send(s, Event::Keys(rune_vim::Key::parse("G")), None);
+    let (w, h) = (1200u32, 720u32);
+    let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let (fx, fy) = (x as f32 / w as f32, y as f32 / h as f32);
+            rgba.extend_from_slice(&[(94.0 + 140.0 * fx) as u8, (106.0 + 90.0 * fy) as u8, (210.0 - 90.0 * fx * fy) as u8, 255]);
+        }
+    }
+    let png = rune::encode_png_rgba8(w, h, &rgba).unwrap_or_default();
+    editor::send(s, Event::Paste(rymi_feature_editor::Pasted::Png(png)), None);
+    editor::send(s, Event::Keys(rune_vim::Key::parse(&format!("oWe'll pick one on Sunday.<Esc>{keys}"))), None);
+}
 
 const TABLE: &str = "# Trip budget
 
@@ -114,7 +142,11 @@ pub fn run() {
         let me = app.handle();
         // The global hotkey registers on the frame clock (`shell::hotkey`), so Settings can
         // change it while rymi runs.
-        let app = app.init(move || App::new(Some(me))).on_key_capture(crate::shell::keys::capture);
+        let app = app
+            .init(move || App::new(Some(me)))
+            .on_key_capture(crate::shell::keys::capture)
+            // `--settle` waits for the note's pictures to decode (they do so off-thread).
+            .settle_ready(std::time::Duration::from_secs(3), |s: &App| s.core.held.borrow().values().all(|(image, _)| image.is_ready()));
         let options = if cfg!(target_os = "macos") {
             WindowOptions::launcher_panel().resizable(true)
         } else {

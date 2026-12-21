@@ -1,8 +1,11 @@
 //! The editor feature's adapter: `EditorHost` for the app, and its effects run (saving through
 //! `rymi-notes`, focus).
 
+use std::path::PathBuf;
+
 use rune::Tx;
-use rymi_feature_editor::{Editor, EditorHost, Effect, Event, step};
+use rymi_feature_editor::{Editor, EditorHost, Effect, Event, Pasted, step};
+use rymi_notes::attach;
 use rymi_ui::Palette;
 
 use crate::App;
@@ -20,6 +23,44 @@ impl EditorHost for App {
     fn send_editor(&mut self, ev: Event, tx: &mut Tx) {
         send(self, ev, Some(tx));
     }
+    fn picture(&self, src: &str) -> Option<rune::Image> {
+        let path = picture_path(self, src)?;
+        let cache = self.core.images.as_ref()?;
+        let mut held = self.core.held.borrow_mut();
+        if held.len() > HELD_LIMIT {
+            held.clear();
+        }
+        // Downsampled to the window's width at 2x, so a 12 MP photo costs a screen's worth.
+        let (image, drawn) = held.entry(path).or_insert_with_key(|p| (cache.file_scaled(p, rymi_ui::metrics::WINDOW.0, 2.0), false));
+        *drawn = image.is_ready();
+        Some(image.clone())
+    }
+}
+
+/// The most pictures held between frames.
+const HELD_LIMIT: usize = 64;
+
+/// The file an image line's source names: a path from the notes folder (or absolute, or
+/// `file://`). URLs aren't fetched.
+fn picture_path(s: &App, src: &str) -> Option<PathBuf> {
+    let src = src.strip_prefix("file://").unwrap_or(src);
+    if src.contains("://") {
+        return None;
+    }
+    let src = src.replace("%20", " ");
+    let path = PathBuf::from(&src);
+    let path = if path.is_absolute() { path } else { s.core.store.dir().join(path) };
+    attach::image_ext(&path).map(|_| path)
+}
+
+/// Saves pasted pictures into the notes folder's `attachments/`: their paths from the folder.
+fn attach(s: &App, pasted: Pasted) -> Vec<String> {
+    let store = &s.core.store;
+    let saved = match pasted {
+        Pasted::Png(png) => vec![store.attach(&attach::pasted_name(rymi_platform::wall_ms(), "png"), &png)],
+        Pasted::Files(files) => files.iter().map(|f| store.attach_file(f)).collect(),
+    };
+    saved.into_iter().filter_map(|r| r.map_err(|e| eprintln!("rymi: {e}")).ok()).collect()
 }
 
 /// Steps the editor and runs its effects. Without a `tx` (at launch, in a scene) focus waits.
@@ -40,6 +81,10 @@ pub fn send(s: &mut App, ev: Event, mut tx: Option<&mut Tx>) {
                 if let Some(tx) = tx.as_deref_mut() {
                     crate::shell::opens::url(tx, &url);
                 }
+            }
+            Effect::Attach(pasted) => {
+                let paths = attach(s, pasted);
+                send(s, Event::Attached(paths), tx.as_deref_mut());
             }
             Effect::Blur => {
                 if let Some(tx) = tx.as_deref_mut() {

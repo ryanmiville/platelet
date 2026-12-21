@@ -52,6 +52,20 @@ pub enum Event {
     Typed,
     /// The palette changed: the cursor, selection and dimmed syntax follow it.
     Restyle(Box<Palette>),
+    /// ⌘V with pictures on the clipboard (an image, or image files): save them beside the note.
+    Paste(Pasted),
+    /// The pasted pictures are saved, at these paths from the notes folder: their image lines go
+    /// under the cursor's line.
+    Attached(Vec<String>),
+}
+
+/// Pictures from the clipboard.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Pasted {
+    /// An image (a screenshot, a copied picture), as PNG.
+    Png(Vec<u8>),
+    /// Image files (copied in a file manager).
+    Files(Vec<std::path::PathBuf>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -61,6 +75,8 @@ pub enum Effect {
     Focus(&'static str),
     Blur,
     OpenLink(String),
+    /// Save the pictures into the notes folder, then send [`Event::Attached`].
+    Attach(Pasted),
 }
 
 /// What ↵ does on the cursor's line, in Normal mode.
@@ -133,7 +149,14 @@ pub fn step(e: &mut Editor, ev: Event) -> Vec<Effect> {
             e.field.set_text("");
             (Phase::Empty, vec![Effect::Blur])
         }
-        (Phase::Empty, Event::Keys(_) | Event::Activate | Event::Typed) => (Phase::Empty, vec![]),
+        (Phase::Empty, Event::Keys(_) | Event::Activate | Event::Typed | Event::Paste(_) | Event::Attached(_)) => (Phase::Empty, vec![]),
+        (Phase::Open(doc), Event::Paste(p)) => (Phase::Open(doc), vec![Effect::Attach(p)]),
+        (Phase::Open(doc), Event::Attached(paths)) => {
+            insert_pictures(&mut e.field, &paths);
+            let (doc, mut fx) = saved(e, doc);
+            fx.push(Effect::Focus(FIELD_KEY));
+            (Phase::Open(doc), fx)
+        }
         (Phase::Open(doc), Event::Keys(keys)) => {
             for k in keys {
                 e.field.vim_mut().feed(k);
@@ -170,6 +193,30 @@ pub fn step(e: &mut Editor, ev: Event) -> Vec<Effect> {
     };
     e.phase = phase;
     effects
+}
+
+/// The image lines for `paths` on their own lines: in place of the cursor's line when it is
+/// blank, else under it. The cursor goes to the last one (in Insert mode, to a new line after
+/// it, to keep typing).
+fn insert_pictures(field: &mut VimField, paths: &[String]) {
+    if paths.is_empty() {
+        return;
+    }
+    let lines = paths.iter().map(|p| rymi_notes::attach::line(p)).collect::<Vec<_>>().join("\n");
+    let mut text = field.text().to_owned();
+    let c = field.vim().cursor().min(text.len());
+    let start = text[..c].rfind('\n').map_or(0, |i| i + 1);
+    let end = text[c..].find('\n').map_or(text.len(), |i| c + i);
+    let (at, block) = if text[start..end].trim().is_empty() { (start, lines) } else { (end, format!("\n{lines}")) };
+    let typing = field.vim().mode().is_typing();
+    let replace = if at == start { start..end } else { end..end };
+    let block = if typing { format!("{block}\n") } else { block };
+    text.replace_range(replace, &block);
+    let after = at + block.len();
+    let cursor = if typing { after } else { text[..after].rfind('\n').map_or(0, |i| i + 1).max(at) };
+    field.set_text(text);
+    field.vim_mut().set_cursor(cursor);
+    field.sync();
 }
 
 /// `doc` brought up to the buffer: a save when they differ.
@@ -254,5 +301,8 @@ pub trait EditorHost {
     fn editor(&self) -> &Editor;
     fn editor_mut(&mut self) -> &mut Editor;
     fn palette(&self) -> Palette;
+    /// The picture an image line's source (a path from the notes folder) shows, decoding or
+    /// decoded: `None` when there is none to show (a URL, or not an image).
+    fn picture(&self, src: &str) -> Option<rune::Image>;
     fn send_editor(&mut self, ev: Event, tx: &mut rune::Tx);
 }

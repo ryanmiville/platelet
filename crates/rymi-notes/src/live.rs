@@ -54,6 +54,8 @@ pub struct Live {
     pub tables: Vec<Range<usize>>,
     /// ```` ```mermaid ```` blocks drawn as diagrams (their fences and source, concealed).
     pub diagrams: Vec<Diagram>,
+    /// Image lines (`![alt](src)` alone on a line), drawn as their pictures.
+    pub images: Vec<Picture>,
 }
 
 /// A closed ```` ```mermaid ```` block off the cursor.
@@ -63,6 +65,17 @@ pub struct Diagram {
     pub bytes: Range<usize>,
     /// The diagram's source: the lines between the fences.
     pub source: Range<usize>,
+}
+
+/// An image line's picture: drawn under the line holding byte `at`. Off the cursor that is the
+/// line before it (its source is concealed, as a table's is); on the cursor's line, under its
+/// source, as Obsidian keeps an image showing while its link is edited.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Picture {
+    pub at: usize,
+    /// As written: a path from the notes folder, or a URL.
+    pub src: String,
+    pub alt: String,
 }
 
 /// The bullet a list item's `- ` is drawn as.
@@ -144,6 +157,21 @@ pub fn live(text: &str, cursor_line: usize) -> Live {
         if let Some(t) = &table {
             if (t.rule - 1..t.end).contains(&cursor_line) {
                 t.row(text, &mut out, n, range.clone());
+            }
+            out.lines.push(Line::Text);
+            continue;
+        }
+
+        if indent < 4
+            && let Some((alt, src)) = image_line(trimmed)
+        {
+            if here {
+                out.styles.push((range.clone(), Style::Dim));
+                out.images.push(Picture { at: range.end, src, alt });
+            } else {
+                let from = range.start.saturating_sub(1);
+                out.hidden.push(from..range.end);
+                out.images.push(Picture { at: from, src, alt });
             }
             out.lines.push(Line::Text);
             continue;
@@ -302,6 +330,22 @@ impl Table {
         }
         inline(text, range, true, out);
     }
+}
+
+/// A line that is only an image, `![alt](src)` (or `![alt](<src with spaces> "title")`): its
+/// alt text and source.
+fn image_line(t: &str) -> Option<(String, String)> {
+    let t = t.trim_end().strip_prefix("![")?.strip_suffix(')')?;
+    let (alt, dest) = t.split_once("](")?;
+    if alt.contains(']') {
+        return None;
+    }
+    let dest = dest.trim();
+    let src = match dest.strip_prefix('<') {
+        Some(rest) => rest.split_once('>')?.0,
+        None => dest.split_whitespace().next()?,
+    };
+    (!src.is_empty()).then(|| (alt.to_owned(), src.to_owned()))
 }
 
 /// The byte offsets of a row's unescaped `|`s.

@@ -6,7 +6,7 @@ use rune_kit::Markdown;
 use rune_vim::{Mode, notation};
 use rymi_ui::{Palette, icons, metrics, type_, widgets};
 
-use crate::{EditorHost, FIELD_KEY, Phase, mode_name};
+use crate::{EditorHost, Event, FIELD_KEY, Pasted, Phase, mode_name};
 
 /// The window's body: the note in the live-preview editor, or the empty state.
 pub fn body<S: EditorHost + 'static>(s: &S) -> El {
@@ -24,37 +24,79 @@ pub fn body<S: EditorHost + 'static>(s: &S) -> El {
                 .min_h(400.0)
                 .color(p.text)
                 .rich_style(rymi_ui::markdown::rich(&p))
-                .code_padding(12.0, 8.0);
-            page("note", blocks(field, e.field.vim(), &p))
+                .code_padding(12.0, 8.0)
+                .on_input_paste(|s: &mut S, content, tx| match pasted(content) {
+                    Some(p) => {
+                        s.send_editor(Event::Paste(p), tx);
+                        true
+                    }
+                    None => false,
+                });
+            let vim = e.field.vim();
+            let l = rymi_notes::live::live(vim.text(), vim.line_col().0);
+            let field = diagrams(tables(field, vim.text(), l.tables, &p), vim.text(), l.diagrams, &p);
+            let field = pictures(s, field, l.images, &p);
+            page("note", field)
         }
     }
 }
 
-/// The blocks drawn in widgets under the line before them, their source concealed by
-/// [`rymi_notes::live`]. The text field reserves each widget's height, so carets, hit-testing and
-/// the lines after it shift down with it.
-///
-/// Each GFM table off the cursor is drawn as a real table (Rycast's Markdown table: hairline
-/// frame, tinted header, padded proportional cells), and each ```` ```mermaid ```` block as its
-/// diagram ([`rymi_ui::markdown::diagram`]), or as a code block when Rune can't draw it.
-fn blocks(mut field: El, vim: &rune_vim::Vim, p: &Palette) -> El {
-    let text = vim.text();
-    let l = rymi_notes::live::live(text, vim.line_col().0);
-    if l.tables.is_empty() && l.diagrams.is_empty() {
+/// Each GFM table off the cursor drawn as a real table (Rycast's Markdown table: hairline frame,
+/// tinted header, padded proportional cells) in a widget under the line before it, its source
+/// concealed by [`rymi_notes::live`]. The text field reserves the widget's height, so carets,
+/// hit-testing and the lines after it shift down with it.
+fn tables(mut field: El, text: &str, tables: Vec<std::ops::Range<usize>>, p: &Palette) -> El {
+    if tables.is_empty() {
         return field;
     }
-    for (i, d) in l.diagrams.into_iter().enumerate() {
+    // Rycast's table, a little tighter so a table reads as part of the note's lines.
+    let style = rymi_ui::markdown::style(p).table_cell_padding(12.0, 7.0);
+    for (i, t) in tables.into_iter().enumerate() {
+        let table = Markdown::new(&text[t.clone()]).render(&style).key(format!("table-{i}"));
+        field = field.line_widget_auto(t.start.saturating_sub(1), table);
+    }
+    field
+}
+
+/// Each ```` ```mermaid ```` block off the cursor drawn as its diagram
+/// ([`rymi_ui::markdown::diagram`], Rune's native renderer) under the line before it, its fences
+/// and source concealed, as a table's are; a diagram Rune can't draw shows as a code block.
+fn diagrams(mut field: El, text: &str, diagrams: Vec<rymi_notes::live::Diagram>, p: &Palette) -> El {
+    for (i, d) in diagrams.into_iter().enumerate() {
         let src = &text[d.source.clone()];
         let el = rune_kit::mermaid::render_with_hover(src, &rymi_ui::markdown::diagram(p), rune_kit::mermaid::Hover::Off, p.accent)
             .unwrap_or_else(|| Markdown::new(&text[d.bytes.clone()]).render(&rymi_ui::markdown::style(p)))
             .key(format!("diagram-{i}"));
         field = field.line_widget_auto(d.bytes.start.saturating_sub(1), col().w_full().py(6.0).child(el));
     }
-    // Rycast's table, a little tighter so a table reads as part of the note's lines.
-    let style = rymi_ui::markdown::style(p).table_cell_padding(12.0, 7.0);
-    for (i, t) in l.tables.into_iter().enumerate() {
-        let table = Markdown::new(&text[t.clone()]).render(&style).key(format!("table-{i}"));
-        field = field.line_widget_auto(t.start.saturating_sub(1), table);
+    field
+}
+
+/// The pictures on the clipboard, if it holds any: image files copied in a file manager, else
+/// an image. Text with neither pastes as text.
+fn pasted(content: &rune::ClipboardContent) -> Option<Pasted> {
+    let files: Vec<_> = content.files().iter().filter(|f| rymi_notes::attach::image_ext(f).is_some()).cloned().collect();
+    if !files.is_empty() {
+        return Some(Pasted::Files(files));
+    }
+    content.image().map(|i| Pasted::Png(i.png().to_vec()))
+}
+
+/// Each image line's picture in a widget under its line ([`rymi_notes::live::Picture`]), its
+/// source concealed off the cursor's line. Until it decodes, or when it can't, its alt text (or
+/// source) stands in.
+fn pictures<S: EditorHost + 'static>(s: &S, mut field: El, images: Vec<rymi_notes::live::Picture>, p: &Palette) -> El {
+    for (i, pic) in images.into_iter().enumerate() {
+        let image = s.picture(&pic.src);
+        let shown = image.as_ref().filter(|i| i.is_ready() && i.error().is_none()).and_then(|i| Some((i.size()?, i)));
+        let child = match shown {
+            Some((size, image)) => widgets::picture(image, size),
+            None => {
+                let failed = image.as_ref().is_none_or(|i| i.error().is_some());
+                widgets::missing_picture(if pic.alt.is_empty() { &pic.src } else { &pic.alt }, failed, p)
+            }
+        };
+        field = field.line_widget_auto(pic.at, child.key(format!("picture-{i}")));
     }
     field
 }

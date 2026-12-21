@@ -130,6 +130,11 @@ pub fn parse(args: &[String]) -> Result<Option<Parsed>, String> {
             let note = take_flag(&mut words, "--note")?;
             Command::Append { note, text: text_or_stdin(&words, false)? }
         }
+        "attach" => {
+            let note = take_flag(&mut words, "--note")?;
+            let file = rest(&words).ok_or("attach which image file?")?;
+            Command::Attach { note, path: rymi_platform::expand_path(&file).display().to_string() }
+        }
         "open" => Command::Open { note: rest(&words).ok_or("open which note?")? },
         "rename" => {
             let note = take_flag(&mut words, "--note")?;
