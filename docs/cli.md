@@ -16,6 +16,7 @@ Every action in the app is also a command, so anything a person can do an agent 
 | `rymi new [--title <title>] [text…\|-]` | Creates a note (Untitled, titled by its first line, unless --title) and shows it if rymi runs. `-` reads stdin. | `rymi new --title Ideas "# Ideas"` | no |
 | `rymi write [--note <note>] [text…\|-]` | Replaces a note's text; with no text, reads stdin. | `rymi write --note Ideas "# Ideas"` | no |
 | `rymi append [--note <note>] [text…\|-]` | Adds text on a new line at the end of a note. | `rymi append --note Groceries "- [ ] eggs"` | no |
+| `rymi attach [--note <note>] <image file>` | Copies an image into the notes folder's attachments/ and adds it (`![](attachments/…)`) on a new line at the end of a note: what pasting an image does. | `rymi attach --note Ideas sketch.png` | no |
 | `rymi open <note…>` | Shows a note in the window. | `rymi open Groceries` | yes |
 | `rymi rename [--note <note>] <title…>` | Renames a note (its file). | `rymi rename --note Untitled "Weekend plans"` | no |
 | `rymi delete [note…]` | Moves a note to the trash (the notes folder's .trash/). | `rymi delete Groceries` | no |

@@ -150,3 +150,19 @@ pub fn empty_state(icon: &'static rune::Icon, title: &str, description: &str, p:
 pub fn rule(p: &Palette) -> El {
     el().h(1.0).w_full().fill(p.separator)
 }
+
+/// A note's picture, as Rycast's Markdown draws an image: at its size in points (pixels over
+/// two: a Retina screenshot shows as it did on screen) up to the text's width, rounded, with a
+/// little room above and below.
+pub fn picture(image: &rune::Image, [w, h]: [u32; 2]) -> El {
+    let ratio = w.max(1) as f32 / h.max(1) as f32;
+    col().w_full().py(metrics::PICTURE_GAP).child(el().role("image").w_full().max_w((w as f32 / 2.0).max(1.0)).aspect_ratio(ratio).pixels(image.pixels()).radius(metrics::PICTURE_RADIUS))
+}
+
+/// A picture that isn't showing: still decoding, or `failed` (missing, or not an image). Its
+/// label is the image's alt text, or its source.
+pub fn missing_picture(label: &str, failed: bool, p: &Palette) -> El {
+    let ink = if failed { p.tertiary_text } else { p.secondary_text };
+    let words = if failed { format!("Can't show {label}") } else { label.to_owned() };
+    row().w_full().py(metrics::PICTURE_GAP).gap(6.0).center_y().child(icons::draw(icons::IMAGE, 16.0, ink)).child(text(words).font(type_::BAR).color(ink).truncate())
+}

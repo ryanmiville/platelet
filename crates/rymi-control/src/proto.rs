@@ -75,6 +75,9 @@ pub enum Command {
     Write { note: Option<String>, text: String },
     /// Adds a line (or lines) at the end of a note.
     Append { note: Option<String>, text: String },
+    /// Copies an image file into the notes folder's `attachments/` and adds its image line at
+    /// the end of a note. `path` is absolute (the CLI makes it so).
+    Attach { note: Option<String>, path: String },
     /// Shows a note in the window.
     Open { note: String },
     Rename { note: Option<String>, title: String },

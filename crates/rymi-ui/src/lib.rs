@@ -92,6 +92,9 @@ pub mod metrics {
     pub const FOOT_HEIGHT: f32 = BAR_HEIGHT + 2.0 * BAR_INSET;
     /// The note's margins.
     pub const PAGE_PADDING: f32 = 24.0;
+    /// Room above and below a picture in a note, and its corners.
+    pub const PICTURE_GAP: f32 = 8.0;
+    pub const PICTURE_RADIUS: f32 = 6.0;
     /// The switcher's width and its list's tallest.
     pub const SWITCHER_WIDTH: f32 = 460.0;
     pub const SWITCHER_LIST_MAX: f32 = 340.0;
