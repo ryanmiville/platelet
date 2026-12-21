@@ -31,9 +31,9 @@ run --version
 version=$(head -n 1 "$home/log")
 [ -n "$version" ] || fail "\`rymi --version\` printed nothing"
 
-for scene in preview edit; do
+for scene in note insert; do
   run --snap "$home/$scene.png" --scene "$scene"
   size=$(wc -c <"$home/$scene.png" 2>/dev/null || echo 0)
   [ "$size" -gt 10000 ] || fail "the $scene scene drew no picture ($size bytes)"
 done
-echo "smoke: $version starts, and draws the preview and the editor headless"
+echo "smoke: $version starts, and draws a note and Insert mode headless"
