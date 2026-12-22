@@ -1,0 +1,43 @@
+namespace notes.merge
+
+/// A short text of a few distinct lines, so generated edits often meet.
+priv fn draw_text(mut t: std.Tape) -> str {
+    let out = ""
+    for _ in 0..t.pick(7) {
+        out.push(match t.pick(5) { 0 => "a", 1 => "bb", 2 => "é", 3 => "", _ => "c d" })
+        if t.pick(4) != 0 { out.push("\n") }
+    }
+    out
+}
+
+test "a diff applied to its base is the new text" {
+    verify.property(seed: 11, trials: 400) { mut t =>
+        let a = draw_text(mut t)
+        let b = draw_text(mut t)
+        apply(a, diff(a, b)) == b
+    }
+}
+
+test "a merge is the same whichever side goes first" {
+    verify.property(seed: 12, trials: 400) { mut t =>
+        let base = draw_text(mut t)
+        let mine = draw_text(mut t)
+        let theirs = draw_text(mut t)
+        let one = try { apply(mine, merge(base, mine, theirs)?) } catch { Clash {} => return true }
+        let two = try { apply(theirs, merge(base, theirs, mine)?) } catch { Clash {} => return false }
+        one == two
+    }
+}
+
+test "merging what you typed with an agent's edit" {
+    let base = "# Trip\n\n- cabin\n- car\n"
+    let typed = "# Ski trip\n\n- cabin\n- car\n"
+    let agent = "# Trip\n\n- cabin\n- tent\n- car\n"
+    assert apply(typed, merge(base, typed, agent)?) == "# Ski trip\n\n- cabin\n- tent\n- car\n"
+    let clash = try { let _ = merge(base, typed, "# Snow trip\n\n- cabin\n- car\n")?; false } catch { Clash {} => true }
+    assert clash
+}
+
+test "versions match the Rust app's" {
+    assert version("") == "9ce484222325"
+}

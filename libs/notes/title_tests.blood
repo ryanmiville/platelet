@@ -1,0 +1,11 @@
+namespace notes.title
+
+test "titles" {
+    assert is_untitled("Untitled") && is_untitled("Untitled 2") && !is_untitled("Untitled x") && !is_untitled("Untitled2")
+    assert derived("\n---\n# **Hello** [there](http://x.y)!\n") == .Some("Hello there!")
+    assert derived("- [ ] buy `milk`") == .Some("buy milk")
+    assert derived("1. > one") == .Some("one")
+    assert derived("  \n```\n```\n") is .None
+    assert sanitize(" ..a/b:c ") == .Some("a b c") && sanitize("...") is .None
+    assert of_file("/a/rycast/README.md") == "rycast/README.md"
+}

@@ -1,0 +1,68 @@
+/// Pictures in notes: a pasted image (or an image file given to `rymi-blood attach`) is saved
+/// into the notes folder's `attachments/` and the note gets a Markdown image line,
+/// `![](attachments/…)`, relative to the note so any Markdown editor opening the folder shows it
+/// too. A Markdown file opened from outside the folder keeps its pictures beside it.
+namespace notes
+
+/// The folder inside the notes folder that holds the pictures.
+pub const ATTACHMENTS: str = "attachments"
+
+/// The image types a note can hold, by extension.
+const IMAGES: [str; 9] = ["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "tiff", "svg"]
+
+/// `path`'s extension, lowercased, when it names an image a note can hold.
+pub fn image_ext(path: str) -> Option<str> {
+    let ext = std.text.ascii_lower_str(std.path.extension(path) ?? "")
+    for known in IMAGES {
+        if ext == known { return .Some(ext) }
+    }
+    .None
+}
+
+/// The Markdown line that shows the picture at `rel` (a path from the notes folder).
+pub fn image_line(rel: str) -> str {
+    // `<…>` keeps a path with spaces or parentheses one link (CommonMark).
+    if rel.contains(" ") || rel.contains("(") || rel.contains(")") { "![](<$rel>)" } else { "![]($rel)" }
+}
+
+/// A pasted picture's file name: `pasted-20261221-191346.png`, from the wall clock (UTC).
+pub fn pasted_name(now_ms: u64, ext: str) -> str {
+    let t = std.time.utc(std.time.Timestamp { ns: now_ms.to_i64() * 1_000_000 })
+    let s = "pasted-"
+    pad(mut s, t.date.year.to_u64(), 4)
+    pad(mut s, t.date.month.to_u64(), 2)
+    pad(mut s, t.date.day.to_u64(), 2)
+    s.push("-")
+    pad(mut s, t.time.hour.to_u64(), 2)
+    pad(mut s, t.time.minute.to_u64(), 2)
+    pad(mut s, t.time.second.to_u64(), 2)
+    s.push(".$ext")
+    s
+}
+
+priv fn pad(mut s: str, n: u64, width: u64) { s.push_u64_pad_start(n, width, std.text.Char('0')) }
+
+/// Saves `bytes` as `attachments/<name>` (`name 2.png`, … when one exists), returning the path
+/// from the note's folder, for [[image_line]].
+pub fn Store.attach(s: Store, id: str, name: str, bytes: [u8]) -> str needs { std.sys.Fs } fails { Error } {
+    let name = name.replace("/", "-").replace("\\", "-").replace("\0", "-")
+    if !is_name(name) { fail .Invalid("“$name” can't be an attachment's name") }
+    let dir = std.path.join(s.folder(id), ATTACHMENTS)
+    let ext = std.path.extension(name) ?? ""
+    let stem = if ext.is_empty() { name.clone() } else { name[..name.len() - ext.len() - 1].clone() }
+    let file = name.clone()
+    let n: u64 = 2
+    while is_file(std.path.join(dir, file)) {
+        file = if ext.is_empty() { "$stem $n" } else { "$stem $n.$ext" }
+        n += 1
+    }
+    save_file(std.path.join(dir, file), bytes)?
+    "$ATTACHMENTS/$file"
+}
+
+/// Copies the image file at `from` into `attachments/`, keeping its name.
+pub fn Store.attach_file(s: Store, id: str, from: str) -> str needs { std.sys.Fs } fails { Error } {
+    if image_ext(from).is_none() { fail .Invalid("$from isn't an image (png, jpg, gif, webp, svg…)") }
+    let bytes = try { std.sys.Fs.read(from)? } catch { e => fail io("read", e) }
+    s.attach(id, std.path.file_name(from) ?? "image.png", bytes)?
+}

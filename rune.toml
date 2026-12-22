@@ -1,8 +1,0 @@
-# `rune dev` (rune-cli): live-patches function bodies in apps/desktop/src (subsecond patches only the app crate) while the app keeps its
-# state; any other edit rebuilds and relaunches. See scripts/dev.sh.
-[dev]
-package = "rymi-desktop"
-bin = "rymi"
-features = ["hot"]
-patch = ["src/**/*.rs"]
-interactive = false
