@@ -140,7 +140,7 @@ pub fn Canvas.words(mut c: Canvas, m: Words, x: f32, y: f32, of: Type, ink: Ink,
         for p in row.pieces {
             // Code inside prose sits on a chip, as it does in the note.
             if p.code && !m.whole { c.card(left + p.x - 2.5, line - p.font.size, p.w + 5.0, p.font.size * 1.35, 3.0, .Some(.Note), .None) }
-            c.marks.push(.Label { text: p.text.clone(), x: left + p.x, y: line, w: p.w, font: p.font, ink })
+            c.labels.push(.Label { text: p.text.clone(), x: left + p.x, y: line, w: p.w, font: p.font, ink })
         }
     }
 }
