@@ -14,9 +14,13 @@ pub fn write<Msg>(mut v: ui.View<Msg>, text: str, x: f32, y: f32, w: f32, f: pag
 /// `text` on one line, its middle at `mid`.
 pub fn words<Msg>(mut v: ui.View<Msg>, x: f32, mid: f32, text: str, f: page.Font, color: ui.Color) -> f32 needs { page.Type } {
     let w = page.Type.width(text, f)
-    write(mut v, text, x, mid + f.rise(), w, f, color)
+    // Halfway between two pixels, the upper one.
+    write(mut v, text, x, mid + f.rise(lead(f)) - 0.01, w, f, color)
     w
 }
+
+/// How tall a line of the window's own words is, to its type: tighter than a note's.
+priv fn lead(f: page.Font) -> f32 { if f == BODY { LINE / BODY.size } else if f == CAPTION { SMALL_LINE / CAPTION.size } else { 1.25 } }
 
 /// A small label in a tinted capsule (the Vim mode), its letters spaced out.
 pub fn badge<Msg>(mut v: ui.View<Msg>, x: f32, mid: f32, label: str, ink: ui.Color, p: Palette) -> f32 needs { page.Type } {
@@ -66,7 +70,7 @@ pub fn wrap(text: str, w: f32, f: page.Font) -> Vec<str> needs { page.Type } {
 }
 
 /// The colour under the pointer on a row: a faint neutral wash.
-pub fn hovered(p: Palette) -> ui.Color { p.faint(0.5) }
+pub fn hovered(p: Palette) -> ui.Color { p.film(0.5) }
 
 // ---- Keycaps ----
 

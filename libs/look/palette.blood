@@ -96,7 +96,7 @@ pub fn Palette.on(p: Palette, surface: ui.Color) -> Palette {
 }
 
 /// The controls' fill at `part` of its strength.
-pub fn Palette.faint(p: Palette, part: f32) -> ui.Color { over(p.washes.control, std.f32.min(p.washes.control.a * part, 1.0), p.under) }
+pub fn Palette.film(p: Palette, part: f32) -> ui.Color { over(p.washes.control, std.f32.min(p.washes.control.a * part, 1.0), p.under) }
 
 /// `c` at `alpha` over the window.
 pub fn Palette.tint(p: Palette, c: ui.Color, alpha: f32) -> ui.Color { over(c, alpha, p.under) }
