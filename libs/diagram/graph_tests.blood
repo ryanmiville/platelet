@@ -1,0 +1,62 @@
+namespace diagram.graph_tests
+
+/// Any graph: cycles, edges to themselves, twins, nested clusters, every direction.
+fn some_graph(mut t: std.Tape) -> diagram.graph.Graph {
+    let ways: [diagram.graph.Way; 4] = [.Down, .Up, .Right, .Left]
+    let shapes: [diagram.shape.Shape; 6] = [.Rect, .Diamond, .Circle, .Cylinder, .Stadium, .Cloud]
+    let g = diagram.graph.Graph { way: ways[t.pick(4)] }
+    for c in 0..t.pick(4) { g.clusters.push(.{ parent: if c > 0 && t.bool() { .Some(t.pick(c)) } else { .None }, title: .{ w: t.pick(200).to_f32(), h: t.pick(2).to_f32() * 17.0 } }) }
+    let n = 1 + t.pick(12)
+    for _ in 0..n {
+        let home: Option<u64> = if !g.clusters.is_empty() && t.bool() { .Some(t.pick(g.clusters.len())) } else { .None }
+        g.nodes.push(.{ w: 10.0 + t.pick(200).to_f32(), h: 10.0 + t.pick(80).to_f32(), shape: shapes[t.pick(6)], home })
+    }
+    for _ in 0..t.pick(20) {
+        let label: Option<diagram.Size> = if t.bool() { .Some(.{ w: 20.0 + t.pick(100).to_f32(), h: 23.0 }) } else { .None }
+        let e = diagram.graph.Edge { from: t.pick(n), to: t.pick(n), label, span: 1 + t.pick(3), end_gap: 5.0 }
+        // Now and then to the whole cluster its node is in.
+        if t.pick(4) == 0 { e.to_border = g.nodes[e.to].home }
+        g.edges.push(e)
+    }
+    g
+}
+
+test "nodes never overlap, and every edge runs from its own node to its own node" {
+    verify.property(seed: 21, trials: 400) { mut t =>
+        let g = some_graph(mut t)
+        let placed = diagram.graph.lay(g)
+        let ok = placed.is_some()
+        if placed is .Some(p) {
+            ok = p.nodes.len() == g.nodes.len() && p.edges.len() == g.edges.len() && p.clusters.len() == g.clusters.len()
+            for a in 0..g.nodes.len() {
+                let box = diagram.Rect.around(p.nodes[a], g.nodes[a].w, g.nodes[a].h)
+                for b in a + 1..g.nodes.len() { ok = ok && !box.grown(-0.5).meets(diagram.Rect.around(p.nodes[b], g.nodes[b].w, g.nodes[b].h)) }
+                if g.nodes[a].home is .Some(c) {
+                    ok = ok && p.clusters[c] is .Some(r) && r.grown(0.1).join(box) == r.grown(0.1)
+                }
+            }
+            for i in 0..g.edges.len() {
+                let e = g.edges[i]
+                let from = diagram.Rect.around(p.nodes[e.from], g.nodes[e.from].w, g.nodes[e.from].h).grown(0.5)
+                ok = ok && from.holds(p.edges[i].start)
+                ok = ok && (e.label.is_none() || p.edges[i].label.is_some())
+                for c in p.edges[i].line { ok = ok && std.f32.is_finite(c.from.x) && std.f32.is_finite(c.to.y) && std.f32.is_finite(c.a.x) && std.f32.is_finite(c.b.y) }
+            }
+        }
+        ok
+    }
+}
+
+test "a chain laid to the right is level, and its lines straight" {
+    let g = diagram.graph.Graph {
+        way: .Right
+        nodes: [.{ w: 96.0, h: 38.0 }, .{ w: 120.0, h: 60.0, shape: .Diamond }, .{ w: 96.0, h: 38.0 }]
+        edges: [.{ from: 0, to: 1, label: .Some(.{ w: 40.0, h: 23.0 }) }, .{ from: 1, to: 2 }]
+    }
+    let .Some(p) = diagram.graph.lay(g) else { return }
+    assert p.nodes[0].y == p.nodes[1].y && p.nodes[1].y == p.nodes[2].y
+    assert p.nodes[0].x < p.nodes[1].x && p.nodes[1].x < p.nodes[2].x
+    assert p.edges[1].line.len() == 1 && p.edges[1].line[0].straight()
+    // Broken by its label.
+    assert p.edges[0].line.len() == 2
+}

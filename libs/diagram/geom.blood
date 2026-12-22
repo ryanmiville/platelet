@@ -1,0 +1,172 @@
+/// Points, boxes and curves, as the diagrams use them. `y` runs down.
+namespace diagram
+
+@derive(Copy, Eq, Show)
+pub struct Size { pub w: f32 = 0.0, pub h: f32 = 0.0 }
+
+@derive(Copy, Eq, Show)
+pub struct Rect { pub x0: f32, pub y0: f32, pub x1: f32, pub y1: f32 }
+
+/// A cubic curve from `from` to `to`.
+@derive(Copy, Eq, Show)
+pub struct Cubic { pub from: Pt, pub a: Pt, pub b: Pt, pub to: Pt }
+
+pub fn Pt.far(p: Pt, q: Pt) -> f32 { std.f32.sqrt((q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y)) }
+
+/// The point `t` of the way to `q`.
+pub fn Pt.toward(p: Pt, q: Pt, t: f32) -> Pt { pt(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t) }
+
+/// `p` moved `by` along `way`, a unit direction.
+pub fn Pt.along(p: Pt, way: Pt, by: f32) -> Pt { pt(p.x + way.x * by, p.y + way.y * by) }
+
+/// The unit direction from `p` to `q`.
+pub fn Pt.facing(p: Pt, q: Pt) -> Pt {
+    let d = std.f32.max(p.far(q), 0.000_001)
+    pt((q.x - p.x) / d, (q.y - p.y) / d)
+}
+
+/// `x` between `lo` and `hi`; `hi` wins when they cross.
+pub fn within(x: f32, lo: f32, hi: f32) -> f32 { std.f32.min(std.f32.max(x, lo), hi) }
+
+pub fn Rect.around(c: Pt, w: f32, h: f32) -> Rect { Rect { x0: c.x - w / 2.0, y0: c.y - h / 2.0, x1: c.x + w / 2.0, y1: c.y + h / 2.0 } }
+
+pub fn Rect.w(r: Rect) -> f32 { r.x1 - r.x0 }
+
+pub fn Rect.h(r: Rect) -> f32 { r.y1 - r.y0 }
+
+pub fn Rect.mid(r: Rect) -> Pt { pt((r.x0 + r.x1) / 2.0, (r.y0 + r.y1) / 2.0) }
+
+pub fn Rect.grown(r: Rect, by: f32) -> Rect { Rect { x0: r.x0 - by, y0: r.y0 - by, x1: r.x1 + by, y1: r.y1 + by } }
+
+pub fn Rect.join(r: Rect, o: Rect) -> Rect {
+    Rect { x0: std.f32.min(r.x0, o.x0), y0: std.f32.min(r.y0, o.y0), x1: std.f32.max(r.x1, o.x1), y1: std.f32.max(r.y1, o.y1) }
+}
+
+/// Whether the two share a point, edges included.
+pub fn Rect.meets(r: Rect, o: Rect) -> bool { r.x0 <= o.x1 && r.x1 >= o.x0 && r.y0 <= o.y1 && r.y1 >= o.y0 }
+
+pub fn Rect.holds(r: Rect, p: Pt) -> bool { p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 && p.y <= r.y1 }
+
+/// Whether `p` is inside the polygon (even-odd).
+pub fn inside(poly: Vec<Pt>, p: Pt) -> bool {
+    let odd = false
+    for i in 0..poly.len() {
+        let (a, b) = (poly[i], poly[(i + 1) % poly.len()])
+        if (a.y > p.y) != (b.y > p.y) && p.x < a.x + (b.x - a.x) * (p.y - a.y) / (b.y - a.y) { odd = !odd }
+    }
+    odd
+}
+
+/// How far `p` is from the line between `a` and `b`.
+pub fn Pt.off(p: Pt, a: Pt, b: Pt) -> f32 {
+    let (dx, dy) = (b.x - a.x, b.y - a.y)
+    let long = dx * dx + dy * dy
+    let t: f32 = if long < 0.000_001 { 0.0 } else { within(((p.x - a.x) * dx + (p.y - a.y) * dy) / long, 0.0, 1.0) }
+    p.far(pt(a.x + dx * t, a.y + dy * t))
+}
+
+pub fn ellipse(c: Pt, rx: f32, ry: f32) -> Vec<Pt> {
+    let out = arc(c, rx, ry, 0.0, 360.0, 48)
+    let _ = out.try_pop()
+    out
+}
+
+/// A box with round corners, as a polygon.
+pub fn rounded(r: Rect, radius: f32) -> Vec<Pt> {
+    let k = std.f32.max(std.f32.min(radius, std.f32.min(r.w(), r.h()) / 2.0), 0.0)
+    if k < 0.5 { return [pt(r.x0, r.y0), pt(r.x1, r.y0), pt(r.x1, r.y1), pt(r.x0, r.y1)] }
+    let out: Vec<Pt> = []
+    out.append_copy(arc(pt(r.x1 - k, r.y0 + k), k, k, -90.0, 0.0, 6))
+    out.append_copy(arc(pt(r.x1 - k, r.y1 - k), k, k, 0.0, 90.0, 6))
+    out.append_copy(arc(pt(r.x0 + k, r.y1 - k), k, k, 90.0, 180.0, 6))
+    out.append_copy(arc(pt(r.x0 + k, r.y0 + k), k, k, 180.0, 270.0, 6))
+    out
+}
+
+/// The straight line from `from` to `to`, as a curve.
+pub fn Cubic.line(from: Pt, to: Pt) -> Cubic { Cubic { from, a: from.toward(to, 1.0 / 3.0), b: from.toward(to, 2.0 / 3.0), to } }
+
+pub fn Cubic.straight(c: Cubic) -> bool { c.a.off(c.from, c.to) < 0.05 && c.b.off(c.from, c.to) < 0.05 }
+
+pub fn Cubic.at(c: Cubic, t: f32) -> Pt {
+    let u = 1.0 - t
+    let (k0, k1, k2, k3) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t)
+    pt(k0 * c.from.x + k1 * c.a.x + k2 * c.b.x + k3 * c.to.x, k0 * c.from.y + k1 * c.a.y + k2 * c.b.y + k3 * c.to.y)
+}
+
+/// How many lines draw it to the eye: one for about every three points of its length.
+pub fn Cubic.steps(c: Cubic) -> u64 {
+    if c.straight() { return 1 }
+    within(std.f32.ceil((c.from.far(c.a) + c.a.far(c.b) + c.b.far(c.to)) / 3.0), 8.0, 96.0).to_u64()
+}
+
+/// The part of it from `t0` to `t1`.
+pub fn Cubic.part(c: Cubic, t0: f32, t1: f32) -> Cubic {
+    let (from, to) = (c.at(t0), c.at(t1))
+    let third = (t1 - t0) / 3.0
+    let (d0, d1) = (c.slope(t0), c.slope(t1))
+    Cubic { from, a: pt(from.x + d0.x * third, from.y + d0.y * third), b: pt(to.x - d1.x * third, to.y - d1.y * third), to }
+}
+
+priv fn Cubic.slope(c: Cubic, t: f32) -> Pt {
+    let u = 1.0 - t
+    let (k0, k1, k2) = (3.0 * u * u, 6.0 * u * t, 3.0 * t * t)
+    pt(k0 * (c.a.x - c.from.x) + k1 * (c.b.x - c.a.x) + k2 * (c.to.x - c.b.x), k0 * (c.a.y - c.from.y) + k1 * (c.b.y - c.a.y) + k2 * (c.to.y - c.b.y))
+}
+
+/// What is left of the curves outside `r`, cut where they cross its edge.
+pub fn cut(all: Vec<Cubic>, r: Rect) -> Vec<Cubic> {
+    let out: Vec<Cubic> = []
+    for c in all {
+        let bounds = Rect { x0: std.f32.min(c.from.x, c.to.x), y0: std.f32.min(c.from.y, c.to.y), x1: std.f32.max(c.from.x, c.to.x), y1: std.f32.max(c.from.y, c.to.y) }
+        let reach = Rect { x0: std.f32.min(c.a.x, c.b.x), y0: std.f32.min(c.a.y, c.b.y), x1: std.f32.max(c.a.x, c.b.x), y1: std.f32.max(c.a.y, c.b.y) }
+        if !bounds.join(reach).meets(r) {
+            out.push(c)
+            continue
+        }
+        let n = c.steps()
+        let kept: f32 = 0.0
+        let clear = false
+        for i in 0..n {
+            let (t0, t1) = (i.to_f32() / n.to_f32(), (i + 1).to_f32() / n.to_f32())
+            let .Some(hit) = r.span_of(c.at(t0), c.at(t1)) else { continue }
+            let (enter, leave) = (t0 + (t1 - t0) * hit.0, t0 + (t1 - t0) * hit.1)
+            if enter > kept + 0.000_1 { out.push(c.part(kept, enter)) }
+            kept = leave
+            clear = true
+        }
+        if !clear { out.push(c) } else if kept < 0.999_9 { out.push(c.part(kept, 1.0)) }
+    }
+    out
+}
+
+/// The part of the line from `a` to `b` that is inside, as a range of the way along it.
+priv fn Rect.span_of(r: Rect, a: Pt, b: Pt) -> Option<(f32, f32)> {
+    let (dx, dy) = (b.x - a.x, b.y - a.y)
+    let sides: [(f32, f32); 4] = [(-dx, a.x - r.x0), (dx, r.x1 - a.x), (-dy, a.y - r.y0), (dy, r.y1 - a.y)]
+    let (t0, t1): (f32, f32) = (0.0, 1.0)
+    for i in 0..4 {
+        let (p, q) = sides[i]
+        if std.f32.abs(p) < 0.000_000_1 {
+            if q < 0.0 { return .None }
+        } else if p < 0.0 {
+            t0 = std.f32.max(t0, q / p)
+        } else {
+            t1 = std.f32.min(t1, q / p)
+        }
+    }
+    if t0 < t1 { .Some((t0, t1)) } else { .None }
+}
+
+/// A smooth curve through the points (Catmull and Rom's).
+pub fn through(p: Vec<Pt>) -> Vec<Cubic> {
+    let out: Vec<Cubic> = []
+    let n = p.len()
+    for i in 1..n {
+        let (a, b) = (p[i - 1], p[i])
+        let from = if i == 1 { pt(b.x - a.x, b.y - a.y) } else { pt((b.x - p[i - 2].x) / 2.0, (b.y - p[i - 2].y) / 2.0) }
+        let to = if i + 1 == n { pt(b.x - a.x, b.y - a.y) } else { pt((p[i + 1].x - a.x) / 2.0, (p[i + 1].y - a.y) / 2.0) }
+        out.push(.{ from: a, a: pt(a.x + from.x / 3.0, a.y + from.y / 3.0), b: pt(b.x - to.x / 3.0, b.y - to.y / 3.0), to: b })
+    }
+    out
+}

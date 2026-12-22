@@ -28,13 +28,18 @@ pub enum Ink {
     Rim { n: u64, alpha: f32 = 1.0 }
     /// Text on a `Series` colour.
     OnSeries { alpha: f32 = 1.0 }
-    /// The text's colour, faint: grid lines and shaded days.
+    /// The text's colour, faint: grid lines, shaded days, a label's chip.
     Faint { alpha: f32 }
     /// A journey's face, from 1 (red) to 5 (green), and its eyes and mouth.
     Mood { score: f32 }
     Features { alpha: f32 = 1.0 }
-    /// A colour the diagram's author gave, `0xrrggbbaa`.
+    /// The border at 70%, around a subgraph.
+    Frame
+    /// A colour the diagram's author gave, `0xrrggbbaa`, as it is.
     Given { rgba: u32 }
+    /// The same made to suit the palette: as a node's faint fill, and as a line or a border.
+    Tint { rgba: u32 }
+    Stroke { rgba: u32 }
 }
 
 @derive(Copy, Eq, Show)

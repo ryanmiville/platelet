@@ -1,0 +1,139 @@
+/// The curves through an edge's turns, and what they and a label keep clear of.
+namespace diagram.graph
+
+/// From `a` to `b`, leaving and arriving with the slopes `m0` and `m1` (`x` for each `y`).
+priv fn between(a: diagram.Pt, b: diagram.Pt, m0: f32, m1: f32) -> diagram.Cubic {
+    let dy = b.y - a.y
+    if m0 == 0.0 && m1 == 0.0 {
+        if std.f32.abs(b.x - a.x) < 0.25 { return diagram.Cubic.line(a, b) }
+        return diagram.Cubic { from: a, a: .{ x: a.x, y: a.y + dy / 2.0 }, b: .{ x: b.x, y: b.y - dy / 2.0 }, to: b }
+    }
+    diagram.Cubic { from: a, a: .{ x: a.x + m0 * dy / 3.0, y: a.y + dy / 3.0 }, b: .{ x: b.x - m1 * dy / 3.0, y: b.y - dy / 3.0 }, to: b }
+}
+
+/// The curve of edge `i` through its turns. It sweeps through those it only passes, unless that
+/// would touch something.
+fn Field.curve(f: Field, i: u64, turns: Vec<diagram.Pt>) -> Vec<diagram.Cubic> {
+    let slopes = slopes(turns)
+    let out: Vec<diagram.Cubic> = []
+    for k in 1..turns.len() {
+        if slopes[k - 1] == 0.0 && slopes[k] == 0.0 { continue }
+        if !f.keeps_clear(i, between(turns[k - 1], turns[k], slopes[k - 1], slopes[k])) {
+            slopes[k - 1] = 0.0
+            slopes[k] = 0.0
+        }
+    }
+    for k in 1..turns.len() { out.push(between(turns[k - 1], turns[k], slopes[k - 1], slopes[k])) }
+    out
+}
+
+/// How a curve that never turns back leans at each turn (Fritsch and Carlson's): not at all at its
+/// ends and where it changes direction.
+priv fn slopes(turns: Vec<diagram.Pt>) -> Vec<f32> {
+    let out: Vec<f32> = Vec.filled(turns.len(), 0.0)
+    for k in 1..std.num.max(turns.len(), 2) - 1 {
+        let (h0, h1) = (turns[k].y - turns[k - 1].y, turns[k + 1].y - turns[k].y)
+        let (d0, d1) = (lean(turns[k - 1], turns[k]), lean(turns[k], turns[k + 1]))
+        if h0 * h1 <= 0.0 || d0 * d1 <= 0.0 { continue }
+        let (w0, w1) = (2.0 * std.f32.abs(h1) + std.f32.abs(h0), std.f32.abs(h1) + 2.0 * std.f32.abs(h0))
+        out[k] = (w0 + w1) / (w0 / d0 + w1 / d1)
+    }
+    out
+}
+
+priv fn lean(a: diagram.Pt, b: diagram.Pt) -> f32 { if std.f32.abs(b.x - a.x) < 0.25 || std.f32.abs(b.y - a.y) < 0.000_1 { 0.0 } else { (b.x - a.x) / (b.y - a.y) } }
+
+/// Where the line crosses the rank coordinate `y`.
+fn x_at(line: Vec<diagram.Cubic>, y: f32) -> Option<f32> {
+    for c in line {
+        if (c.from.y - y) * (c.to.y - y) > 0.0 { continue }
+        let n = c.steps()
+        let a = c.from
+        for k in 1..=n {
+            let b = c.at(k.to_f32() / n.to_f32())
+            if (a.y - y) * (b.y - y) <= 0.0 && std.f32.abs(a.y - b.y) >= 0.000_01 { return .Some(a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y)) }
+            a = b
+        }
+    }
+    .None
+}
+
+/// Whether the plain curve from `a` to `b` touches nothing that edge `i` keeps off.
+fn Field.clear(f: Field, i: u64, a: diagram.Pt, b: diagram.Pt) -> bool { f.keeps_clear(i, between(a, b, 0.0, 0.0)) }
+
+priv fn Field.keeps_clear(f: Field, i: u64, c: diagram.Cubic) -> bool {
+    // Such a curve never leaves the box between its ends.
+    let bounds = diagram.Rect { x0: std.f32.min(c.from.x, c.to.x), y0: std.f32.min(c.from.y, c.to.y), x1: std.f32.max(c.from.x, c.to.x), y1: std.f32.max(c.from.y, c.to.y) }.grown(0.001)
+    let (from, to) = f.ends[i]
+    let boxes: Vec<diagram.Rect> = []
+    for l in f.labels {
+        if l.at.meets(bounds) && l.of != Option.Some(i) { boxes.push(l.at) }
+    }
+    for l in f.clusters {
+        if !l.at.meets(bounds) { continue }
+        let inside = if l.of is .Some(k) { f.stops[from].within.contains(k) || f.stops[to].within.contains(k) } else { false }
+        if !inside { boxes.push(l.at) }
+    }
+    let nodes: Vec<u64> = []
+    for v in 0..f.stops.len() {
+        if v != from && v != to && f.stops[v].at.grown(NODE_AIR).meets(bounds) { nodes.push(v) }
+    }
+    if boxes.is_empty() && nodes.is_empty() { return true }
+    let n = std.num.max(c.steps(), std.f32.ceil(c.from.far(c.to) / 3.0).to_u64())
+    if n > 4000 { return false }
+    for k in 0..=n {
+        let p = c.at(k.to_f32() / std.num.max(n, 1).to_f32())
+        for b in boxes {
+            if b.holds(p) { return false }
+        }
+        for v in nodes {
+            if !f.stops[v].off(p, NODE_AIR) { return false }
+        }
+    }
+    true
+}
+
+/// Whether `p` keeps `air` away from the outline.
+priv fn Stop.off(s: Stop, p: diagram.Pt, air: f32) -> bool {
+    if !s.at.grown(air).holds(p) { return true }
+    if diagram.inside(s.outline, p) { return false }
+    for i in 0..s.outline.len() {
+        if p.off(s.outline[i], s.outline[(i + 1) % s.outline.len()]) <= air { return false }
+    }
+    true
+}
+
+/// Whether the label of edge `i`, around `p`, is clear of every node, border and other label.
+fn Field.fits(f: Field, i: u64, p: diagram.Pt, size: diagram.Size) -> bool {
+    let r = diagram.Rect.around(p, size.w, size.h).grown(LABEL_AIR)
+    for s in f.stops {
+        if !s.cluster && s.at.meets(r) && s.under(r) { return false }
+    }
+    for c in f.clusters {
+        let b = c.at.grown(-CLUSTER_AIR)
+        let over = r.x0 < b.x1 && r.x1 > b.x0 && r.y0 < b.y1 && r.y1 > b.y0
+        if over && !(r.x0 >= b.x0 && r.x1 <= b.x1 && r.y0 >= b.y0 && r.y1 <= b.y1) { return false }
+    }
+    // Labels move one at a time from where they were packed: two moving toward each other could take
+    // the same room, so the other half of the way is kept for the one coming the other way.
+    let was = (f.packed[i] ?? p).x
+    let reach = size.w / 2.0 + std.f32.max(std.f32.abs(p.x - was), LABEL_AIR)
+    let swept = diagram.Rect { x0: p.x - reach, y0: r.y0, x1: p.x + reach, y1: r.y1 }
+    for l in f.labels {
+        if l.of == Option.Some(i) { continue }
+        if l.at.meets(if l.of.is_some() { swept } else { r }) { return false }
+    }
+    true
+}
+
+/// Whether the shape itself reaches into the box.
+priv fn Stop.under(s: Stop, r: diagram.Rect) -> bool {
+    let corners: [diagram.Pt; 5] = [.{ x: r.x0, y: r.y0 }, .{ x: r.x1, y: r.y0 }, .{ x: r.x1, y: r.y1 }, .{ x: r.x0, y: r.y1 }, r.mid()]
+    for c in corners {
+        if diagram.inside(s.outline, c) { return true }
+    }
+    for q in s.outline {
+        if r.holds(q) { return true }
+    }
+    false
+}

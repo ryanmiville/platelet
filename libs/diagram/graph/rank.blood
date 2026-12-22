@@ -1,0 +1,197 @@
+/// Which rank each node is on. Ranks are doubled: an edge spans at least two, so that its label has
+/// a rank to itself, and an edge that spans more is held by a point on every rank it passes.
+namespace diagram.graph
+
+/// The most points long edges may add before the graph is given up on.
+const MOST_BENDS: u64 = 3000
+
+@derive(Copy, Eq)
+enum Kind {
+    Node
+    /// A point an edge passes through.
+    Bend { edge: u64 }
+    /// The one its label is at.
+    Tag { edge: u64 }
+}
+
+/// Something with a place on a rank.
+struct Spot {
+    kind: Kind
+    rank: u64
+    size: diagram.Size
+    home: Option<u64>
+    /// Its neighbours on the rank before, and on the one after.
+    before: Vec<u64> = []
+    after: Vec<u64> = []
+}
+
+/// Whether it takes room of its own.
+fn Kind.solid(k: Kind) -> bool { k is .Node | .Tag { .. } }
+
+struct Ranked {
+    /// The nodes in their order, then the edges' points.
+    spots: Vec<Spot>
+    ranks: u64
+    /// Each edge's spots from its lower rank to its higher one.
+    ways: Vec<Vec<u64>>
+    /// Edges that run back up, turned round to break a cycle.
+    back: Vec<bool>
+}
+
+fn rank(p: Plan) -> Option<Ranked> {
+    let n = p.sizes.len()
+    let back = turned_back(p)
+    // Each edge's ends, the lower rank's first.
+    let ends: Vec<(u64, u64)> = []
+    let into: Vec<Vec<u64>> = Vec.filled(n, [])
+    let out_of: Vec<Vec<u64>> = Vec.filled(n, [])
+    for i in 0..p.links.len() {
+        let l = p.links[i]
+        let (a, b) = if back[i] { (l.to, l.from) } else { (l.from, l.to) }
+        ends.push((a, b))
+        if a != b {
+            out_of[a].push(i)
+            into[b].push(i)
+        }
+    }
+    let order = topological(ends, into, out_of)
+    let ranks: Vec<u64> = Vec.filled(n, 0)
+    sink(order, ends, into, p.links, mut ranks)
+    // A source sits right before what it leads to, not at the far end of a long edge.
+    for k in 0..order.len() {
+        let v = order[order.len() - 1 - k]
+        if !into[v].is_empty() || out_of[v].is_empty() { continue }
+        let least = std.u64.MAX
+        for i in out_of[v] { least = std.num.min(least, ranks[ends[i].1] - 2 * p.links[i].span) }
+        ranks[v] = least
+    }
+    if lift(p, ends, into, mut ranks) { sink(order, ends, into, p.links, mut ranks) }
+    let bends: u64 = 0
+    for e in ends {
+        if ranks[e.1] > ranks[e.0] { bends += ranks[e.1] - ranks[e.0] - 1 }
+    }
+    if bends > MOST_BENDS { return .None }
+
+    let spots: Vec<Spot> = []
+    for v in 0..n { spots.push(.{ kind: .Node, rank: ranks[v], size: p.sizes[v], home: p.homes[v] }) }
+    let ways: Vec<Vec<u64>> = []
+    for i in 0..ends.len() {
+        let (a, b) = ends[i]
+        let way: Vec<u64> = [a]
+        if a == b {
+            ways.push(way)
+            continue
+        }
+        let both = shared(p.around(p.homes[a]), p.around(p.homes[b]))
+        let home: Option<u64> = if both > 0 { .Some(p.around(p.homes[a])[both - 1]) } else { .None }
+        let mid = ranks[a] + (ranks[b] - ranks[a]) / 2
+        let last = a
+        for r in ranks[a] + 1..ranks[b] {
+            let id = spots.len()
+            let spot = Spot { kind: .Bend(i), rank: r, size: .{}, home, before: [last] }
+            if r == mid && p.links[i].label is .Some(size) {
+                spot.kind = .Tag(i)
+                spot.size = size
+            }
+            spots.push(spot)
+            spots[last].after.push(id)
+            way.push(id)
+            last = id
+        }
+        spots[last].after.push(b)
+        spots[b].before.push(last)
+        way.push(b)
+        ways.push(way)
+    }
+    let most: u64 = 0
+    for r in ranks { most = std.num.max(most, r + 1) }
+    Option.Some(Ranked { spots, ranks: most, ways, back })
+}
+
+/// The edges that lead back to a node still being walked from.
+priv fn turned_back(p: Plan) -> Vec<bool> {
+    let n = p.sizes.len()
+    let out: Vec<Vec<u64>> = Vec.filled(n, [])
+    for i in 0..p.links.len() {
+        if p.links[i].from != p.links[i].to { out[p.links[i].from].push(i) }
+    }
+    let back = Vec.filled(p.links.len(), false)
+    let seen = Vec.filled(n, false)
+    let open = Vec.filled(n, false)
+    for root in 0..n {
+        if seen[root] { continue }
+        seen[root] = true
+        open[root] = true
+        // Each node on the way here, and how many of its edges are done.
+        let stack: Vec<(u64, u64)> = [(root, 0)]
+        while stack.try_pop() is .Some(top) {
+            let (v, k) = top
+            if k >= out[v].len() {
+                open[v] = false
+                continue
+            }
+            stack.push((v, k + 1))
+            let w = p.links[out[v][k]].to
+            if open[w] {
+                back[out[v][k]] = true
+            } else if !seen[w] {
+                seen[w] = true
+                open[w] = true
+                stack.push((w, 0))
+            }
+        }
+    }
+    back
+}
+
+/// The nodes so that every edge runs from an earlier one to a later one.
+priv fn topological(ends: Vec<(u64, u64)>, into: Vec<Vec<u64>>, out_of: Vec<Vec<u64>>) -> Vec<u64> {
+    let waiting = [e.len() for e in into]
+    let ready: Vec<u64> = []
+    for k in 0..into.len() {
+        let v = into.len() - 1 - k
+        if waiting[v] == 0 { ready.push(v) }
+    }
+    let order: Vec<u64> = []
+    while ready.try_pop() is .Some(v) {
+        order.push(v)
+        for k in 0..out_of[v].len() {
+            let b = ends[out_of[v][out_of[v].len() - 1 - k]].1
+            waiting[b] -= 1
+            if waiting[b] == 0 { ready.push(b) }
+        }
+    }
+    order
+}
+
+/// Moves every node as far down as what leads to it asks.
+priv fn sink(order: Vec<u64>, ends: Vec<(u64, u64)>, into: Vec<Vec<u64>>, links: Vec<Link>, mut ranks: Vec<u64>) {
+    for v in order {
+        for i in into[v] { ranks[v] = std.num.max(ranks[v], ranks[ends[i].0] + 2 * links[i].span) }
+    }
+}
+
+/// A cluster starts where it is entered: a member nothing leads to ranks with the first one an edge
+/// from outside reaches, so a cluster that follows another sits after it, not beside its end.
+priv fn lift(p: Plan, ends: Vec<(u64, u64)>, into: Vec<Vec<u64>>, mut ranks: Vec<u64>) -> bool {
+    let entry: Vec<u64> = Vec.filled(p.groups.len(), std.u64.MAX)
+    for e in ends {
+        if e.0 == e.1 { continue }
+        for c in p.around(p.homes[e.1]) {
+            if !p.inside(p.homes[e.0], c) { entry[c] = std.num.min(entry[c], ranks[e.1]) }
+        }
+    }
+    let lifted = false
+    for v in 0..ranks.len() {
+        if !into[v].is_empty() { continue }
+        let to: u64 = 0
+        for c in p.around(p.homes[v]) {
+            if entry[c] != std.u64.MAX { to = std.num.max(to, entry[c]) }
+        }
+        if to > ranks[v] {
+            ranks[v] = to
+            lifted = true
+        }
+    }
+    lifted
+}

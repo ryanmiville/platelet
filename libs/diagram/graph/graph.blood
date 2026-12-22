@@ -1,0 +1,250 @@
+/// Lays out a graph in ranks, for every kind of diagram that is boxes and arrows: flowcharts,
+/// states, classes, entities, requirements, C4.
+///
+/// Give [[lay]] a [[Graph]]: nodes with their size, shape and the cluster they are in; edges by the
+/// index of the nodes they join, with the room their label needs; clusters with their title's size.
+/// Back comes where everything goes, in points from an origin that can be anywhere (the canvas
+/// moves a finished drawing to its corner): each node's centre, each cluster's box and its title's
+/// top left, and each edge's line as cubic curves, already broken where its label (and any other
+/// label or title) sits, with the tip and direction of an arrowhead at both ends.
+///
+///     let g = diagram.graph.Graph {
+///         way: .Right
+///         nodes: [.{ w: 96.0, h: 38.0 }, .{ w: 96.0, h: 38.0, shape: .Diamond }]
+///         edges: [.{ from: 0, to: 1, label: .Some(.{ w: 40.0, h: 24.0 }) }]
+///     }
+///     let .Some(placed) = diagram.graph.lay(g) else { return .None }
+///
+/// It is a Sugiyama layout, after Rune's `rune-mermaid/src/layout`, which this follows step by step:
+/// cycles are broken by turning edges round, ranks are the longest path (rank.blood), order within a
+/// rank is by barycentre sweeps that keep clusters together (order.blood), positions pull each
+/// node toward its neighbours (place.blood), and edges take one curve or one lane wherever that
+/// stays clear (route.blood, lanes.blood). Inside, `x` runs along a rank and `y` across them; only
+/// this file knows which way that is on screen.
+namespace diagram.graph
+
+/// Which way edges point.
+@derive(Copy, Eq, Show)
+pub enum Way { Down, Up, Right, Left }
+
+/// Whether ranks are side by side on screen.
+pub fn Way.level(w: Way) -> bool { w is .Right | .Left }
+
+pub struct Node {
+    pub w: f32
+    pub h: f32
+    /// What its edges meet.
+    pub shape: diagram.shape.Shape = .Rect
+    /// The innermost cluster it is in.
+    pub home: Option<u64> = .None
+}
+
+pub struct Edge {
+    pub from: u64
+    pub to: u64
+    /// The room its label takes, air included; the line breaks around it.
+    pub label: Option<diagram.Size> = .None
+    /// How many ranks it spans at least.
+    pub span: u64 = 1
+    /// How far its line stops short of either node, under an arrowhead.
+    pub start_gap: f32 = 0.0
+    pub end_gap: f32 = 0.0
+    /// The cluster whose border an end stops at, when it is drawn to a whole cluster: `from` or
+    /// `to` is then a member of it.
+    pub from_border: Option<u64> = .None
+    pub to_border: Option<u64> = .None
+}
+
+pub struct Cluster {
+    pub parent: Option<u64> = .None
+    /// Its title's size; none without one.
+    pub title: diagram.Size = .{}
+}
+
+pub struct Graph {
+    pub way: Way = .Down
+    pub nodes: Vec<Node> = []
+    pub edges: Vec<Edge> = []
+    pub clusters: Vec<Cluster> = []
+    /// Room between nodes side by side, between ranks, and around a cluster's members.
+    pub node_gap: f32 = 28.0
+    pub rank_gap: f32 = 48.0
+    pub pad: f32 = 14.0
+    /// How round a plain rectangle's corners are.
+    pub radius: f32 = 3.0
+    /// A sideways graph that is being laid out downward because it was too wide.
+    pub turned: bool = false
+}
+
+pub struct Placed {
+    /// Each node's centre.
+    pub nodes: Vec<diagram.Pt>
+    /// Each cluster's box; none for one without members.
+    pub clusters: Vec<Option<diagram.Rect>>
+    /// The top left of each cluster's title.
+    pub titles: Vec<diagram.Pt>
+    pub edges: Vec<Route>
+}
+
+pub struct Route {
+    /// What to draw, from the start to the end, in one piece or more.
+    pub line: Vec<diagram.Cubic>
+    /// Where a head at either end has its tip, and the unit direction it points.
+    pub start: diagram.Pt
+    pub start_way: diagram.Pt
+    pub end: diagram.Pt
+    pub end_way: diagram.Pt
+    /// The middle of its label.
+    pub label: Option<diagram.Pt>
+}
+
+/// The least room at a cluster title's sides, and above it.
+const TITLE_X: f32 = 12.0
+const TITLE_Y: f32 = 7.0
+
+/// The graph in the layout's own axes. Edges run from a lower rank to a higher one.
+struct Plan {
+    sizes: Vec<diagram.Size>
+    homes: Vec<Option<u64>>
+    links: Vec<Link>
+    groups: Vec<Group>
+    /// Each cluster's own line of clusters, outermost first, and an empty one for no cluster.
+    chains: Vec<Vec<u64>>
+    level: bool
+    turned: bool
+    gap: f32
+    rank_gap: f32
+    pad: f32
+}
+
+@derive(Copy)
+struct Link { from: u64, to: u64, label: Option<diagram.Size>, span: u64 }
+
+@derive(Copy)
+struct Group {
+    parent: Option<u64>
+    /// Extra room at its near side for its title, and the least it measures.
+    lead: diagram.Size
+    least: diagram.Size
+}
+
+/// The clusters around a node whose innermost is `home`, outermost first.
+fn Plan.around(p: Plan, home: Option<u64>) -> [u64] { p.chains[home ?? p.groups.len()] }
+
+/// Whether something whose innermost cluster is `home` is anywhere in cluster `c`.
+fn Plan.inside(p: Plan, home: Option<u64>, c: u64) -> bool { p.around(home).any({ k => k == c }) }
+
+/// How many clusters two lines of them share.
+fn shared(a: [u64], b: [u64]) -> u64 {
+    let n: u64 = 0
+    while n < a.len() && n < b.len() && a[n] == b[n] { n += 1 }
+    n
+}
+
+/// Where everything went, in the layout's axes.
+struct Laid {
+    nodes: Vec<diagram.Pt>
+    /// Each edge's points from its lower rank to its higher one; one point for an edge to itself.
+    paths: Vec<Vec<diagram.Pt>>
+    labels: Vec<Option<diagram.Pt>>
+    boxes: Vec<Option<diagram.Rect>>
+}
+
+/// Nothing comes back when long edges take more points than anyone could follow: such a chart is
+/// better left as its source.
+pub fn lay(g: Graph) -> Option<Placed> {
+    let p = plan(g)
+    let laid = place(p)?
+    let boxes: Vec<Option<diagram.Rect>> = []
+    for b in laid.boxes {
+        boxes.push(match b {
+            .Some(r) => .Some(if p.level { diagram.Rect { x0: r.y0, y0: r.x0, x1: r.y1, y1: r.x1 } } else { r })
+            .None => .None
+        })
+    }
+    let titles = titles(g, p.level, laid.paths, boxes)
+    let edges = route(g, p, laid, titles)
+    Option.Some(Placed { nodes: [turn(p.level, c) for c in laid.nodes], clusters: boxes, titles, edges })
+}
+
+/// A point of the layout on the screen, and back.
+fn turn(level: bool, p: diagram.Pt) -> diagram.Pt { if level { diagram.pt(p.y, p.x) } else { p } }
+
+fn lying(level: bool, s: diagram.Size) -> diagram.Size { if level { diagram.Size { w: s.h, h: s.w } } else { s } }
+
+priv fn plan(g: Graph) -> Plan {
+    let level = g.way.level()
+    let flip = g.way is .Up | .Left
+    let sizes: Vec<diagram.Size> = []
+    let homes: Vec<Option<u64>> = []
+    for n in g.nodes {
+        sizes.push(lying(level, .{ w: n.w, h: n.h }))
+        homes.push(n.home)
+    }
+    let links: Vec<Link> = []
+    for e in g.edges {
+        let label: Option<diagram.Size> = if e.label is .Some(s) { .Some(lying(level, s)) } else { .None }
+        links.push(.{ from: if flip { e.to } else { e.from }, to: if flip { e.from } else { e.to }, label, span: std.num.clamp(e.span, 1, 8) })
+    }
+    let groups: Vec<Group> = []
+    let chains: Vec<Vec<u64>> = []
+    for i in 0..g.clusters.len() {
+        let c = g.clusters[i]
+        let lead: f32 = if c.title.h > 0.0 { c.title.h + TITLE_Y } else { 0.0 }
+        let least: f32 = if c.title.w > 0.0 { c.title.w + 2.0 * TITLE_X } else { 0.0 }
+        groups.push(.{ parent: c.parent, lead: lying(level, .{ h: lead }), least: lying(level, .{ w: least }) })
+        let chain: Vec<u64> = [i]
+        let up = c.parent
+        while up is .Some(k) && chain.len() <= g.clusters.len() {
+            chain.push(k)
+            up = g.clusters[k].parent
+        }
+        chain.reverse()
+        chains.push(chain)
+    }
+    chains.push([])
+    Plan { sizes, homes, links, groups, chains, level, turned: g.turned, gap: g.node_gap, rank_gap: g.rank_gap, pad: g.pad }
+}
+
+/// Titles sit at the top left of their box, or just past the edges that run through there.
+priv fn titles(g: Graph, level: bool, paths: Vec<Vec<diagram.Pt>>, boxes: Vec<Option<diagram.Rect>>) -> Vec<diagram.Pt> {
+    let out: Vec<diagram.Pt> = []
+    for i in 0..g.clusters.len() {
+        let .Some(b) = boxes[i] else {
+            out.push(.{})
+            continue
+        }
+        let title = g.clusters[i].title
+        let y = b.y0 + TITLE_Y
+        let (lo, hi) = (b.x0 + TITLE_X, b.x1 - TITLE_X - title.w)
+        let through = crossings(paths, level, y + title.h / 2.0, b.x0, b.x1)
+        let spots: Vec<f32> = [lo]
+        for x in through { spots.push(x + 11.0) }
+        spots.push(hi)
+        let x = lo
+        for s in spots {
+            if s < lo - 0.5 || s > hi + 0.5 { continue }
+            if through.view_of().all({ e => e < s - 10.0 || e > s + title.w + 10.0 }) {
+                x = s
+                break
+            }
+        }
+        out.push(.{ x, y })
+    }
+    out
+}
+
+/// Where the paths cross the level line `y` on screen between `x0` and `x1`, left to right.
+priv fn crossings(paths: Vec<Vec<diagram.Pt>>, level: bool, y: f32, x0: f32, x1: f32) -> Vec<f32> {
+    let out: Vec<f32> = []
+    for path in paths {
+        for i in 1..path.len() {
+            let (a, b) = (turn(level, path[i - 1]), turn(level, path[i]))
+            if (a.y - y) * (b.y - y) > 0.0 || std.f32.abs(a.y - b.y) <= 0.001 { continue }
+            let x = a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y)
+            if x >= x0 && x <= x1 { out.push(x) }
+        }
+    }
+    out.sort()
+    out
+}
