@@ -86,8 +86,9 @@ pub fn exec(s: &mut App, command: &Command, tx: &mut Tx) -> Reply {
     reply
 }
 
-/// ⌘N: a new, empty note, in the editor in Insert mode.
+/// ⌘N: a new, empty note, in the editor in Insert mode. The switcher closes, so typing goes to it.
 pub fn new_note(s: &mut App, tx: &mut Tx) {
+    crate::surfaces::switcher::send(s, rymi_feature_switcher::Event::Close, tx);
     let reply = exec(s, &Command::New { title: None, text: String::new() }, tx);
     if reply.is_error() {
         eprintln!("rymi: {reply:?}");

@@ -235,7 +235,7 @@ pub fn dispatch(command: Command, paths: &Paths) -> Reply {
         other => return other,
     }
     match command {
-        Command::Show | Command::Toggle => return start_app(),
+        Command::Show | Command::Toggle => return start_app(&socket),
         ref c if c.needs_app() => return Reply::error(ErrorCode::NotRunning, "rymi isn't running: `rymi show` starts it"),
         _ => {}
     }
@@ -257,15 +257,25 @@ fn local(command: &Command, paths: &Paths) -> Reply {
     reply
 }
 
-/// Starts the app in the background (it shows its window when it starts).
-fn start_app() -> Reply {
+/// Starts the app in the background, then asks it to show its window once it listens: on macOS it
+/// starts hidden, waiting for the hotkey.
+fn start_app(socket: &std::path::Path) -> Reply {
     let exe = match std::env::current_exe() {
         Ok(e) => e,
         Err(e) => return Reply::error(ErrorCode::Failed, format!("can't find rymi's binary: {e}")),
     };
     match std::process::Command::new(exe).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn() {
-        Ok(_) => Reply::ok("started rymi"),
-        Err(e) => Reply::error(ErrorCode::Failed, format!("can't start rymi: {e}")),
+        Ok(_) => {}
+        Err(e) => return Reply::error(ErrorCode::Failed, format!("can't start rymi: {e}")),
+    }
+    let deadline = std::time::Instant::now() + transport::REPLY_TIMEOUT;
+    loop {
+        match transport::send(socket, Command::Show) {
+            Reply::Error { code: ErrorCode::NotRunning, .. } if std::time::Instant::now() < deadline => std::thread::sleep(std::time::Duration::from_millis(20)),
+            Reply::Error { code: ErrorCode::NotRunning, .. } => return Reply::error(ErrorCode::Timeout, "started rymi, but it isn't answering"),
+            reply if reply.is_error() => return reply,
+            _ => return Reply::ok("started rymi"),
+        }
     }
 }
 

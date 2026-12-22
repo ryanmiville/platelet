@@ -44,6 +44,8 @@ pub enum Event {
     Load { id: NoteId, text: String },
     /// There is no note to show.
     Clear,
+    /// The window was summoned: the note takes the keyboard.
+    Summoned,
     /// Vim keys from outside (`rymi keys`), through the user's mappings as if typed.
     Keys(Vec<Key>),
     /// Start typing at the cursor (a new note), whatever `i` is mapped to.
@@ -156,7 +158,8 @@ pub fn step(e: &mut Editor, ev: Event) -> Vec<Effect> {
             e.field.set_text("");
             (Phase::Empty, vec![Effect::Blur])
         }
-        (Phase::Empty, Event::Keys(_) | Event::Insert | Event::Activate | Event::Typed | Event::Paste(_) | Event::Attached(_)) => (Phase::Empty, vec![]),
+        (Phase::Empty, Event::Summoned | Event::Keys(_) | Event::Insert | Event::Activate | Event::Typed | Event::Paste(_) | Event::Attached(_)) => (Phase::Empty, vec![]),
+        (Phase::Open(doc), Event::Summoned) => (Phase::Open(doc), vec![Effect::Focus(FIELD_KEY)]),
         (Phase::Open(doc), Event::Paste(p)) => (Phase::Open(doc), vec![Effect::Attach(p)]),
         (Phase::Open(doc), Event::Attached(paths)) => {
             insert_pictures(&mut e.field, &paths);

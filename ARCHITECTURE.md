@@ -65,6 +65,8 @@ Root files are wiring only (`app.rs`: `struct App`, `lib.rs`, `main.rs`). Domain
 - **Summoning:** the global hotkey (`hotkey` in prefs, default `cmd+alt+n`) and `rymi toggle` both
   send `WindowEvent::Toggle` through `shell::window`. The hotkey registers on the frame clock
   (`shell::hotkey`), so Settings and `rymi set hotkey` change it live.
+  On macOS the window starts hidden, elsewhere shown (`Window::default`). Showing it focuses the
+  note, or the switcher if it's open, so the keyboard works at once.
 - **Settings:** the Settings window, `rymi set` and `rymi theme` all go through
   `shell::config::set` (app running) or `exec::set` (app closed), which call `Prefs::apply`; the
   app then follows the change (registers the hotkey, opens the new notes folder).
