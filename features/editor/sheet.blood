@@ -6,6 +6,8 @@ namespace editor
 pub struct Sheet {
     pub page: page.Page = page.Page {}
     pub live: notes.live.Live = notes.live.Live {}
+    /// What each of `live.blocks` is drawn as.
+    pub drawn: Vec<Drawn> = []
     /// The page's room in the window, and its body text's size.
     pub w: f32 = 600.0
     pub h: f32 = 596.0
@@ -51,9 +53,9 @@ pub fn Editor.lay(mut e: Editor) needs { page.Type } {
     if m.fresh && m.line == line && m.w == w && m.size == e.sheet.size && m.text == v.text { return }
     e.sheet.made = Made { text: v.text.clone(), line, w, size: e.sheet.size, fresh: true }
     e.sheet.live = notes.live.of(v.text, .Some(line))
-    let tall: Vec<f32> = []
-    for _ in 0..e.sheet.live.blocks.len() { tall.push(40.0) }
-    e.sheet.page = page.lay(v.text, e.sheet.live, [], tall, .{ size: e.sheet.size, w }, mut e.sheet.ruler)
+    e.sheet.make_blocks(v.text, w)
+    let inks = code.inks(v.text, e.sheet.live.code)
+    e.sheet.page = page.lay(v.text, e.sheet.live, inks, e.sheet.heights(), .{ size: e.sheet.size, w }, mut e.sheet.ruler)
 }
 
 /// The byte drawn at a point of the page's room.

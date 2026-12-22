@@ -1,0 +1,132 @@
+/// A table laid out: columns as wide as their content asks, shared out to fill the page, and each
+/// cell's text set in its column. Sized as Rune Kit sizes its Markdown tables
+/// (`anomalyco/rune` `rune-kit-core/src/markdown/table`), which is a browser's own way.
+namespace page
+
+/// A cell's padding, and the hairline between rows.
+pub const CELL_X: f32 = 12.0
+pub const CELL_Y: f32 = 7.0
+pub const RULE: f32 = 0.5
+/// The narrowest a column gets for a word longer than that.
+const LEAST: f32 = 120.0
+
+@derive(Eq, Show)
+pub struct Table {
+    /// Each column's left edge, then the last one's right.
+    pub edges: Vec<f32>
+    pub rows: Vec<TableRow>
+    pub h: f32
+}
+
+@derive(Eq, Show)
+pub struct TableRow {
+    pub y: f32
+    pub h: f32
+    /// One for each column, its text placed from the table's left and the row's top.
+    pub cells: Vec<Page>
+}
+
+/// Lays out the table written at `at`.
+pub fn lay_table(text: str, at: notes.Span, s: Setting, mut ruler: Ruler) -> Table needs { Type } {
+    let written = notes.live.cells(text, at)
+    let aligns = notes.live.aligns(text, at)
+    let count = aligns.len()
+    // Each column's widest cell on one line, and its longest word.
+    let natural: Vec<f32> = []
+    let least: Vec<f32> = []
+    for _ in 0..count {
+        natural.push(2.0 * CELL_X)
+        least.push(2.0 * CELL_X)
+    }
+    for r in 0..written.len() {
+        for c in 0..std.num.min(count, written[r].len()) {
+            let set = Set { size: s.size, bold: r == 0, cell: true }
+            set.line(text, written[r][c], .Text, notes.live.inline_only(text, written[r][c]), [])
+            let (line, word) = set.spans(text, mut ruler)
+            natural[c] = std.f32.max(natural[c], line + 0.01 + 2.0 * CELL_X)
+            least[c] = std.f32.max(least[c], std.f32.min(word + 0.01, LEAST) + 2.0 * CELL_X)
+        }
+    }
+    let edges: Vec<f32> = [0.0]
+    for w in share(natural, least, s.w) { edges.push(edges[edges.len() - 1] + w) }
+    let out = Table { edges, rows: [], h: 0.0 }
+    let y: f32 = 0.0
+    for r in 0..written.len() {
+        if r > 0 { y += RULE }
+        let row = TableRow { y, h: leading(s.size) + 2.0 * CELL_Y, cells: [] }
+        for c in 0..count {
+            let span: notes.Span = if c < written[r].len() { written[r][c] } else { .{ from: at.to, to: at.to } }
+            let room = std.f32.max(out.edges[c + 1] - out.edges[c] - 2.0 * CELL_X, 1.0)
+            let cell = lay_inline(text, span, notes.live.inline_only(text, span), r == 0, .{ size: s.size, w: room }, mut ruler)
+            cell.place_in(text, aligns[c], out.edges[c] + CELL_X, CELL_Y, mut ruler)
+            row.h = std.f32.max(row.h, cell.h + 2.0 * CELL_Y)
+            row.cells.push(cell)
+        }
+        y += row.h
+        out.rows.push(row)
+    }
+    out.h = y
+    out
+}
+
+/// Shares `avail` out to columns: in proportion to their content when it all fits, down toward each
+/// column's longest word when it doesn't.
+pub fn share(natural: Vec<f32>, least: Vec<f32>, avail: f32) -> Vec<f32>
+    requires natural.len() == least.len()
+    ensures { r => r.len() == natural.len() }
+{
+    let (widest, narrowest) = (sum(natural), sum(least))
+    let out: Vec<f32> = []
+    for i in 0..natural.len() {
+        out.push(if widest <= avail { natural[i] * avail / std.f32.max(widest, 1.0) } else if narrowest >= avail || widest <= narrowest { least[i] } else {
+            least[i] + std.f32.max(natural[i] - least[i], 0.0) * (avail - narrowest) / (widest - narrowest)
+        })
+    }
+    out
+}
+
+priv fn sum(all: Vec<f32>) -> f32 {
+    let total: f32 = 0.0
+    for w in all { total += w }
+    total
+}
+
+/// How wide the pieces are on one line, and the widest word among them.
+priv fn Set.spans(s: Set, text: str, mut ruler: Ruler) -> (f32, f32) needs { Type } {
+    let (line, hung, word, widest): (f32, f32, f32, f32) = (0.0, 0.0, 0.0, 0.0)
+    for a in s.atoms(text, mut ruler) {
+        if a.gap {
+            hung += a.w
+            word = 0.0
+        } else {
+            line += hung + a.w
+            hung = 0.0
+            word += a.w
+            widest = std.f32.max(widest, word)
+        }
+    }
+    (line, widest)
+}
+
+/// Moves a cell's rows to `x`, `y` of the table, each to its side of the room.
+priv fn Page.place_in(mut p: Page, text: str, align: notes.live.Align, x: f32, y: f32, mut ruler: Ruler) needs { Type } {
+    for row in mut p.rows {
+        row.y += y
+        row.baseline += y
+        let .Text { runs } = row.holds.clone() else { continue }
+        if runs.is_empty() { continue }
+        let last = runs[runs.len() - 1].clone()
+        // A gap the line broke at hangs past its end.
+        let kept = text[last.at.from..last.at.to].trim_end()
+        let end = if last.shown.is_some() { last.x + last.w + last.pad } else { last.x + ruler.width(kept, last.font) + last.pad }
+        let free = std.f32.max(p.w - end, 0.0)
+        let by = x + (match align {
+            .Start => 0.0
+            .Center => free / 2.0
+            .End => free
+        })
+        row.x += by
+        for r in mut runs { r.x += by }
+        row.holds = .Text { runs }
+    }
+}

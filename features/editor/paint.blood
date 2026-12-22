@@ -16,53 +16,38 @@ struct Brush {
     under: f32
 }
 
-/// How strongly something at `y` of the room shows: it fades where there is more past the edge.
-priv fn Brush.light(b: Brush, y: f32) -> f32 {
-    let top: f32 = if b.over > 0.0 { std.f32.min(y / b.over, 1.0) } else { 1.0 }
-    let bottom: f32 = if b.under > 0.0 { std.f32.min((b.h - y) / b.under, 1.0) } else { 1.0 }
-    std.f32.max(0.0, std.f32.min(top, bottom))
+/// A filled shape of the page.
+fn Brush.fill<Msg>(b: Brush, mut v: ui.View<Msg>, at: ui.Rect, fill: ui.Color, radius: f32) {
+    b.shape(mut v, at, .{ at, fill, radius })
 }
 
-priv fn faded(c: ui.Color, by: f32) -> ui.Color { c.with_alpha(c.a * by) }
-
-/// A filled shape of the page. One that reaches into a fading edge is drawn there in slices.
-priv fn Brush.fill<Msg>(b: Brush, mut v: ui.View<Msg>, at: ui.Rect, color: ui.Color, radius: f32) {
-    let r = ui.Rect.new(b.x + at.x, b.y + at.y, at.w, at.h)
-    let (top, bottom) = (r.y, r.y + r.h)
-    if bottom <= 0.0 || top >= b.h || r.w <= 0.0 { return }
-    let (from, to) = (b.over, b.h - b.under)
-    if top >= from && bottom <= to {
-        let _ = v.paint_rect(.{ at: r, fill: color, radius })
-        return
-    }
-    // The part between the fades and clear of the corners, then the rest a point at a time.
-    let mid = std.f32.max(from, top + radius)
-    let end = std.f32.min(to, bottom - radius)
-    if end > mid { let _ = v.paint_rect(.{ at: ui.Rect.new(r.x, mid, r.w, end - mid), fill: color }) }
-    let y = std.f32.max(top, 0.0)
-    while y < std.f32.min(bottom, b.h) {
-        if end > mid && y >= mid && y < end {
-            y = end
-            continue
-        }
-        let stop = if y < mid && end > mid { mid } else { std.f32.min(bottom, b.h) }
-        let h = std.f32.min(1.0, stop - y)
-        let c = y + h / 2.0
-        let inset = corner(radius, std.f32.min(c - top, bottom - c))
-        let _ = v.paint_rect(.{ at: ui.Rect.new(r.x + inset, y, r.w - 2.0 * inset, h), fill: faded(color, b.light(c)) })
-        y += h
-    }
+/// A hairline around a shape of the page.
+fn Brush.outline<Msg>(b: Brush, mut v: ui.View<Msg>, at: ui.Rect, ink: ui.Color, radius: f32) {
+    b.shape(mut v, at, .{ at, fill: ui.Color.clear(), radius, border_w: page.RULE, border_color: ink })
 }
 
-/// How far a rounded corner is in from the side, `d` from the shape's end.
-priv fn corner(radius: f32, d: f32) -> f32 {
-    if d >= radius { return 0.0 }
-    let up = radius - d
-    radius - std.f32.sqrt(std.f32.max(radius * radius - up * up, 0.0))
+/// `mark`, moved to its place in the window, if any of it is in sight.
+fn Brush.shape<Msg>(b: Brush, mut v: ui.View<Msg>, at: ui.Rect, mark: ui.PaintRect) {
+    let y = b.y + at.y
+    if y + at.h <= 0.0 || y >= b.h || at.w <= 0.0 { return }
+    let _ = v.paint_rect(.{ at: ui.Rect.new(b.x + at.x, y, at.w, at.h), ..mark })
+}
+
+/// Fades the shapes out where there is more past the top or the bottom: the window's own colour,
+/// thicker toward the edge, over all of them. Text and lines, which draw above every shape, fade
+/// themselves.
+priv fn Brush.veil<Msg>(b: Brush, w: f32, mut v: ui.View<Msg>) {
+    let y: f32 = 0.0
+    while y < look.EDGE {
+        let c = y + 0.5
+        if c < b.over { let _ = v.paint_rect(.{ at: ui.Rect.new(0.0, y, w, 1.0), fill: b.p.background.with_alpha(1.0 - c / b.over) }) }
+        if c < b.under { let _ = v.paint_rect(.{ at: ui.Rect.new(0.0, b.h - y - 1.0, w, 1.0), fill: b.p.background.with_alpha(1.0 - c / b.under) }) }
+        y += 1.0
+    }
 }
 
 /// Text on a baseline of the page.
-priv fn Brush.write<Msg>(b: Brush, mut v: ui.View<Msg>, text: str, x: f32, y: f32, w: f32, f: page.Font, color: ui.Color) needs { page.Type } {
+fn Brush.write<Msg>(b: Brush, mut v: ui.View<Msg>, text: str, x: f32, y: f32, w: f32, f: page.Font, color: ui.Color) needs { page.Type } {
     let at = b.y + y
     if at + f.size < 0.0 || at - f.size * 1.2 > b.h { return }
     let fade_y = if at - f.size < b.over { b.over } else if at + f.size / 2.0 > b.h - b.under { b.under } else { 0.0 }
@@ -92,10 +77,14 @@ pub fn Editor.paint<Msg>(e: Editor, p: look.Palette, focused: bool, mut v: ui.Vi
     for i in first..last { e.behind(b, i, focused, mut v) }
     for i in first..last {
         let row = s.page.rows[i]
-        if row.holds is .Text { runs } { for r in runs { b.run(mut v, text, r, row.baseline) } }
+        match row.holds {
+            .Text { runs } => for r in runs { b.run(mut v, text, r, row.baseline) }
+            .Block { ix } => s.block(b, ix, row.y, text, mut v)
+        }
     }
     if focused { e.caret(b, mut v) }
     e.names(b, mut v)
+    b.veil(s.w, mut v)
 }
 
 /// What is behind a row's text: the pills of inline code, the flash, the selection, the cursor.
@@ -103,7 +92,7 @@ priv fn Editor.behind<Msg>(e: Editor, b: Brush, i: u64, focused: bool, mut v: ui
     let row = e.sheet.page.rows[i]
     let .Text { runs } = row.holds else { return }
     for r in runs {
-        if r.pill { b.fill(mut v, ui.Rect.new(r.x - 2.0, row.baseline - r.font.rise() - 9.0, r.w + 4.0, 18.0), b.p.control, 4.5) }
+        b.pill(mut v, r, row.baseline)
     }
     if e.flash is .Lit { yank, age, .. } { e.flashed(b, i, yank, age, mut v) }
     let engine = e.vim.engine
@@ -116,6 +105,13 @@ priv fn Editor.behind<Msg>(e: Editor, b: Brush, i: u64, focused: bool, mut v: ui
         let (x, w) = e.sheet.page.place(engine.text, i, sel.from)
         b.fill(mut v, ui.Rect.new(x, row.y, if w > 0.0 { w } else { 2.0 }, row.h), b.p.tint(b.p.accent, if w > 0.0 { 0.6 } else { 1.0 }), 0.0)
     }
+}
+
+/// What is behind inline code on the baseline `y`.
+fn Brush.pill<Msg>(b: Brush, mut v: ui.View<Msg>, r: page.Run, y: f32) {
+    if !r.pill { return }
+    let (out, tall): (f32, f32) = if r.pad > 0.0 { (r.pad, 15.5) } else { (2.0, 18.0) }
+    b.fill(mut v, ui.Rect.new(r.x - out, y - r.font.rise() - tall / 2.0, r.w + 2.0 * out, tall), b.p.control, tall / 4.0)
 }
 
 /// The part of row `i` that `range` covers, from its left to its width. A line break it covers is
@@ -151,15 +147,11 @@ priv fn Editor.flashed<Msg>(e: Editor, b: Brush, i: u64, yank: vim.Yank, age: f3
     let .Some((x, w)) = e.part(i, yank.range) else { return }
     let (pad, tall) = (2.0 + grown, 1.0 + grown / 2.0)
     let at = ui.Rect.new(x - pad, row.y - tall, w + 2.0 * pad, row.h + 2.0 * tall)
-    let ring = b.p.tint(b.p.flash, 0.7 * light)
-    let y = b.y + at.y
-    if y >= b.over && y + at.h <= b.h - b.under {
-        let _ = v.paint_rect(.{ at: ui.Rect.new(b.x + at.x, y, at.w, at.h), fill, radius: 5.0, border_w: 1.0, border_color: ring })
-    } else { b.fill(mut v, at, fill, 5.0) }
+    b.shape(mut v, at, .{ at, fill, radius: 5.0, border_w: 1.0, border_color: b.p.tint(b.p.flash, 0.7 * light) })
 }
 
 /// One run of text on the baseline `y`, with its underline or strike.
-priv fn Brush.run<Msg>(b: Brush, mut v: ui.View<Msg>, text: str, r: page.Run, y: f32) needs { page.Type } {
+fn Brush.run<Msg>(b: Brush, mut v: ui.View<Msg>, text: str, r: page.Run, y: f32) needs { page.Type } {
     let ink = b.p.ink(r.ink)
     if r.shown is .Some(s) { b.write(mut v, s, r.x, y, r.w, r.font, ink) } else {
         b.write(mut v, text[r.at.from..r.at.to].clone(), r.x, y, r.w, r.font, ink)

@@ -2,7 +2,9 @@
 /// not assertions. Each starts from the notes in `RYMI_BLOOD_HOME`.
 namespace app
 
-priv const SCENES: [str; 17] = ["note", "task", "insert", "visual", "switcher", "palette", "palette-search", "palette-light", "rename", "delete", "light", "dark",
+priv const SCENES: [str; 30] = ["note", "agent", "agent-light", "table", "table-off", "table-light", "code", "code-cursor", "code-light",
+    "diagram", "diagram-source", "diagram-light", "image", "image-cursor",
+    "task", "insert", "visual", "switcher", "palette", "palette-search", "palette-light", "rename", "delete", "light", "dark",
     "no-counts", "settings", "settings-appearance", "settings-light", "large-text"]
 
 pub fn App.scene(mut a: App, name: str) needs { Ground } {
@@ -24,9 +26,31 @@ pub fn App.scene(mut a: App, name: str) needs { Ground } {
         "large-text" => a.prefs.text_size = .XLarge
         "settings" => a.show_settings_here(.General)
         "settings-appearance" | "settings-light" => a.show_settings_here(.Appearance)
+        // A table with the cursor in it (shown as typed), and off it (drawn).
+        "table" => a.show_sample(TABLE, "7j")
+        "table-off" | "table-light" => a.show_sample(TABLE, "")
+        "code" | "code-light" => a.show_sample(CODE, "")
+        "code-cursor" => a.show_sample(CODE, "6j")
+        "diagram" | "diagram-light" => a.show_sample(DIAGRAM, "")
+        "diagram-source" => a.show_sample(DIAGRAM, "4j")
+        // A note an agent helped with: its lines carry the agent's name in the margin.
+        "agent" | "agent-light" => {
+            let authors = notes.Authors {}
+            authors.follow("", TRIP_MINE, .None)
+            authors.follow(TRIP_MINE, TRIP, .Some("Claude"))
+            let id = (a.prefs.active ?? "").clone()
+            a.send(.Load { id, text: TRIP, authors })
+        }
         "dark" => a.prefs.appearance = .Dark
         _ => {}
     }
+}
+
+/// The open note's text swapped for `text`, then `keys`.
+priv fn App.show_sample(mut a: App, text: str, keys: str) needs { Ground } {
+    let id = (a.prefs.active ?? "").clone()
+    a.send(.Load { id, text: text.clone(), authors: notes.Authors {} })
+    a.type_keys(keys)
 }
 
 pub fn App.type_keys(mut a: App, keys: str) needs { Ground } {

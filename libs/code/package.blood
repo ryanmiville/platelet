@@ -1,0 +1,9 @@
+Package {
+    name: "code"
+    deps: [
+        Dep { name: "syntax", source: .Blood }
+        Dep { name: "notes", allow_ffi: true }
+        Dep { name: "page" }
+    ]
+    test_deps: [Dep { name: "verify", source: .Blood }]
+}

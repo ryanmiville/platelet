@@ -80,6 +80,12 @@ priv fn wash(rgb: u32, alpha: u32, base: u32) -> ui.Color { over(hex(rgb, 0xff),
 /// `c` at `alpha` over the window.
 pub fn Palette.tint(p: Palette, c: ui.Color, alpha: f32) -> ui.Color { over(c, alpha, p.background.with_alpha(1.0)) }
 
+/// A translucent `c` as the solid colour it makes over the window.
+pub fn Palette.solid(p: Palette, c: ui.Color) -> ui.Color {
+    let b = p.background
+    ui.Color { r: b.r + (c.r - b.r) * c.a, g: b.g + (c.g - b.g) * c.a, b: b.b + (c.b - b.b) * c.a, a: 1.0 }
+}
+
 /// `0xrrggbb` at `alpha` of 255.
 priv fn hex(rgb: u32, alpha: u32) -> ui.Color { ui.Color.from_rgb(rgb, alpha.to_f32() / 255.0) }
 
@@ -111,15 +117,15 @@ priv fn at_night() -> Palette {
         close: hex(0xff5f57, 0xff)
         close_ink: hex(0x4d0000, 0xff)
         code: Code {
-            comment: hex(0x909090, 0xff)
-            keyword: hex(0xc9a5f7, 0xff)
-            kind: hex(0x62cfcf, 0xff)
-            function: hex(0x8ab8fa, 0xff)
-            number: hex(0xefac78, 0xff)
-            string: hex(0x8fcb8f, 0xff)
-            property: hex(0xf39a9a, 0xff)
-            operator: hex(0xc9c9c9, 0xff)
-            punct: hex(0xa5a5a5, 0xff)
+            comment: hex(0x9c9fa4, 0xff)
+            keyword: hex(0xcbacf0, 0xff)
+            kind: hex(0x63d0d0, 0xff)
+            function: hex(0x90bffc, 0xff)
+            number: hex(0xecad79, 0xff)
+            string: hex(0x93ce94, 0xff)
+            property: hex(0xf5a2a7, 0xff)
+            operator: hex(0xcdcfd2, 0xff)
+            punct: hex(0xa2a5aa, 0xff)
         }
     }
 }
@@ -150,15 +156,15 @@ priv fn by_day() -> Palette {
         close: hex(0xff5f57, 0xff)
         close_ink: hex(0x4d0000, 0xff)
         code: Code {
-            comment: hex(0x7a7a7a, 0xff)
-            keyword: hex(0x7c4dcc, 0xff)
-            kind: hex(0x0f7f86, 0xff)
-            function: hex(0x2a63c9, 0xff)
-            number: hex(0xb0560f, 0xff)
-            string: hex(0x2f7d32, 0xff)
-            property: hex(0xb83a3a, 0xff)
-            operator: hex(0x4a4a4a, 0xff)
-            punct: hex(0x6b6b6b, 0xff)
+            comment: hex(0x6c6e71, 0xff)
+            keyword: hex(0x7955a0, 0xff)
+            kind: hex(0x007a7c, 0xff)
+            function: hex(0x346aac, 0xff)
+            number: hex(0x9a5505, 0xff)
+            string: hex(0x357a3a, 0xff)
+            property: hex(0xa24852, 0xff)
+            operator: hex(0x484a4f, 0xff)
+            punct: hex(0x606369, 0xff)
         }
     }
 }

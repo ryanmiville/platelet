@@ -39,6 +39,8 @@ pub struct Run {
     pub strike: bool = false
     /// Inline code: on a pill.
     pub pill: bool = false
+    /// Room on both sides of it.
+    pub pad: f32 = 0.0
     pub x: f32 = 0.0
     pub w: f32 = 0.0
 }
@@ -99,6 +101,9 @@ pub fn heading_size(level: u64, body: f32) -> f32 {
     std.f32.floor(body * by + 0.5)
 }
 
+/// The room inline code's pill makes for itself in a table.
+const PILL_PAD: f32 = 3.5
+
 fn quote_x(size: f32) -> f32 { std.f32.floor(size * 1.1 + 0.5) }
 
 /// Lays `text` out. `tall` is how tall each of `live.blocks` is drawn; `inks` colours code, sorted.
@@ -156,7 +161,7 @@ pub fn lay(text: str, live: notes.live.Live, inks: [Inked], tall: [f32], s: Sett
 /// Lays `r` of the text out by itself (a table's cell), its syntax hidden, starting at `y`.
 pub fn lay_inline(text: str, r: notes.Span, live: notes.live.Live, bold: bool, s: Setting, mut ruler: Ruler) -> Page needs { Type } {
     let page = Page { w: s.w }
-    let set = Set { size: s.size, bold }
+    let set = Set { size: s.size, bold, cell: true }
     set.line(text, r, .Text, live, [])
     page.h = set.rows(text, 0, r, .Text, s.w, 0.0, mut ruler, mut page)
     page
@@ -165,6 +170,8 @@ pub fn lay_inline(text: str, r: notes.Span, live: notes.live.Live, bold: bool, s
 /// The line being set: its styled pieces, and how far into the note's styles it is.
 struct Set {
     size: f32
+    /// A table's cell: its inline code is smaller, and its pill makes room for itself.
+    cell: bool = false
     bold: bool = false
     pieces: Vec<Run> = []
     style: u64 = 0
@@ -173,7 +180,7 @@ struct Set {
 }
 
 /// Cuts a line into pieces of one style each.
-priv fn Set.line(mut s: Set, text: str, at: notes.Span, kind: notes.live.Line, live: notes.live.Live, inks: [Inked]) {
+fn Set.line(mut s: Set, text: str, at: notes.Span, kind: notes.live.Line, live: notes.live.Live, inks: [Inked]) {
     s.pieces.clear()
     while s.style < live.styles.len() && live.styles[s.style].at.to <= at.from { s.style += 1 }
     while s.swap < live.swaps.len() && live.swaps[s.swap].at.to <= at.from { s.swap += 1 }
@@ -247,7 +254,7 @@ priv fn Set.styled(s: Set, at: notes.Span, kind: notes.live.Line, live: notes.li
     }
     if kind is .Code && s.ink < inks.len && inks[s.ink].at.contains(at.from) { ink = .Token { kind: inks[s.ink].token } }
     let face: Face = if pill || kind is .Code { .Mono } else if bold && italic { .StrongSlant } else if bold { .Strong } else if italic { .Slant } else { .Text }
-    Run { at, font: Font { face, size }, ink, strike, pill }
+    Run { at, font: Font { face, size: if pill && s.cell { size * 0.9 } else { size } }, ink, strike, pill, pad: if pill && s.cell { PILL_PAD } else { 0.0 } }
 }
 
 /// A word, a gap or a swapped piece, to be put on a row whole.
@@ -255,7 +262,7 @@ priv fn Set.styled(s: Set, at: notes.Span, kind: notes.live.Line, live: notes.li
 struct Atom { piece: u64, at: notes.Span, w: f32, gap: bool }
 
 /// Puts the line's pieces on rows no wider than `w`, from `y`, and returns where they end.
-priv fn Set.rows(s: Set, text: str, line: u64, at: notes.Span, kind: notes.live.Line, w: f32, y: f32, mut ruler: Ruler, mut page: Page) -> f32 needs { Type } {
+fn Set.rows(s: Set, text: str, line: u64, at: notes.Span, kind: notes.live.Line, w: f32, y: f32, mut ruler: Ruler, mut page: Page) -> f32 needs { Type } {
     let x0: f32 = if kind is .Code { CODE_X } else if kind is .Quote { quote_x(s.size) } else { 0.0 }
     let room = w - x0 - (if kind is .Code { CODE_X } else { 0.0 })
     let atoms = s.atoms(text, mut ruler)
@@ -326,7 +333,7 @@ priv fn fits(text: str, at: notes.Span, font: Font, room: f32, spare: bool, mut 
     cut
 }
 
-priv fn Set.atoms(s: Set, text: str, mut ruler: Ruler) -> Vec<Atom> needs { Type } {
+fn Set.atoms(s: Set, text: str, mut ruler: Ruler) -> Vec<Atom> needs { Type } {
     let out: Vec<Atom> = []
     for i in 0..s.pieces.len() {
         let p = s.pieces[i]
@@ -336,6 +343,7 @@ priv fn Set.atoms(s: Set, text: str, mut ruler: Ruler) -> Vec<Atom> needs { Type
             out.push(Atom { piece: i, at: .{ from: p.at.to, to: p.at.to }, w: 0.0, gap: true })
             continue
         }
+        if p.pad > 0.0 { out.push(Atom { piece: i, at: .{ from: p.at.from, to: p.at.from }, w: 2.0 * p.pad, gap: false }) }
         let pos = p.at.from
         while pos < p.at.to {
             let gap = is_gap(text.byte(pos))
@@ -383,9 +391,9 @@ priv fn Set.row(s: Set, text: str, line: u64, at: notes.Span, atoms: [Atom], x0:
     let below = leading(s.size) / 2.0 - rise
     let x = x0
     for r in mut runs {
-        r.x = x
+        r.x = x + r.pad
         r.w = if r.shown is .Some(shown) { ruler.width(shown, r.font) } else { ruler.width(text[r.at.from..r.at.to], r.font) }
-        x += r.w
+        x += r.w + 2.0 * r.pad
         let (rise, half) = (r.font.rise(), leading(r.font.size) / 2.0)
         above = std.f32.max(above, half + rise)
         below = std.f32.max(below, half - rise)
