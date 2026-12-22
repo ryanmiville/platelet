@@ -1,0 +1,70 @@
+/// A diagram's inks in the palette: Rust's "quiet cards" (`rymi-ui` `markdown.rs` `diagram`), and
+/// an author's own colours made to sit in it.
+namespace look
+
+/// What an ink is used for: a fill is fainter than the line around it.
+@derive(Copy, Eq)
+pub enum Stain { Fill, Line, Text }
+
+pub fn Palette.shade(p: Palette, ink: diagram.Ink, use: Stain) -> ui.Color {
+    match ink {
+        .Text => p.text
+        .Muted => p.secondary
+        .Accent => p.accent
+        .Node => if p.dark { p.tint(p.text, 0.06) } else { p.raised }
+        // Solid, so that the pieces of an outline don't show where they meet.
+        .Border => p.solid(p.border)
+        .Cluster => p.tint(p.text, if p.dark { 0.03 } else { 0.025 })
+        .Note => p.control
+        .Page => p.background.with_alpha(1.0)
+        .Series { n, alpha } => p.series(n, alpha)
+        .Wash { n, alpha } => p.wash(n, alpha)
+        .Rim { n, alpha } => p.rim(n, alpha)
+        .OnSeries { alpha } => p.on_series(alpha)
+        .Faint { alpha } => p.tint(p.text, alpha)
+        .Mood { score } => p.mood(score)
+        .Features { alpha } => p.features(alpha)
+        .Given { rgba } => p.taken(ui.Color.from_rgb(rgba >> 8, (rgba & 255).to_f32() / 255.0), use)
+    }
+}
+
+/// An author's colour, usually chosen for a white page, as this theme would have it: its hue, faint
+/// in a fill and clear in a line (after rune-mermaid `sheet.rs`, which only does so by day).
+priv fn Palette.taken(p: Palette, c: ui.Color, use: Stain) -> ui.Color {
+    let lab = Lab.of(c)
+    let page = Lab.of(p.background)
+    if use is .Text { return if std.f32.abs(lab.l - page.l) > 0.35 { c.with_alpha(1.0) } else { p.text } }
+    let chroma = std.f32.sqrt(lab.a * lab.a + lab.b * lab.b)
+    if chroma < 0.01 { return ui.Color.over_srgb(p.background, c, if use is .Fill { 0.2 } else { 0.35 }).with_alpha(c.a) }
+    if use is .Line {
+        let k = std.num.clamp(chroma * 1.1, 0.07, 0.13) / chroma
+        return Lab { l: if p.dark { 0.58 } else { 0.6 }, a: lab.a * k, b: lab.b * k }.color(c.a)
+    }
+    let k = std.num.clamp(chroma * 0.9, 0.032, 0.075) / chroma
+    let l = if p.dark { std.f32.min(page.l + 0.12, 0.42) } else { std.f32.max(page.l - 0.035, 0.82) }
+    Lab { l, a: lab.a * k, b: lab.b * k }.color(c.a)
+}
+
+/// Oklab, where equal steps look equal (Björn Ottosson's).
+@derive(Copy)
+struct Lab { l: f32, a: f32, b: f32 }
+
+priv fn Lab.of(c: ui.Color) -> Lab {
+    let x = std.f32.cbrt(0.41222146 * c.r + 0.53633255 * c.g + 0.051445995 * c.b)
+    let y = std.f32.cbrt(0.2119035 * c.r + 0.6806995 * c.g + 0.10739696 * c.b)
+    let z = std.f32.cbrt(0.08830246 * c.r + 0.28171885 * c.g + 0.6299787 * c.b)
+    Lab { l: 0.21045426 * x + 0.7936178 * y - 0.004072047 * z, a: 1.9779985 * x - 2.4285922 * y + 0.4505937 * z, b: 0.025904037 * x + 0.78277177 * y - 0.80867577 * z }
+}
+
+fn Lab.color(c: Lab, alpha: f32) -> ui.Color {
+    let x = c.l + 0.39633778 * c.a + 0.21580376 * c.b
+    let y = c.l - 0.105561346 * c.a - 0.06385417 * c.b
+    let z = c.l - 0.08948418 * c.a - 1.2914855 * c.b
+    let (x, y, z) = (x * x * x, y * y * y, z * z * z)
+    ui.Color {
+        r: std.num.clamp(4.0767417 * x - 3.3077116 * y + 0.23096994 * z, 0.0, 1.0)
+        g: std.num.clamp(-1.268438 * x + 2.6097574 * y - 0.34131938 * z, 0.0, 1.0)
+        b: std.num.clamp(-0.0041960863 * x - 0.7034186 * y + 1.7076147 * z, 0.0, 1.0)
+        a: alpha
+    }
+}

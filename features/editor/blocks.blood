@@ -8,6 +8,8 @@ pub enum Drawn {
     Picture { image: ui.ImageId, w: f32, h: f32 }
     /// A picture on its way, or one that can't be shown: its caption, or its source.
     NoPicture { label: str, broken: bool }
+    /// A Mermaid diagram, ready to paint.
+    Diagram { plate: Plate }
     /// A diagram that can't be drawn: its source, as code.
     Source { text: str, page: page.Page }
 }
@@ -17,13 +19,14 @@ priv fn Drawn.tall(d: Drawn) -> f32 {
         .Table { table } => table.h
         .Picture { h, .. } => h + 2.0 * look.PICTURE_GAP
         .NoPicture { .. } => 17.0 + 2.0 * look.PICTURE_GAP
+        .Diagram { plate } => plate.tall()
         .Source { page, .. } => page.h + 2.0 * DIAGRAM_GAP
     }
 }
 
 /// Measures every block of the note, set `w` wide.
 fn Sheet.make_blocks(mut s: Sheet, text: str, w: f32) needs { page.Type } {
-    s.drawn.clear()
+    let was = std.mem.replace(mut s.drawn, [])
     for b in s.live.blocks {
         let set: page.Setting = .{ size: s.size, w }
         match b {
@@ -38,6 +41,10 @@ fn Sheet.make_blocks(mut s: Sheet, text: str, w: f32) needs { page.Type } {
             })
             .Diagram { source, .. } => {
                 let code = text[source.from..source.to].clone()
+                if plate_of(mut was, code, .{ size: s.size / 15.0, w }, mut s.ruler) is .Some(plate) {
+                    s.drawn.push(.Diagram { plate })
+                    continue
+                }
                 let live = notes.live.Live { lines: Vec.filled<notes.live.Line>(code.split("\n").len(), .Code) }
                 let page = page.lay(code, live, [], [], set, mut s.ruler)
                 s.drawn.push(.Source { text: code, page })
@@ -71,17 +78,18 @@ fn Sheet.shapes<Msg>(s: Sheet, b: Brush, ix: u64, y: f32, text: str, mut v: ui.V
                 if row.holds is .Text { runs } { for r in runs { b.run(mut v, text, r, y + row.baseline) } }
             }
         }
-        .Picture { .. } => {}
+        .Picture { .. } | .Diagram { .. } => {}
     }
 }
 
 /// Draws the rest of block `ix`, which needs boxes of its own.
-fn Sheet.boxes<Msg>(s: Sheet, b: Brush, ix: u64, y: f32, mut v: ui.View<Msg>) {
+fn Sheet.boxes<Msg>(s: Sheet, b: Brush, ix: u64, y: f32, mut v: ui.View<Msg>) needs { page.Type } {
     match s.drawn[ix] {
         .Picture { image, w, h } => b.place(mut v, ix, ui.Rect.new(0.0, y + look.PICTURE_GAP, w, h)) { mut v =>
             let round = v.style(ui.Style { radius: look.PICTURE_RADIUS, clip_children: true })
             v.col("frame", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: round }) { mut v => v.image("picture", ui.Size { w, h }, image) }
         }
+        .Diagram { plate } => b.place(mut v, ix, ui.Rect.new(0.0, y + PLATE_GAP, s.page.w, plate.drawing.h)) { mut v => plate.paint(b.p, s.page.w, mut v) }
         _ => {}
     }
 }

@@ -13,17 +13,7 @@ priv fn hue(n: u64) -> f32 { HUES[n % HUES.len()] }
 /// A colour by its lightness, chroma and hue in degrees (Oklch).
 priv fn oklch(l: f32, c: f32, h: f32) -> ui.Color {
     let (sin, cos) = std.f32.sin_cos(h * std.f32.PI / 180.0)
-    let (a, b) = (c * cos, c * sin)
-    let x = l + 0.396_337_78 * a + 0.215_803_76 * b
-    let y = l - 0.105_561_346 * a - 0.063_854_17 * b
-    let z = l - 0.089_484_18 * a - 1.291_485_5 * b
-    let (x, y, z) = (x * x * x, y * y * y, z * z * z)
-    ui.Color {
-        r: ui.clamp01(4.076_741_7 * x - 3.307_711_6 * y + 0.230_969_94 * z)
-        g: ui.clamp01(2.609_757_4 * y - 1.268_438 * x - 0.341_319_4 * z)
-        b: ui.clamp01(1.707_614_7 * z - 0.004_196_086_3 * x - 0.703_418_6 * y)
-        a: 1.0
-    }
+    Lab { l, a: c * cos, b: c * sin }.color(1.0)
 }
 
 pub fn Palette.series(p: Palette, n: u64, alpha: f32) -> ui.Color { p.faint(oklch(0.62, 0.12, hue(n)), alpha) }

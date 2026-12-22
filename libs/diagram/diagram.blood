@@ -53,6 +53,8 @@ pub struct Pen {
     pub dash: f32 = 0.0
     /// The gap after a dash, when it isn't as long.
     pub gap: f32 = 0.0
+    /// Its ends are square, not round.
+    pub cut: bool = false
 }
 
 /// One mark. They are painted in order, later ones over earlier ones.

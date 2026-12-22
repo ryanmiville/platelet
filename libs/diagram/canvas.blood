@@ -4,18 +4,9 @@ namespace diagram
 
 /// The room left and right of a diagram, on the page's own edges: a card's padding in the Rust app.
 pub const PAD: f32 = 16.0
+/// The widest a diagram and its padding are, however wide the page.
+priv const WIDEST: f32 = 552.0
 priv const TITLE_GAP: f32 = 12.0
-
-/// Text cut into lines, as wide as its widest.
-pub struct Words {
-    pub lines: Vec<str> = []
-    /// How wide each line is.
-    pub widths: Vec<f32> = []
-    pub w: f32 = 0.0
-    pub h: f32 = 0.0
-}
-
-pub fn Words.is_empty(m: Words) -> bool { m.lines.is_empty() }
 
 /// A font and the height of its lines.
 @derive(Copy)
@@ -39,7 +30,7 @@ pub struct Canvas {
     priv hi: Pt = .{ x: std.f32.MIN, y: std.f32.MIN }
 }
 
-pub fn Canvas.new(set: Setting) -> Canvas { Canvas { room: set.w - 2.0 * PAD - 2.0, size: set.size } }
+pub fn Canvas.new(set: Setting) -> Canvas { Canvas { room: std.f32.min(set.w, WIDEST) - 2.0 * PAD - 2.0, size: set.size } }
 
 pub fn pt(x: f32, y: f32) -> Pt { Pt { x, y } }
 pub fn pen(ink: Ink, width: f32) -> Pen { Pen { ink, width } }
@@ -114,87 +105,45 @@ pub fn arc(c: Pt, rx: f32, ry: f32, a0: f32, a1: f32, steps: u64) -> Vec<Pt> {
     out
 }
 
-/// Lines from each point to the next.
+/// The most dashes one path is cut into.
+priv const DASHES: u64 = 2_000
+
+/// Lines from each point to the next. Dashes run on round the corners.
 pub fn Canvas.path(mut c: Canvas, points: [Pt], closed: bool, pen: Pen) {
-    for i in 1..points.len { c.line(points[i - 1], points[i], pen) }
-    if closed && points.len > 2 { c.line(points[points.len - 1], points[0], pen) }
+    if pen.dash <= 0.0 || points.len <= 2 {
+        for i in 1..std.num.max(points.len, 1) { c.line(points[i - 1], points[i], pen) }
+        if closed && points.len > 2 { c.line(points[points.len - 1], points[0], pen) }
+        return
+    }
+    let solid = Pen { dash: 0.0, cut: true, ..pen }
+    let gap = if pen.gap > 0.0 { pen.gap } else { pen.dash }
+    let (on, left, count): (bool, f32, u64) = (true, pen.dash, 0)
+    for i in 1..points.len + if closed { 1 } else { 0 } {
+        let (a, b) = (points[i - 1], points[i % points.len])
+        let (dx, dy) = (b.x - a.x, b.y - a.y)
+        let far = std.f32.sqrt(dx * dx + dy * dy)
+        let t: f32 = 0.0
+        while t < far && count < DASHES {
+            let step = std.f32.min(left, far - t)
+            let end = t + step
+            if on { c.line(pt(a.x + dx * t / far, a.y + dy * t / far), pt(a.x + dx * end / far, a.y + dy * end / far), solid) }
+            t = end
+            left -= step
+            count += 1
+            if left <= 0.001 {
+                on = !on
+                left = if on { pen.dash } else { gap }
+            }
+        }
+    }
 }
 
 pub fn Canvas.curve(mut c: Canvas, from: Pt, a: Pt, b: Pt, to: Pt, pen: Pen) {
-    c.reach(from.x, from.y, pen.width / 2.0)
-    c.reach(to.x, to.y, pen.width / 2.0)
-    c.marks.push(.Curve { from, a, b, to, pen })
-}
-
-/// Puts `m` with its top left corner at `x`, `y`, each line to its side.
-pub fn Canvas.words(mut c: Canvas, m: Words, x: f32, y: f32, of: Type, ink: Ink, align: Align) {
-    if m.lines.is_empty() { return }
-    c.reach(x, y, 0.0)
-    c.reach(x + m.w, y + m.h, 0.0)
-    let base = y + of.font.baseline(of.line)
-    for i in 0..m.lines.len() {
-        let free = m.w - m.widths[i]
-        let x = x + (match align {
-            .Left => 0.0
-            .Middle => free / 2.0
-            .Right => free
-        })
-        if m.widths[i] > 0.0 { c.marks.push(.Label { text: m.lines[i].clone(), x, y: base + i.to_f32() * of.line, w: m.widths[i], font: of.font, ink }) }
-    }
-}
-
-/// Puts `m` around the middle at `x`, `y`.
-pub fn Canvas.words_at(mut c: Canvas, m: Words, x: f32, y: f32, of: Type, ink: Ink) {
-    c.words(m, x - m.w / 2.0, y - m.h / 2.0, of, ink, .Middle)
-}
-
-/// `text` on as many lines as it takes to be no wider than `most`.
-pub fn wrap(text: str, of: Type, most: f32, mut ruler: page.Ruler) -> Words needs { page.Type } {
-    let out = Words {}
-    if text.is_empty() { return out }
-    for line in text.lines() { out.wrap_line(line, of, most, mut ruler) }
-    for w in out.widths { out.w = std.f32.max(out.w, w) }
-    out.h = out.lines.len().to_f32() * of.line
-    out
-}
-
-/// A diagram's usual label: wrapped at 200 points.
-pub fn measure(text: str, of: Type, mut ruler: page.Ruler) -> Words needs { page.Type } { wrap(text, of, 200.0, mut ruler) }
-
-fn Words.wrap_line(mut m: Words, line: str, of: Type, most: f32, mut ruler: page.Ruler) needs { page.Type } {
-    let whole = ruler.width(line, of.font)
-    if whole <= most {
-        m.lines.push(line.clone())
-        m.widths.push(whole)
-        return
-    }
-    let row = ""
-    for word in line.split_whitespace() {
-        let longer = if row.is_empty() { word.clone() } else { "$row $word" }
-        if ruler.width(longer, of.font) <= most {
-            row = longer
-            continue
-        }
-        if !row.is_empty() { m.put(row, ruler.width(row, of.font)) }
-        // A word wider than the room breaks where it must.
-        row = ""
-        let at: u64 = 0
-        while at < word.len() {
-            let next = std.text.next_grapheme(word, at)
-            let more = "$row${word[at..next]}"
-            if !row.is_empty() && ruler.width(more, of.font) > most {
-                m.put(row, ruler.width(row, of.font))
-                row = word[at..next].clone()
-            } else { row = more }
-            at = next
-        }
-    }
-    if !row.is_empty() { m.put(row, ruler.width(row, of.font)) }
-}
-
-priv fn Words.put(mut m: Words, line: str, w: f32) {
-    m.lines.push(line.clone())
-    m.widths.push(w)
+    let mark: Mark = .Curve { from, a, b, to, pen }
+    let e = mark.extent()
+    c.reach(e.x0, e.y0, 0.0)
+    c.reach(e.x1, e.y1, 0.0)
+    c.marks.push(move mark)
 }
 
 /// The drawing, its corner at zero, under its `title`. One wider than its page is scaled down, to

@@ -1,0 +1,192 @@
+/// Which parts of a label are code, set in the monospace face: `backtick` spans, labels that read as
+/// code as a whole (`past = tokens.slice(0, i + 1)`), and file names and identifiers inside prose
+/// (after rune-mermaid `canvas/code.rs`). A label is code as a whole only when it has a mark only
+/// code has and most of its words are code.
+namespace diagram
+
+/// A label's text as shown, and which bytes of it are code.
+struct Marked {
+    text: str
+    code: Vec<(u64, u64)> = []
+    /// All of it is.
+    whole: bool = false
+}
+
+fn mark_code(s: str) -> Marked {
+    let ticked = without_ticks(s)
+    if !ticked.code.is_empty() { return ticked }
+    if reads_as_code(s) { return Marked { text: s.clone(), code: [(0, s.len())], whole: true } }
+    let code = code_words(s)
+    let whole = code.len() == 1 && code[0] == (0, s.len())
+    Marked { text: s.clone(), code, whole }
+}
+
+/// `s` without its pairs of backticks, and what was between them. One without a pair stays.
+priv fn without_ticks(s: str) -> Marked {
+    let out = Marked { text: "" }
+    let at: u64 = 0
+    loop {
+        let open = (try s.find_from("`", at)).ok() ?? { break }
+        let shut = (try s.find_from("`", open + 1)).ok() ?? { break }
+        out.text.push(s[at..open])
+        let from = out.text.len()
+        out.text.push(s[open + 1..shut])
+        if out.text.len() > from { out.code.push((from, out.text.len())) }
+        at = shut + 1
+    }
+    out.text.push(s[at..])
+    out.whole = out.code.len() == 1 && out.code[0] == (0, out.text.len())
+    out
+}
+
+priv const PUNCT: str = "()[]{}=<>.:_$$*+/&|!"
+
+priv fn has_byte(set: str, b: u8) -> bool {
+    for i in 0..set.len() { if set.byte(i) == b { return true } }
+    false
+}
+
+priv fn is_letter(b: u8) -> bool { b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' }
+priv fn is_digit(b: u8) -> bool { b >= '0' && b <= '9' }
+priv fn is_lower(b: u8) -> bool { b >= 'a' && b <= 'z' }
+priv fn is_upper(b: u8) -> bool { b >= 'A' && b <= 'Z' }
+
+/// Where the words of `s` are.
+priv fn words_of(s: str) -> Vec<(u64, u64)> {
+    let out: Vec<(u64, u64)> = []
+    let i: u64 = 0
+    while i < s.len() {
+        while i < s.len() && diagram.source.is_space(s.byte(i)) { i += 1 }
+        let from = i
+        while i < s.len() && !diagram.source.is_space(s.byte(i)) { i += 1 }
+        if i > from { out.push((from, i)) }
+    }
+    out
+}
+
+priv fn reads_as_code(s: str) -> bool {
+    let words = words_of(s)
+    if words.is_empty() { return false }
+    let (from, to) = words[0]
+    if words.len() == 1 {
+        let (a, b) = core_of(s, from, to)
+        let lettered = false
+        for i in from..to { if is_letter(s.byte(i)) { lettered = true } }
+        return code_word(s[a..b].clone()) || has_mark(s) && lettered
+    }
+    let codeish: u64 = 0
+    for (from, to) in words {
+        for i in from..to {
+            if has_byte(PUNCT, s.byte(i)) {
+                codeish += 1
+                break
+            }
+        }
+    }
+    codeish * 2 > words.len() && has_mark(s)
+}
+
+/// Whether there is a call, an arrow, an assignment, a spread, an index or a type's brackets.
+priv fn has_mark(s: str) -> bool {
+    for i in 1..std.num.max(s.len(), 1) {
+        let b = s.byte(i - 1)
+        if s.byte(i) == '(' && (is_letter(b) || is_digit(b) || b == '_' || b == '$') { return true }
+    }
+    for mark in ["=>", " = ", "...", "[]", "::", "{ "] { if s.contains(mark) { return true } }
+    false
+}
+
+/// The words of prose that are code on their own.
+priv fn code_words(s: str) -> Vec<(u64, u64)> {
+    let out: Vec<(u64, u64)> = []
+    for (from, to) in words_of(s) {
+        let (a, b) = core_of(s, from, to)
+        if b > a && code_word(s[a..b].clone()) { out.push((a, b)) }
+    }
+    out
+}
+
+/// The word at `from..to` without the punctuation prose wraps it in: quotes, a bracket it doesn't
+/// close, a comma or a full stop after it.
+priv fn core_of(s: str, from: u64, to: u64) -> (u64, u64) {
+    let (a, b) = (from, to)
+    while a < b && has_byte("\"',;?!", s.byte(a)) { a += 1 }
+    while b > a && has_byte("\"',;?!.:", s.byte(b - 1)) { b -= 1 }
+    let depth: i64 = 0
+    for i in a..b { if has_byte("([{", s.byte(i)) { depth += 1 } else if has_byte(")]}", s.byte(i)) { depth -= 1 } }
+    while a < b && depth > 0 && has_byte("([", s.byte(a)) {
+        a += 1
+        depth -= 1
+    }
+    while b > a && depth < 0 && has_byte(")]", s.byte(b - 1)) {
+        b -= 1
+        depth += 1
+    }
+    while b > a && has_byte(",.:", s.byte(b - 1)) { b -= 1 }
+    (a, b)
+}
+
+/// A file name or path (`host.ts`, `/api/users`), an identifier (`unavailableLayer`, `is_water`) or
+/// a call (`fetch()`).
+priv fn code_word(w: str) -> bool {
+    if w.len() < 2 { return false }
+    if w.ends_with("()") { return is_name(w[0..w.len() - 2].clone()) }
+    if w.contains("::") {
+        for part in w.split("::") { if !is_name(part) { return false } }
+        return true
+    }
+    is_path(w) || is_name(w) && (is_camel(w) || is_snake(w))
+}
+
+priv fn is_name(w: str) -> bool {
+    if w.is_empty() || is_digit(w.byte(0)) { return false }
+    for i in 0..w.len() {
+        let b = w.byte(i)
+        if !is_letter(b) && !is_digit(b) && b != '_' && b != '$' { return false }
+    }
+    true
+}
+
+/// `lowerCamel`: it starts with two small letters, and has a capital before a small one.
+priv fn is_camel(w: str) -> bool {
+    if w.len() < 5 || !is_lower(w.byte(0)) || !is_lower(w.byte(1)) { return false }
+    for i in 3..w.len() { if is_upper(w.byte(i - 1)) && is_lower(w.byte(i)) { return true } }
+    false
+}
+
+priv fn is_snake(w: str) -> bool {
+    for i in 2..w.len() {
+        let (a, b) = (w.byte(i - 2), w.byte(i))
+        if w.byte(i - 1) == '_' && (is_letter(a) || is_digit(a)) && (is_letter(b) || is_digit(b)) { return true }
+    }
+    false
+}
+
+priv fn is_path(w: str) -> bool {
+    let slashes: u64 = 0
+    let file: u64 = 0
+    let lettered = false
+    for i in 0..w.len() {
+        let b = w.byte(i)
+        if !is_letter(b) && !is_digit(b) && !has_byte("._-/@~$$*", b) { return false }
+        lettered = lettered || is_letter(b)
+        if b == '/' {
+            slashes += 1
+            file = i + 1
+        }
+    }
+    if !lettered { return false }
+    // `stem.ext`, the extension short and starting with a letter.
+    let dot: u64 = w.len()
+    for i in file..w.len() { if w.byte(i) == '.' { dot = i } }
+    if dot < w.len() {
+        let ext = w.len() - dot - 1
+        let stem = dot
+        while stem > file && w.byte(stem - 1) != '.' { stem -= 1 }
+        let plain = ext >= 1 && ext <= 6 && is_letter(w.byte(dot + 1))
+        for i in dot + 1..w.len() { plain = plain && (is_letter(w.byte(i)) || is_digit(w.byte(i))) }
+        if plain && (dot - stem >= 2 || dot > stem && w.byte(stem) == '_') { return true }
+    }
+    let rooted = has_byte("/~@", w.byte(0)) || w.starts_with("./") || w.starts_with("../")
+    slashes >= 2 && !w.contains("//") || rooted && slashes >= 1 && w.len() > 2
+}
