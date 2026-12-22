@@ -47,7 +47,7 @@ pub fn send(s: &mut App, ev: Event, tx: &mut Tx) {
                 }
                 Effect::Open(id) => notes::open(s, &id, tx),
                 Effect::Delete { id, title } => super::confirm::send(s, rymi_feature_confirm::Event::Ask { id, title }, tx),
-                Effect::Reveal(key) => tx.scroll_into_view(key),
+                Effect::Reveal(key) => crate::shell::pick_moved(key, tx),
                 Effect::Focus(key) => tx.focus_when_shown(key, false),
                 Effect::Closed => crate::shell::focus(s, tx),
             }

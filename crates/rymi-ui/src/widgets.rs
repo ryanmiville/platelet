@@ -1,7 +1,7 @@
 //! Widgets, after Rycast's (`ryanmiville/rycast` `crates/rycast-ui/src/widgets.rs`) at its
 //! default style, so the notes window reads as part of the same app family.
 
-use rune::{Color, El, col, el, row, spacer, text};
+use rune::{Anim, Color, El, col, el, row, spacer, text};
 
 use crate::{Palette, icons, metrics, type_};
 
@@ -144,10 +144,16 @@ pub fn veil(p: &Palette) -> El {
     el().key("veil").pin(edge, edge, edge, edge).fill(p.dim)
 }
 
+/// A layer over the window (a popover or a dialog on its veil) that shows, changes and goes at
+/// once: it answers a key, so nothing fades. Rune would fade it in and out for half a second.
+pub fn layer(key: &str, veil: El, over: El) -> El {
+    let edge = Some(0.0);
+    el().key(key).pin(edge, edge, edge, edge).instant_changes().transition_motion(Anim::INSTANT, Anim::INSTANT).child(veil).child(over)
+}
+
 /// A popover's place: centred under the header, over its veil.
 pub fn under_header(key: &str, veil: El, pop: El) -> El {
-    let edge = Some(0.0);
-    el().key(key).pin(edge, edge, edge, edge).child(veil).child(row().w_full().pt(metrics::HEADER_HEIGHT + 8.0).justify_center().items_start().child(pop))
+    layer(key, veil, row().w_full().pt(metrics::HEADER_HEIGHT + 8.0).justify_center().items_start().child(pop))
 }
 
 /// A popover's field with its icon.
