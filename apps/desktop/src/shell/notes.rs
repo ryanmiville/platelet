@@ -11,13 +11,20 @@ use rymi_notes::Prefs;
 use crate::App;
 use crate::surfaces::editor;
 
-/// What the first run shows: a tour of what a note can hold and how to drive rymi.
+/// What the first run shows: a tour of everything a note can hold and how to drive rymi. A new
+/// kind of rendering or a new key belongs in it.
 const WELCOME: &str = include_str!("welcome.md");
+/// The picture [`WELCOME`] shows, saved as `attachments/welcome.svg`.
+const WELCOME_PICTURE: &[u8] = include_bytes!("welcome.svg");
 
 /// At launch: the note last shown, else the most recent. The very first run (no notes folder
 /// yet) starts with a welcome note.
 pub fn start(s: &mut App) {
     if !s.core.store.dir().exists() {
+        // The picture first: the note is drawn as soon as it exists.
+        if let Err(e) = s.core.store.attach("welcome.svg", WELCOME_PICTURE) {
+            eprintln!("rymi: {e}");
+        }
         match s.core.store.create(Some("Welcome to rymi"), WELCOME) {
             Ok(id) => {
                 let mut p = s.core.prefs.clone();
