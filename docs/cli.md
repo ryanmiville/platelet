@@ -38,5 +38,5 @@ Agents work with rymi through its MCP server (`rymi mcp`, set up with `rymi agen
 | `rymi palette --close` | Closes the command palette. | `rymi palette --close` | yes |  |
 | `rymi theme system\|light\|dark` | The appearance: follow the system, or always light or dark (same as `rymi set theme`). | `rymi theme dark` | no |  |
 | `rymi settings [general\|appearance]` | Opens the Settings window (⌘,) on a page. | `rymi settings appearance` | yes |  |
-| `rymi config` | Every setting: hotkeys, theme, text size, notes folder. | `rymi config` | no |  |
-| `rymi set <setting> <value…>` | Changes a setting, as the Settings window does: `hotkey cmd+alt+n`, `delete-hotkey cmd+shift+backspace`, `theme system\|light\|dark`, `text-size small\|default\|large\|x-large`, `notes-folder <folder>\|default`. | `rymi set text-size large` | no |  |
+| `rymi config` | Every setting: hotkeys, theme, text size, counts, notes folder. | `rymi config` | no |  |
+| `rymi set <setting> <value…>` | Changes a setting, as the Settings window does: `hotkey cmd+alt+n`, `delete-hotkey cmd+shift+backspace`, `theme system\|light\|dark`, `text-size small\|default\|large\|x-large`, `counts on\|off` (the status line's line:column and word count), `notes-folder <folder>\|default`. | `rymi set text-size large` | no |  |

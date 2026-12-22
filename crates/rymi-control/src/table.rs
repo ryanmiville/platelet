@@ -57,8 +57,8 @@ pub const COMMANDS: &[Row] = &[
     Row { name: "close-palette", usage: "rymi palette --close", summary: "Closes the command palette.", example: "rymi palette --close", agents: Agents::No },
     Row { name: "theme", usage: "rymi theme system|light|dark", summary: "The appearance: follow the system, or always light or dark (same as `rymi set theme`).", example: "rymi theme dark", agents: Agents::No },
     Row { name: "settings", usage: "rymi settings [general|appearance]", summary: "Opens the Settings window (⌘,) on a page.", example: "rymi settings appearance", agents: Agents::No },
-    Row { name: "config", usage: "rymi config", summary: "Every setting: hotkeys, theme, text size, notes folder.", example: "rymi config", agents: Agents::No },
-    Row { name: "set", usage: "rymi set <setting> <value…>", summary: "Changes a setting, as the Settings window does: `hotkey cmd+alt+n`, `delete-hotkey cmd+shift+backspace`, `theme system|light|dark`, `text-size small|default|large|x-large`, `notes-folder <folder>|default`.", example: "rymi set text-size large", agents: Agents::No },
+    Row { name: "config", usage: "rymi config", summary: "Every setting: hotkeys, theme, text size, counts, notes folder.", example: "rymi config", agents: Agents::No },
+    Row { name: "set", usage: "rymi set <setting> <value…>", summary: "Changes a setting, as the Settings window does: `hotkey cmd+alt+n`, `delete-hotkey cmd+shift+backspace`, `theme system|light|dark`, `text-size small|default|large|x-large`, `counts on|off` (the status line's line:column and word count), `notes-folder <folder>|default`.", example: "rymi set text-size large", agents: Agents::No },
 ];
 
 impl Command {

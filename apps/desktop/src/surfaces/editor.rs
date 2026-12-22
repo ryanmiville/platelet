@@ -21,6 +21,9 @@ impl EditorHost for App {
     fn palette(&self) -> Palette {
         crate::shell::palette(self)
     }
+    fn counts(&self) -> bool {
+        self.core.prefs.counts
+    }
     fn send_editor(&mut self, ev: Event, tx: &mut Tx) {
         send(self, ev, Some(tx));
     }

@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 /// Bumped on any breaking change to [`Command`] or [`Reply`]. An app and a CLI that disagree
 /// answer [`ErrorCode::Outdated`] instead of guessing.
-pub const CONTROL_VERSION: u32 = 3;
+pub const CONTROL_VERSION: u32 = 4;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Request {
@@ -184,6 +184,8 @@ pub struct Config {
     pub delete_hotkey: String,
     pub theme: Appearance,
     pub text_size: TextSize,
+    /// Whether the status line shows line:column and the word count.
+    pub counts: bool,
     pub notes_folder: String,
     /// Whether the notes folder is the default one.
     pub notes_folder_default: bool,

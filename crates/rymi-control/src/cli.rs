@@ -252,6 +252,11 @@ fn setting(words: &[String]) -> Result<Setting, String> {
         "delete-hotkey" => Setting::DeleteHotkey(value.to_owned()),
         "theme" | "appearance" => Setting::Theme(Appearance::parse(value).ok_or_else(|| format!("“{value}” isn't system, light or dark"))?),
         "text-size" => Setting::TextSize(TextSize::parse(value).ok_or_else(|| format!("“{value}” isn't small, default, large or x-large"))?),
+        "counts" => Setting::Counts(match value {
+            "on" => true,
+            "off" => false,
+            _ => return Err(format!("“{value}” isn't on or off")),
+        }),
         "notes-folder" if value == "default" => Setting::NotesFolder(None),
         "notes-folder" => Setting::NotesFolder(Some(rymi_platform::expand_path(value))),
         other => return Err(format!("“{other}” isn't a setting: {keys}")),
@@ -471,6 +476,7 @@ fn print_reply(reply: &Reply, json: bool) -> i32 {
             println!("delete-hotkey: {}", c.delete_hotkey);
             println!("theme:         {}", c.theme.word());
             println!("text-size:     {}", c.text_size.word());
+            println!("counts:        {}", if c.counts { "on" } else { "off" });
             println!("notes-folder:  {}{}", c.notes_folder, if c.notes_folder_default { " (default)" } else { "" });
         }
         Reply::Keymap(k) => {

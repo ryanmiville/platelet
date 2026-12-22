@@ -1,5 +1,5 @@
-//! The note's body (the live-preview Vim editor) and its status pill (the Vim mode, the cursor's
-//! line and column, half-typed keys, the word count).
+//! The note's body (the live-preview Vim editor) and its status line (the Vim mode, half-typed
+//! keys, and the cursor's line and column and the word count, which Settings can hide).
 
 use rune::{El, LineFill, ScrollSpec, col, row, text};
 use rune_kit::Markdown;
@@ -145,10 +145,10 @@ fn with_names(field: El, names: &[crate::Name], p: &Palette) -> El {
 }
 
 /// How far the page's edges fade, which the cursor's row keeps clear of.
-pub(crate) const EDGE: f32 = 16.0;
+pub(crate) const EDGE: f32 = 24.0;
 
 /// A scrolling page with the note's margins (wider at the left while agents' names show there),
-/// leaving room for the action bar at its foot.
+/// fading out into the header and the status line.
 fn page(key: &str, content: El, gutter: bool) -> El {
     col()
         .key(key)
@@ -158,7 +158,8 @@ fn page(key: &str, content: El, gutter: bool) -> El {
         .clip_rounded(0.0)
         .scroll(ScrollSpec::default())
         .scroll_edge_fade(EDGE)
-        .child(col().w_full().min_w(0.0).px(metrics::PAGE_PADDING).pl(metrics::PAGE_PADDING + if gutter { GUTTER } else { 0.0 }).pt(18.0).pb(metrics::FOOT_HEIGHT + 12.0).child(content))
+        .scroll_margin(EDGE)
+        .child(col().w_full().min_w(0.0).px(metrics::PAGE_PADDING).pl(metrics::PAGE_PADDING + if gutter { GUTTER } else { 0.0 }).pt(10.0).pb(EDGE).child(content))
 }
 
 fn mode_tint(m: Mode, p: &Palette) -> rune::Color {
@@ -170,23 +171,26 @@ fn mode_tint(m: Mode, p: &Palette) -> rune::Color {
     }
 }
 
-/// The pill at the foot's left: Vim's mode, pending keys, line:column and the word count.
+/// The line at the window's foot: Vim's mode and pending keys, then, dim, line:column and the
+/// word count unless they're hidden.
 pub fn status<S: EditorHost + 'static>(s: &S) -> El {
     let p = s.palette();
     let e = s.editor();
+    let line = row().key("status").w_full().h(metrics::STATUS_HEIGHT).px(metrics::PAGE_PADDING).pb(6.0).gap(10.0).center_y();
+    if matches!(e.phase, Phase::Empty) {
+        return line;
+    }
+    let vim = e.field.vim();
+    let mut line = line.child(widgets::badge(mode_name(vim.mode()), mode_tint(vim.mode(), &p)).key("vim-mode"));
+    let pending = notation(vim.pending());
+    if !pending.is_empty() {
+        line = line.child(text(pending).font(type_::MONO_SMALL).color(p.text).key("vim-pending"));
+    }
+    if !s.counts() {
+        return line;
+    }
+    let (at, column) = vim.line_col();
     let words = e.words();
     let words = format!("{words} word{}", if words == 1 { "" } else { "s" });
-    match &e.phase {
-        Phase::Empty => row(),
-        Phase::Open(_) => {
-            let vim = e.field.vim();
-            let (line, column) = vim.line_col();
-            let mut pill = widgets::status_pill("status", &p).child(widgets::badge(mode_name(vim.mode()), mode_tint(vim.mode(), &p)).key("vim-mode"));
-            let pending = notation(vim.pending());
-            if !pending.is_empty() {
-                pill = pill.child(text(pending).font(type_::MONO_SMALL).color(p.text).key("vim-pending"));
-            }
-            pill.child(text(format!("{}:{}", line + 1, column + 1)).font(type_::MONO_SMALL).color(p.secondary_text)).child(text(words).font(type_::BAR).color(p.tertiary_text))
-        }
-    }
+    line.child(text(format!("{}:{}", at + 1, column + 1)).font(type_::MONO_SMALL).color(p.tertiary_text)).child(text(words).font(type_::BAR).color(p.tertiary_text))
 }

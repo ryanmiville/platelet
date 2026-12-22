@@ -340,7 +340,7 @@ fn saved(e: &mut Editor, mut doc: Doc, by: Option<&str>) -> (Doc, Vec<Effect>) {
 
 fn field(p: &Palette) -> VimField {
     // Searches ignore case until a capital is typed, as in most editors' find.
-    let mut f = VimField::new("").with_look(look(p)).with_decorate(decorator(p)).with_viewport(PAGE_KEY, [view::EDGE, rymi_ui::metrics::FOOT_HEIGHT]);
+    let mut f = VimField::new("").with_look(look(p)).with_decorate(decorator(p)).with_viewport(PAGE_KEY, [view::EDGE, view::EDGE]);
     let options = &mut f.vim_mut().options;
     (options.ignorecase, options.smartcase) = (true, true);
     f
@@ -413,6 +413,8 @@ pub trait EditorHost {
     fn editor(&self) -> &Editor;
     fn editor_mut(&mut self) -> &mut Editor;
     fn palette(&self) -> Palette;
+    /// Whether the status line shows line:column and the word count.
+    fn counts(&self) -> bool;
     /// The picture an image line's source (a path from the notes folder) shows, decoding or
     /// decoded: `None` when there is none to show (a URL, or not an image).
     fn picture(&self, src: &str) -> Option<rune::Image>;

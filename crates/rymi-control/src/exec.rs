@@ -279,6 +279,7 @@ pub fn config(store: &Store, prefs: &Prefs, hotkey_refused: Option<String>) -> C
         delete_hotkey: prefs.delete_hotkey.clone(),
         theme: prefs.appearance,
         text_size: prefs.text_size,
+        counts: prefs.counts,
         notes_folder: store.dir().display().to_string(),
         notes_folder_default: prefs.notes_folder.is_none(),
     }

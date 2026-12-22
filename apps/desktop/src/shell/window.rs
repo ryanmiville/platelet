@@ -46,6 +46,8 @@ const SCENES: &[Scene] = &[
         s.core.prefs.appearance = rymi_notes::Appearance::Light;
         crate::surfaces::settings::preview(s, rymi_feature_settings::Tab::Appearance);
     }),
+    // The status line with only the Vim mode.
+    ("no-counts", |s| s.core.prefs.counts = false),
     ("large-text", |s| s.core.prefs.text_size = rymi_notes::TextSize::XLarge),
     // A table with the cursor in it (shown as typed), and off it (drawn as a real table).
     ("table", |s| table(s, "7j")),

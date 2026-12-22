@@ -14,7 +14,7 @@ pub struct Palette {
     /// The hairline around the window and popovers.
     pub border: Color,
     pub shadow: Color,
-    /// Surfaces floating over the note: the action bar, the switcher.
+    /// Surfaces floating over the note: the header's buttons, the switcher.
     pub raised: Color,
     /// The veil over the note behind the switcher.
     pub dim: Color,
