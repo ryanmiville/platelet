@@ -1,5 +1,5 @@
 Package {
     name: "vim"
-    deps: [Dep { name: "toml", source: .Blood }]
-    test_deps: [Dep { name: "verify", source: .Blood }]
+    deps: [Dep { name: "toml" }]
+    test_deps: [Dep { name: "verify" }]
 }

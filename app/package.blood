@@ -3,12 +3,12 @@ Package {
     entry: "app.main"
     ffi: .Some { value: Ffi { symbols: ["blood_ui_post_event"] } }
     deps: [
-        Dep { name: "image", source: .Blood }
+        Dep { name: "image" }
         Dep { name: "pictures" }
-        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
-        Dep { name: "ui.app", source: .Blood, allow_ffi: true }
-        Dep { name: "ui.desktop", source: .Blood, allow_ffi: true }
-        Dep { name: "ui.tokens", source: .Blood }
+        Dep { name: "ui", allow_ffi: true }
+        Dep { name: "ui.app", allow_ffi: true }
+        Dep { name: "ui.desktop", allow_ffi: true }
+        Dep { name: "ui.tokens" }
         Dep { name: "control", allow_ffi: true }
         Dep { name: "confirm", allow_ffi: true }
         Dep { name: "editor", allow_ffi: true }
