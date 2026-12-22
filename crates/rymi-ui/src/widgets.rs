@@ -49,7 +49,7 @@ fn modifier_label(m: char) -> &'static str {
     }
 }
 
-/// A shortcut as Raycast's action bar shows it: one small square cap per key (`⌘` `K`).
+/// A shortcut as Raycast shows it: one small square cap per key (`⌘` `K`).
 pub fn keys(chord: &str, p: &Palette) -> El {
     let mut labels = Vec::new();
     for part in chord.split(['+', ' ']).filter(|k| !k.is_empty()) {
@@ -68,50 +68,12 @@ pub fn cap(label: &str, p: &Palette) -> El {
     row().min_w(20.0).h(20.0).px(5.0).center().radius(4.0).fill(p.control).child(text(label).font(type_::CAP).color(p.secondary_text))
 }
 
-/// The floating bar at the window's bottom-right (Rycast's and Raycast's action bar): the primary
-/// action and its keys, then the others quieter. `wrap` makes each hint clickable.
-pub fn action_bar_with(hints: &[(&str, &str)], p: &Palette, wrap: impl Fn(usize, El) -> El) -> El {
-    let mut bar = row()
-        .key("action-bar")
-        .h(metrics::BAR_HEIGHT)
-        .pl(14.0)
-        .pr(6.0)
-        .gap(14.0)
-        .center_y()
-        .radius(metrics::PILL_RADIUS)
-        .fill(p.raised)
-        .border(1.0, p.border)
-        .shadow(4.0, 16.0, p.shadow.alpha(p.shadow.a * 0.5));
-    for (n, (label, chord)) in hints.iter().enumerate() {
-        let ink = if n == 0 { p.text } else { p.secondary_text };
-        let hint = row()
-            .key(format!("hint-{n}"))
-            .h(metrics::BAR_HEIGHT - 8.0)
-            .px(6.0)
-            .mx(-6.0)
-            .radius((metrics::BAR_HEIGHT - 8.0) / 2.0)
-            .hover_fill(p.control)
-            .press_scale(0.96)
-            .gap(8.0)
-            .center_y()
-            .child(text(*label).font(type_::BAR).color(ink))
-            .child(keys(chord, p));
-        bar = bar.child(wrap(n, hint));
-    }
-    bar
-}
-
-/// A pill on the action bar's band (the Vim mode, the word count), as Rycast's status pill.
-pub fn status_pill(key: &str, p: &Palette) -> El {
-    row().key(key).h(metrics::BAR_HEIGHT).pl(8.0).pr(14.0).gap(8.0).center_y().radius(metrics::PILL_RADIUS).fill(p.raised).border(1.0, p.border).min_w(0.0)
-}
-
 /// A small coloured badge: the Vim mode (`NORMAL` in the accent, `INSERT` in green…).
 pub fn badge(label: &str, tint: Color) -> El {
     row().h(20.0).px(7.0).center().radius(10.0).fill(tint.alpha(0.18)).child(text(label).font(type_::MODE).color(tint))
 }
 
-/// A round icon button on the header's capsule (Tinycast's New, Browse; Raycast Notes' bar).
+/// A round icon button in the header (Raycast Notes' bar): its name and key show on hover.
 pub fn icon_button(key: &str, icon: &'static rune::Icon, help: &str, on: bool, p: &Palette) -> El {
     let ink = if on { p.accent } else { p.secondary_text };
     let mut b = row().key(key).size(28.0, 28.0).center().radius(14.0).hover_fill(p.control).press_scale(0.94).child(icons::draw(icon, 16.0, ink)).help(help).label(help).role("button");
@@ -121,9 +83,10 @@ pub fn icon_button(key: &str, icon: &'static rune::Icon, help: &str, on: bool, p
     b
 }
 
-/// A capsule holding icon buttons, on the header's right.
-pub fn capsule(p: &Palette) -> El {
-    row().key("capsule").h(34.0).px(3.0).gap(2.0).center_y().radius(17.0).fill(p.control.alpha(p.control.a * 0.6)).border(1.0, p.separator)
+/// The pill of icon buttons at the header's right, which shows while the pointer is over the
+/// window (the nearest hover group).
+pub fn hover_buttons(p: &Palette) -> El {
+    row().key("buttons").h(metrics::BAR_HEIGHT).px(3.0).gap(2.0).center_y().radius(metrics::PILL_RADIUS).fill(p.raised).border(1.0, p.border).group_opacity(0.0, 1.0)
 }
 
 /// The window's surface: Rycast's corners, fill and outline.
@@ -171,7 +134,7 @@ pub fn popover_foot() -> El {
     row().w_full().h(36.0).px(8.0).gap(6.0).center_y()
 }
 
-/// A hint at a popover's foot: what a key does there, clickable like the action bar's.
+/// A hint at a popover's foot: what a key does there, clickable.
 pub fn foot_hint(key: &str, label: &str, keycaps: El, p: &Palette) -> El {
     row().key(key).h(26.0).px(6.0).gap(8.0).center_y().radius(6.0).hover_fill(p.control).child(text(label).font(type_::BAR).color(p.secondary_text)).child(keycaps)
 }

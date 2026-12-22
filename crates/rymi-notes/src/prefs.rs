@@ -92,6 +92,8 @@ pub enum Setting {
     DeleteHotkey(String),
     Theme(Appearance),
     TextSize(TextSize),
+    /// Whether the status line shows line:column and the word count.
+    Counts(bool),
     /// The notes folder (absolute), or `None` for the default (`<data>/notes`).
     NotesFolder(Option<PathBuf>),
 }
@@ -104,13 +106,14 @@ impl Setting {
             Setting::DeleteHotkey(_) => "delete-hotkey",
             Setting::Theme(_) => "theme",
             Setting::TextSize(_) => "text-size",
+            Setting::Counts(_) => "counts",
             Setting::NotesFolder(_) => "notes-folder",
         }
     }
 }
 
 /// Every setting's name, for `rymi set`'s help and errors.
-pub const SETTING_KEYS: [&str; 5] = ["hotkey", "delete-hotkey", "theme", "text-size", "notes-folder"];
+pub const SETTING_KEYS: [&str; 6] = ["hotkey", "delete-hotkey", "theme", "text-size", "counts", "notes-folder"];
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -124,6 +127,8 @@ pub struct Prefs {
     /// The shortcut that deletes the open note (or the one picked in the switcher), after asking.
     pub delete_hotkey: String,
     pub text_size: TextSize,
+    /// Whether the status line shows line:column and the word count beside the Vim mode.
+    pub counts: bool,
     /// Where the notes are, when not the default `<data>/notes` (`RYMI_NOTES_DIR` still wins).
     pub notes_folder: Option<PathBuf>,
     /// Markdown files opened from outside the notes folder, most recent first (⌘P's Recent Files).
@@ -153,7 +158,7 @@ fn chord(typed: &str) -> Result<String, String> {
 
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { active: None, appearance: Appearance::System, hotkey: DEFAULT_HOTKEY.to_owned(), delete_hotkey: DEFAULT_DELETE_HOTKEY.to_owned(), text_size: TextSize::Default, notes_folder: None, recent_files: Vec::new() }
+        Prefs { active: None, appearance: Appearance::System, hotkey: DEFAULT_HOTKEY.to_owned(), delete_hotkey: DEFAULT_DELETE_HOTKEY.to_owned(), text_size: TextSize::Default, counts: true, notes_folder: None, recent_files: Vec::new() }
     }
 }
 
@@ -192,6 +197,10 @@ impl Prefs {
             Setting::TextSize(t) => {
                 self.text_size = t;
                 Ok(format!("text size: {}", t.word()))
+            }
+            Setting::Counts(shown) => {
+                self.counts = shown;
+                Ok(format!("counts: {}", if shown { "on" } else { "off" }))
             }
             Setting::NotesFolder(None) => {
                 self.notes_folder = None;

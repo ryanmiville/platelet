@@ -46,6 +46,7 @@ fn showing(s: &App) -> Showing {
         hotkey: prefs.hotkey.clone(),
         theme: prefs.appearance,
         text_size: prefs.text_size,
+        counts: prefs.counts,
         delete_hotkey: prefs.delete_hotkey.clone(),
     }
 }
@@ -112,6 +113,7 @@ fn run(s: &mut App, action: Action, tx: &mut Tx) {
         Action::DefaultFolder => Setting::NotesFolder(None),
         Action::Theme(a) => Setting::Theme(a),
         Action::TextSize(t) => Setting::TextSize(t),
+        Action::Counts(shown) => Setting::Counts(shown),
     };
     let reply = config::set(s, setting, tx);
     if reply.is_error() {

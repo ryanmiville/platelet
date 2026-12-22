@@ -13,7 +13,7 @@ write. Built in Rust on [Rune](https://github.com/anomalyco/rune), in the same l
   Insert, Visual and Visual Line modes, operators and text objects, counts, `.`, undo and registers.
   What you yank flashes gold.
 - **Getting around:** `<C-d>`/`<C-u>` and the other scrolling keys, `zz`, `/` search (its text shows
-  in the status pill), marks, and `gj`/`gk` through a wrapped paragraph's rows.
+  in the status line), marks, and `gj`/`gk` through a wrapped paragraph's rows.
 - **Your own Vim keys:** a line like `gl = "$"` in `~/.config/rune-vim/config.toml` works in every app
   built on rune-vim, without a restart ([how](https://github.com/ryanmiville/rune-vim#your-own-keys)).
   `rymi keymap` lists them and any line that can't be used.

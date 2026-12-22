@@ -109,11 +109,16 @@ fn appearance<H: SettingsHost + 'static>(s: &H, p: &Palette, page: El) -> El {
     for t in TextSize::ALL {
         size = size.child(segment(format!("size-{}", t.word()), t.label(), prefs.text_size == t, p).on_press(move |s: &mut H, tx: &mut Tx| s.change(Setting::TextSize(t), tx)));
     }
+    let mut counts = segments(p);
+    for (shown, label) in [(true, "Show"), (false, "Hide")] {
+        counts = counts.child(segment(format!("counts-{label}"), label, prefs.counts == shown, p).on_press(move |s: &mut H, tx: &mut Tx| s.change(Setting::Counts(shown), tx)));
+    }
     let look = section(
         None,
         vec![
             setting("Appearance", Some("Rycast Light or Rycast Dark, or whichever the system shows."), None, theme, p),
             setting("Text size", Some("How large notes are drawn."), None, size, p),
+            setting("Position and word count", Some("Line, column and words, beside the Vim mode."), None, counts, p),
         ],
         p,
     );

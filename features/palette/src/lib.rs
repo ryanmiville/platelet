@@ -46,6 +46,8 @@ pub enum Action {
     DefaultFolder,
     Theme(Appearance),
     TextSize(TextSize),
+    /// Show or hide line:column and the word count.
+    Counts(bool),
     Settings,
     /// Record a new hotkey for showing rymi, or for deleting a note, in Settings.
     ChangeHotkey,
@@ -84,6 +86,7 @@ pub struct Showing {
     pub on_line: Option<OnLine>,
     pub theme: Appearance,
     pub text_size: TextSize,
+    pub counts: bool,
     /// The hotkey that shows rymi, in Rune's accelerator syntax.
     pub hotkey: String,
     /// The shortcut that deletes the note, in Rune's accelerator syntax.
@@ -155,6 +158,8 @@ pub fn actions(now: &Showing) -> Vec<Item> {
     for size in TextSize::ALL {
         out.push(Item { current: now.text_size == size, ..item("Appearance", Action::TextSize(size), &format!("Text Size: {}", size.label()), icons::TYPE, Keys::None, "font zoom bigger smaller") });
     }
+    let (title, icon) = if now.counts { ("Hide Position and Word Count", icons::EYE_OFF) } else { ("Show Position and Word Count", icons::EYE) };
+    out.push(item("Appearance", Action::Counts(!now.counts), title, icon, Keys::None, "status line column row words minimal"));
     out.push(item("rymi", Action::Settings, "Settings…", icons::GEAR, Keys::Fixed("⌘,"), "preferences options"));
     out.push(item("rymi", Action::ChangeHotkey, "Change Show/Hide Hotkey…", icons::KEYBOARD, Keys::Accelerator(now.hotkey.clone()), "shortcut keybinding global toggle"));
     out.push(item("rymi", Action::ChangeDeleteHotkey, "Change Delete Shortcut…", icons::KEYBOARD, Keys::Accelerator(now.delete_hotkey.clone()), "hotkey keybinding"));

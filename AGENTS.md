@@ -60,9 +60,14 @@ UI calls:
 ## Look: Rycast's
 
 rymi must read as part of Rycast. `crates/rymi-ui/src/theme.rs` is Rycast's default dark and light
-palettes exactly (`rycast-ui` `Palette::base`), the widgets are Rycast's (the floating action bar
-and keycaps, the popover, result rows) and Markdown is styled as Rycast styles it. Change a colour
+palettes exactly (`rycast-ui` `Palette::base`), the widgets are Rycast's (keycaps, the
+popover, result rows) and Markdown is styled as Rycast styles it. Change a colour
 there first, then here. Features draw with `rymi_ui`, never literal colours or sizes.
+
+The notes window is minimal, after Raycast Notes: at rest only the note, a dim title and the
+status line. Buttons are icons with tooltips that show while the pointer is over the window
+(`widgets::hover_buttons`); a new action goes in the palette, not on the window. See them headless
+with a `--script` of `[{"t":0.1,"type":"move","x":550,"y":23}]`.
 
 ## Reference apps
 
@@ -91,7 +96,7 @@ The loop is the budget: edit, see it, move on. No guardrail scripts, no clippy g
 - **Look (agents' default):** `scripts/look.sh [scene…]` builds incrementally (about 1.3 s after an
   edit) and renders every scene headless in parallel (about 0.5 s) to `/tmp/rymi-look/<scene>.png`,
   each from a fresh scratch `RYMI_HOME`. Read the PNGs. Scenes: note, agent, agent-light, task, insert, visual,
-  switcher, palette, palette-search, palette-light, rename, delete, light, dark, settings, settings-appearance, settings-light, large-text, table, table-light, image, image-cursor, diagram, diagram-source, diagram-light, code, code-cursor, code-light. Headless runs don't focus the editor; a
+  switcher, palette, palette-search, palette-light, rename, delete, light, dark, no-counts, settings, settings-appearance, settings-light, large-text, table, table-light, image, image-cursor, diagram, diagram-source, diagram-light, code, code-cursor, code-light. Headless runs don't focus the editor; a
   `--script` with a `tap` focuses it (and shows the cursor). Add one in `apps/desktop/src/shell/window.rs` when a state is hard to reach.
 - **Drive:** `RYMI_HOME=/tmp/x rymi toggle`, then `rymi keys …`, `rymi browse …`, `rymi --json status`.
 - **Live:** `scripts/dev.sh`: with `rune` and `dx` 0.7.10 installed, edits to `apps/desktop/src`
