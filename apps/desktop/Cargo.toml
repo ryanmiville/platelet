@@ -22,7 +22,8 @@ hot = ["rune/hot"]
 
 [dependencies]
 # `tooling`: release builds keep Rune's headless flags (`--snap`, `--script`, `--video`).
-rune = { workspace = true, features = ["tooling"] }
+# `native-file-dialog`: Change Notes Folder and Add Image open the system's panel.
+rune = { workspace = true, features = ["native-file-dialog", "tooling"] }
 rune-vim.workspace = true
 rymi-control = { path = "../../crates/rymi-control" }
 rymi-feature-confirm = { path = "../../features/confirm" }

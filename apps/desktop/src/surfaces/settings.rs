@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use rune::{FileDialogOptions, SharedWindowSpec, Tx};
-use rymi_feature_settings::{Effect, Event, Phase, SettingsHost, Surface, Tab, step};
+use rymi_feature_settings::{Chord, Effect, Event, Phase, SettingsHost, Surface, Tab, step};
 use rymi_notes::{Prefs, Setting};
 use rymi_ui::{Palette, form, metrics};
 
@@ -84,6 +84,12 @@ pub fn send(s: &mut App, ev: Event, tx: Option<&mut Tx>) {
 /// ⌘, and `rymi settings`: Settings in its own window, on `tab`.
 pub fn open(s: &mut App, tab: Option<Tab>, tx: &mut Tx) {
     send(s, Event::Open { tab, surface: Surface::Window }, Some(tx));
+}
+
+/// The palette's Change … Hotkey: Settings, already listening for the new chord.
+pub fn record(s: &mut App, which: Chord, tx: &mut Tx) {
+    open(s, Some(Tab::General), tx);
+    send(s, Event::Record(which), Some(tx));
 }
 
 /// For `--snap --scene settings`: Settings drawn in the notes window.

@@ -12,7 +12,7 @@ use crate::store::{Store, StoreError};
 pub const FOLDER: &str = "attachments";
 
 /// The image types a note can hold (what Rune decodes), by extension.
-const KINDS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "tiff", "svg"];
+pub const KINDS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "tiff", "svg"];
 
 /// `path`'s extension, lowercased, when it names an image a note can hold.
 pub fn image_ext(path: &Path) -> Option<String> {

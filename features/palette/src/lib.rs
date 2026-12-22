@@ -5,6 +5,8 @@
 //! The actions are [`actions`], for what the app is showing ([`Showing`]); the app runs the picked
 //! one ([`Effect::Run`]) with the function its key or `rymi <command>` calls.
 //!
+//! Rename Note… keeps the popover open on a field for the new name ([`Phase::Renaming`]).
+//!
 //! An explicit state machine ([`Phase`], [`Event`], [`Effect`], [`step`]).
 
 #![forbid(unsafe_code)]
@@ -13,7 +15,7 @@ mod view;
 
 use rune::{Icon, TextEdit};
 use rymi_notes::search::{contains_ci, fuzzy};
-use rymi_notes::{Appearance, TextSize};
+use rymi_notes::{Appearance, NoteId, TextSize};
 use rymi_ui::icons;
 
 pub use view::view;
@@ -25,13 +27,33 @@ pub enum Action {
     Activate,
     New,
     Find,
+    /// Name the open note, in the palette's own field.
+    Rename,
+    /// Vim's `/`: search the open note.
+    FindInNote,
+    /// Copy the open note's Markdown.
+    Copy,
+    /// Pick image files to add under the cursor, as pasting them does.
+    Attach,
+    Undo,
+    Redo,
     /// Delete the open note (it asks first).
     Delete,
     ShowFolder,
+    /// Pick another notes folder.
+    ChangeFolder,
+    /// Go back to the default notes folder.
+    DefaultFolder,
     Theme(Appearance),
     TextSize(TextSize),
     Settings,
+    /// Record a new hotkey for showing rymi, or for deleting a note, in Settings.
+    ChangeHotkey,
+    ChangeDeleteHotkey,
+    /// Open the file every rune-vim app reads its keys from.
+    VimKeys,
     Hide,
+    Quit,
 }
 
 /// What ↵ does on the cursor's line.
@@ -42,6 +64,15 @@ pub enum OnLine {
     OpenLink,
 }
 
+/// Where the notes folder comes from: what can be done about it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Folder {
+    Default,
+    Chosen,
+    /// `RYMI_NOTES_DIR` picks it: it can't be changed here.
+    Fixed,
+}
+
 /// What the app shows as the palette opens: it decides which actions there are.
 pub struct Showing {
     /// The open note's title.
@@ -49,8 +80,11 @@ pub struct Showing {
     pub on_line: Option<OnLine>,
     pub theme: Appearance,
     pub text_size: TextSize,
+    /// The hotkey that shows rymi, in Rune's accelerator syntax.
+    pub hotkey: String,
     /// The shortcut that deletes the note, in Rune's accelerator syntax.
     pub delete_hotkey: String,
+    pub folder: Folder,
 }
 
 /// The keys an action also has.
@@ -92,17 +126,33 @@ pub fn actions(now: &Showing) -> Vec<Item> {
     out.push(item("Notes", Action::New, "New Note", icons::PLUS, Keys::Fixed("⌘N"), "create add"));
     out.push(item("Notes", Action::Find, "Find Note…", icons::SEARCH, Keys::Fixed("⌘P"), "search open switch browse list"));
     if now.note.is_some() {
+        out.push(item("Notes", Action::Rename, "Rename Note…", icons::PENCIL, Keys::None, "title name"));
+        out.push(item("Notes", Action::FindInNote, "Find in Note", icons::FIND_TEXT, Keys::Fixed("/"), "search text"));
+        out.push(item("Notes", Action::Copy, "Copy Note as Markdown", icons::COPY, Keys::None, "clipboard export share"));
+        out.push(item("Notes", Action::Attach, "Add Image…", icons::IMAGE, Keys::None, "attach insert picture photo screenshot file"));
+        out.push(item("Notes", Action::Undo, "Undo", icons::UNDO, Keys::Fixed("u"), "revert back"));
+        out.push(item("Notes", Action::Redo, "Redo", icons::REDO, Keys::Fixed("⌃r"), "again"));
         out.push(item("Notes", Action::Delete, "Delete Note…", icons::TRASH, Keys::Accelerator(now.delete_hotkey.clone()), "remove trash"));
     }
-    out.push(item("Notes", Action::ShowFolder, "Show Notes Folder", icons::FOLDER, Keys::None, "finder files reveal markdown"));
+    out.push(item("Notes Folder", Action::ShowFolder, "Show Notes Folder", icons::FOLDER, Keys::None, "finder files reveal markdown open"));
+    if now.folder != Folder::Fixed {
+        out.push(item("Notes Folder", Action::ChangeFolder, "Change Notes Folder…", icons::FOLDER, Keys::None, "move location sync directory"));
+    }
+    if now.folder == Folder::Chosen {
+        out.push(item("Notes Folder", Action::DefaultFolder, "Use Default Notes Folder", icons::FOLDER, Keys::None, "reset location directory"));
+    }
     for (theme, title) in [(Appearance::System, "Theme: System"), (Appearance::Light, "Theme: Light"), (Appearance::Dark, "Theme: Dark")] {
         out.push(Item { current: now.theme == theme, ..item("Appearance", Action::Theme(theme), title, icons::APPEARANCE, Keys::None, "appearance mode colours colors") });
     }
     for size in TextSize::ALL {
         out.push(Item { current: now.text_size == size, ..item("Appearance", Action::TextSize(size), &format!("Text Size: {}", size.label()), icons::TYPE, Keys::None, "font zoom bigger smaller") });
     }
-    out.push(item("rymi", Action::Settings, "Settings…", icons::GEAR, Keys::Fixed("⌘,"), "preferences options hotkey shortcut"));
+    out.push(item("rymi", Action::Settings, "Settings…", icons::GEAR, Keys::Fixed("⌘,"), "preferences options"));
+    out.push(item("rymi", Action::ChangeHotkey, "Change Show/Hide Hotkey…", icons::KEYBOARD, Keys::Accelerator(now.hotkey.clone()), "shortcut keybinding global toggle"));
+    out.push(item("rymi", Action::ChangeDeleteHotkey, "Change Delete Shortcut…", icons::KEYBOARD, Keys::Accelerator(now.delete_hotkey.clone()), "hotkey keybinding"));
+    out.push(item("rymi", Action::VimKeys, "Edit Vim Keys…", icons::KEYBOARD, Keys::None, "keymap mappings config toml shortcuts"));
     out.push(item("rymi", Action::Hide, "Hide Window", icons::EYE_OFF, Keys::Fixed("⌘W"), "close dismiss"));
+    out.push(item("rymi", Action::Quit, "Quit rymi", icons::POWER, Keys::None, "exit close"));
     out
 }
 
@@ -138,6 +188,13 @@ pub enum Phase {
         found: Vec<usize>,
         picked: usize,
     },
+    /// Rename Note…: a field for the note's new name.
+    Renaming {
+        id: NoteId,
+        title: Box<TextEdit>,
+        /// The name that couldn't be used, and why; shown until it's edited.
+        refused: Option<(String, String)>,
+    },
 }
 
 pub enum Event {
@@ -147,7 +204,11 @@ pub enum Event {
     Typed,
     /// Up (-1) or down (+1).
     Move(i32),
-    /// Run the picked action.
+    /// Ask for the note's new name, starting from `title`.
+    Rename { id: NoteId, title: String },
+    /// The name couldn't be used.
+    Refused(String),
+    /// Run the picked action, or give the note its new name.
     Submit,
     /// Run the action in row `n` (a click).
     Pick(usize),
@@ -162,6 +223,8 @@ pub enum Effect {
     /// Give focus back to the note.
     Closed,
     Run(Action),
+    /// Rename the note, then send [`Event::Close`] or [`Event::Refused`].
+    Rename { id: NoteId, title: String },
 }
 
 /// The search field's key, for focus.
@@ -179,13 +242,23 @@ pub struct CommandPalette {
 
 impl CommandPalette {
     pub fn is_open(&self) -> bool {
-        matches!(self.phase, Phase::Open { .. })
+        !matches!(self.phase, Phase::Closed)
     }
 
-    /// The query while open.
+    /// What its field holds while open.
     pub fn query(&self) -> Option<&str> {
         match &self.phase {
             Phase::Open { query, .. } => Some(&query.text),
+            Phase::Renaming { title, .. } => Some(&title.text),
+            Phase::Closed => None,
+        }
+    }
+
+    /// The field that has the keyboard while open.
+    pub(crate) fn field_mut(&mut self) -> Option<&mut TextEdit> {
+        match &mut self.phase {
+            Phase::Open { query, .. } => Some(query),
+            Phase::Renaming { title, .. } => Some(title),
             Phase::Closed => None,
         }
     }
@@ -194,7 +267,7 @@ impl CommandPalette {
     pub fn titles(&self) -> Vec<&str> {
         match &self.phase {
             Phase::Open { items, found, .. } => found.iter().map(|&i| items[i].title.as_str()).collect(),
-            Phase::Closed => Vec::new(),
+            Phase::Closed | Phase::Renaming { .. } => Vec::new(),
         }
     }
 }
@@ -236,11 +309,23 @@ pub fn step(palette: &mut CommandPalette, ev: Event) -> Vec<Effect> {
             }
             None => vec![],
         },
-        (Phase::Open { .. }, Event::Close) => {
+        (_, Event::Rename { id, title }) => {
+            let mut edit = TextEdit::new(title);
+            // Selected, so typing replaces it and an arrow edits it.
+            edit.set_selection(0, edit.text.len());
+            palette.phase = Phase::Renaming { id, title: Box::new(edit), refused: None };
+            vec![Effect::Focus(QUERY_KEY)]
+        }
+        (Phase::Renaming { id, title, .. }, Event::Submit) => vec![Effect::Rename { id: id.clone(), title: title.text.trim().to_owned() }],
+        (Phase::Renaming { title, refused, .. }, Event::Refused(why)) => {
+            *refused = Some((title.text.clone(), why));
+            vec![]
+        }
+        (Phase::Open { .. } | Phase::Renaming { .. }, Event::Close) => {
             palette.phase = Phase::Closed;
             vec![Effect::Closed]
         }
-        (Phase::Closed, _) => vec![],
+        (Phase::Renaming { .. }, Event::Typed | Event::Move(_) | Event::Pick(_)) | (Phase::Open { .. }, Event::Refused(_)) | (Phase::Closed, _) => vec![],
     }
 }
 
