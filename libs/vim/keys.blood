@@ -1,0 +1,125 @@
+/// The keys the engine understands, and Vim's `<Esc>`-style notation for writing them.
+namespace vim
+
+/// One key press, independent of any UI toolkit.
+@derive(Copy, Eq, Hash, Show)
+pub enum Key {
+    /// A printable character, already shifted (`G`, `$`).
+    Char { c: u32 }
+    /// Control plus a letter or `[`, lower case.
+    Ctrl { c: u32 }
+    Esc
+    Enter
+    Backspace
+    Delete
+    Tab
+    Left
+    Right
+    Up
+    Down
+    Home
+    End
+    PageUp
+    PageDown
+    /// The macOS text-field chords, written as MacVim does (`<M-…>` Option, `<D-…>` Command).
+    /// Option+arrow moves by word or paragraph; Command+arrow to the line's ends or the text's.
+    /// Off macOS, Ctrl+←/→ arrive as the word keys.
+    AltLeft
+    AltRight
+    AltUp
+    AltDown
+    /// Option+⌫ and Option+⌦: delete the word before or after the cursor.
+    AltBackspace
+    AltDelete
+    CmdLeft
+    CmdRight
+    CmdUp
+    CmdDown
+    /// Command+⌫: delete to the start of the line.
+    CmdBackspace
+}
+
+/// The keys written `<Name>`, and each one's name as it's shown.
+const NAMED: [(str, Key); 25] = [
+    ("Esc", .Esc), ("CR", .Enter), ("BS", .Backspace), ("Del", .Delete), ("Tab", .Tab), ("Left", .Left),
+    ("Right", .Right), ("Up", .Up), ("Down", .Down), ("Home", .Home), ("End", .End), ("PageUp", .PageUp),
+    ("PageDown", .PageDown), ("M-Left", .AltLeft), ("M-Right", .AltRight), ("M-Up", .AltUp), ("M-Down", .AltDown),
+    ("M-BS", .AltBackspace), ("M-Del", .AltDelete), ("D-Left", .CmdLeft), ("D-Right", .CmdRight), ("D-Up", .CmdUp),
+    ("D-Down", .CmdDown), ("D-BS", .CmdBackspace), ("lt", .Char('<'))
+]
+
+/// Reads Vim key notation: plain characters, plus `<Esc>`, `<CR>`, `<C-x>` and the other names
+/// in [[NAMED]]. An unrecognised `<...>` is taken literally.
+pub fn parse_keys(notation: str) -> Vec<Key> {
+    let keys: Vec<Key> = []
+    let at: u64 = 0
+    while at < notation.len() {
+        if notation.byte(at) == '<' {
+            let end = std.text.find_byte_in(notation, at, notation.len(), '>')
+            if end < notation.len() && named(notation[at + 1..end]) is .Some(k) {
+                keys.push(k)
+                at = end + 1
+                continue
+            }
+        }
+        let d = std.text.decode_char(notation, at)
+        keys.push(.Char(d.c))
+        at += d.len
+    }
+    keys
+}
+
+priv fn named(name: str) -> Option<Key> {
+    let low = std.text.ascii_lower_str(name)
+    if low.starts_with("c-") && std.text.char_count(low) == 3 { return .Some(ctrl(std.text.decode_char(low, 2).c)) }
+    let known = if low.starts_with("a-") { "m-${low[2..]}" } else { low }
+    for (n, k) in NAMED {
+        if std.text.eq_ignore_ascii_case(n, known) { return .Some(k) }
+    }
+    match known {
+        "enter" | "return" => .Some(.Enter)
+        "space" => .Some(.Char(' '))
+        "bar" => .Some(.Char('|'))
+        "bslash" => .Some(.Char('\\'))
+        _ => .None
+    }
+}
+
+/// Control plus `c`: `<C-[>` is Escape.
+pub fn ctrl(c: u32) -> Key {
+    let low = std.text.lower_char(std.text.Char(c))
+    if low == '[' { .Esc } else { .Ctrl(low) }
+}
+
+pub fn Key.push_to(k: Key, mut out: str) {
+    for (n, named) in NAMED {
+        if named == k {
+            out.push("<$n>")
+            return
+        }
+    }
+    match k {
+        .Char(c) => std.text.push_scalar(mut out, c)
+        .Ctrl(c) => {
+            out.push("<C-")
+            std.text.push_scalar(mut out, c)
+            out.push(">")
+        }
+        _ => {}
+    }
+}
+
+/// Keys back into the notation [[parse_keys]] reads.
+pub fn notation(keys: [Key]) -> str {
+    let out = ""
+    for k in keys { k.push_to(mut out) }
+    out
+}
+
+test "notation reads back" {
+    assert parse_keys("d2w<Esc>").len() == 4
+    assert parse_keys("<C-r>") == [Key.Ctrl('r')]
+    assert parse_keys("<A-Left><nope>").len() == 7
+    let all = "aé<lt><C-r><Esc><CR><M-BS><D-Down>"
+    assert notation(parse_keys(all)) == all
+}

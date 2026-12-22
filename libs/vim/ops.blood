@@ -1,0 +1,300 @@
+/// Operators and the commands built on them: what `d`, `c`, `y`, `>`, `g~`, `p`, `J`, `r` and
+/// `<C-a>` do to a range.
+namespace vim
+
+/// What an operator acts on.
+@derive(Copy)
+struct Area { range: vim.text.Range, linewise: bool = false }
+
+/// The area `target` names from the cursor.
+priv fn Engine.area(mut v: Engine, op: vim.parse.Operator, target: vim.parse.Target, count: Option<u64>) -> Option<Area> {
+    let n = vim.parse.count1(count)
+    let cur = v.cursor
+    match target {
+        .Lines => {
+            let line = vim.text.line_of(v.text, cur)
+            let last = vim.text.line_count(v.text) - 1
+            // A count past the end is fine, unless there's no line below to take.
+            if n > 1 && line == last { return .None }
+            let end = vim.text.line_range(v.text, std.num.min(line + n - 1, last))
+            // Like `_`: the range runs from the cursor (or, for all but `yy`, the first
+            // non-blank of the last line, when that comes first).
+            let landing = vim.text.first_non_blank(v.text, end.from)
+            let from = if op is .Yank { cur } else { std.num.min(cur, landing) }
+            .Some(.{ range: .{ from, to: end.to }, linewise: true })
+        }
+        .Object { obj, inner } => {
+            let sel = vim.object.select(v.text, cur, obj, inner, n) ?? { return .None }
+            .Some(.{ range: sel.range, linewise: sel.linewise })
+        }
+        .Motion(m) => {
+            // `cw` on a word changes to its end, like `ce`, leaving the blanks after it.
+            if op is .Change && m is .WordFwd(big) && !(vim.text.class_at(v.text, cur, false) is .Blank) {
+                let p = cur
+                let _ = vim.word.end(v.text, mut p, n, big, true)
+                let to = if vim.text.char_at(v.text, p) is .Some('\n') { p } else { vim.text.next_char(v.text, p) }
+                return .Some(.{ range: .{ from: cur, to: std.num.max(to, vim.text.next_char(v.text, cur)) } })
+            }
+            let l = v.motion(m, count, true) ?? { return .None }
+            // Motions that set the column outright (`|`, `$`) do so before the operator.
+            if m is .Column | .LineEnd { v.want = l.want ?? v.want }
+            let a = std.num.min(cur, l.pos)
+            let b = std.num.max(cur, l.pos)
+            if l.kind is .Linewise {
+                // On the cursor's own line (`y_`), the cursor is where the range starts.
+                let same_line = vim.text.line_of(v.text, l.pos) == vim.text.line_of(v.text, cur)
+                return .Some(.{ range: .{ from: if op is .Yank && same_line { cur } else { a }, to: b }, linewise: true })
+            }
+            if l.kind is .Inclusive && b < vim.text.line_end(v.text, b) { b = vim.text.next_char(v.text, b) }
+            if l.kind is .Exclusive && b > a && v.text.byte(b - 1) == '\n' {
+                // Exclusive and ending in column 0: back to the previous line's end, or whole
+                // lines when it started in the indent.
+                b -= 1
+                if a <= vim.text.first_non_blank(v.text, vim.text.line_start(v.text, a)) {
+                    return .Some(.{ range: .{ from: a, to: b }, linewise: true })
+                }
+            }
+            .Some(.{ range: .{ from: std.num.min(a, b), to: b } })
+        }
+    }
+}
+
+fn Engine.operate(mut v: Engine, op: vim.parse.Operator, target: vim.parse.Target, count: Option<u64>, reg: Option<u32>)
+    needs { Clipboard }
+{
+    let a = v.area(op, target, count) ?? { return }
+    let r = a.range
+    let start = vim.text.line_start(v.text, r.from)
+    let end = vim.text.line_end(v.text, r.to)
+    if op is .Delete && !a.linewise {
+        // Vi's quirk: `d` over several lines that starts in the indent and leaves only blanks
+        // after it deletes whole lines.
+        let many = vim.text.line_end(v.text, r.from) < r.to
+        let blank = vim.text.all_blank(v.text, start, r.from) && vim.text.all_blank(v.text, r.to, end)
+        a.linewise = many && blank
+        if r.is_empty() && start == end { return }
+    }
+    let cursor = v.cursor
+    v.apply(op, r, a.linewise, reg, 1, false)
+    // `yy`, and a linewise yank downwards, keep the cursor where it was.
+    let stays = target is .Lines || a.linewise && target is .Motion(.Down) | .Motion(.GotoLine)
+    if op is .Yank && stays { v.cursor = cursor }
+}
+
+/// Runs `op` over `r` (whole lines when `linewise`). `shifts` is how many times `>` and `<`
+/// indent (Visual mode's count).
+fn Engine.apply(mut v: Engine, op: vim.parse.Operator, r: vim.text.Range, linewise: bool, reg: Option<u32>, shifts: u64, visual: bool)
+    needs { Clipboard }
+{
+    let first = vim.text.line_of(v.text, r.from)
+    let last = vim.text.line_of(v.text, r.to)
+    let whole: vim.text.Range = .{ from: vim.text.line_start(v.text, r.from), to: vim.text.line_end(v.text, r.to) }
+    let took = if linewise { whole } else { r }
+    v.cursor = r.from
+    if !(op is .Yank) {
+        // Even one that changes nothing is a step to undo.
+        let change = v.change.take() ?? Change {}
+        change.cursor = .Some(change.cursor ?? r.from)
+        v.change = .Some(change)
+    }
+    match op {
+        .Yank => {
+            v.yanks += 1
+            v.yanked = .Some(.{ id: v.yanks, range: took, linewise })
+            v.write_register(reg, .{ text: v.text[took.from..took.to].clone(), linewise }, true)
+            v.clamp()
+            v.set_want()
+        }
+        .Delete => {
+            v.write_register(reg, .{ text: v.text[took.from..took.to].clone(), linewise }, false)
+            if !linewise {
+                v.replace(r.from, r.to, "")
+                v.clamp()
+                v.set_want()
+                return
+            }
+            // One line break goes with the lines.
+            if whole.to < v.text.len() {
+                v.replace(whole.from, whole.to + 1, "")
+            } else {
+                v.replace(if whole.from > 0 { whole.from - 1 } else { 0 }, whole.to, "")
+            }
+            v.cursor = v.line_landing(std.num.min(first, vim.text.line_count(v.text) - 1))
+            if v.options.startofline { v.set_want() }
+        }
+        .Change => {
+            v.write_register(reg, .{ text: v.text[took.from..took.to].clone(), linewise }, false)
+            let indent = if linewise { v.auto_indent_of(whole.from) } else { "" }
+            v.replace(took.from, took.to, indent)
+            v.cursor = took.from + indent.len()
+            v.mode = .Insert
+            v.insert = .Some(.{ start: v.cursor, auto_indent: if indent.is_empty() { .None } else { .Some(whole.from) } })
+        }
+        .Indent | .Outdent => {
+            for line in first..=last { v.shift_line(line, op is .Indent, std.num.max(shifts, 1)) }
+            // Without `startofline` the cursor keeps its column on the first line.
+            v.cursor = v.line_landing(first)
+            if v.options.startofline { v.set_want() }
+        }
+        .ToggleCase | .Lower | .Upper => {
+            let old: view str = v.text[took.from..took.to]
+            let new = match op {
+                .Lower => std.text.lower(old)
+                .Upper => std.text.upper(old)
+                _ => toggle_case(old)
+            }
+            v.replace(took.from, took.to, new)
+            v.cursor = took.from
+            v.clamp()
+            v.set_want()
+        }
+    }
+}
+
+fn toggle_case(s: str) -> str {
+    let out = ""
+    for c in s.chars() {
+        let low = std.text.lower_char(c)
+        std.text.push_char(mut out, if low != c { low } else { std.text.upper_char(c) })
+    }
+    out
+}
+
+priv fn Engine.shift_line(mut v: Engine, line: u64, right: bool, times: u64) {
+    let r = vim.text.line_range(v.text, line)
+    let body = vim.text.first_non_blank(v.text, r.from)
+    if r.is_empty() || body == r.to && !right { return }
+    let tabstop = v.options.tabstop
+    let width = vim.text.display_col(v.text, body, tabstop)
+    // Without `shiftround`, the indent moves by whole shiftwidths from where it is.
+    let by = std.num.max(v.options.shiftwidth, 1) * times
+    let new = if right { width + by } else if width > by { width - by } else { 0 }
+    let indent = if v.options.expandtab {
+        " ".repeat(new)
+    } else {
+        "${"\t".repeat(new / tabstop)}${" ".repeat(new % tabstop)}"
+    }
+    v.replace(r.from, body, indent)
+}
+
+fn Engine.put(mut v: Engine, reg: Option<u32>, n: u64, before: bool, after: bool) needs { Clipboard } {
+    let r = v.read_register(reg) ?? { return }
+    if r.linewise {
+        let block = std.text.join(Vec.filled(n, r.text.clone()), "\n")
+        let at = if before { v.line_start() } else { v.line_end() }
+        let first = if before { at } else { at + 1 }
+        v.replace(at, at, if before { "$block\n" } else { "\n$block" })
+        v.cursor = vim.text.clamp_normal(v.text, vim.text.first_non_blank(v.text, first))
+        if after {
+            // `gp`: the line after the new ones.
+            let next = vim.text.line_of(v.text, first) + vim.text.line_count(block)
+            v.cursor = vim.text.line_range(v.text, next).from
+        }
+    } else {
+        let text = r.text.repeat(n)
+        let at = if before || v.line_start() == v.line_end() { v.cursor } else { vim.text.next_char(v.text, v.cursor) }
+        v.replace(at, at, text)
+        v.cursor = if after {
+            at + text.len()
+        } else if text.contains("\n") {
+            at
+        } else {
+            std.num.max(vim.text.prev_char(v.text, at + text.len()), at)
+        }
+        if !after || v.cursor >= v.line_end() { v.clamp() }
+    }
+    v.set_want()
+}
+
+/// Joins `count` lines after `line` onto it.
+fn Engine.join(mut v: Engine, line: u64, count: u64, spaces: bool) {
+    let cursor = v.cursor
+    for _ in 0..count {
+        let r = vim.text.line_range(v.text, line)
+        if r.to >= v.text.len() { break }
+        let next = vim.text.line_end(v.text, r.to + 1)
+        let body = if spaces { vim.text.first_non_blank(v.text, r.to + 1) } else { r.to + 1 }
+        // One space between, unless the next line is empty, starts with `)`, or this one is
+        // empty or already ends in a blank.
+        let glued = body == next || v.text.byte(body) == ')' || r.is_empty() || vim.text.is_blank_byte(v.text.byte(r.to - 1))
+        let sep = if spaces && !glued { " " } else { "" }
+        v.replace(r.to, body, sep)
+        cursor = if sep.is_empty() && body == next { std.num.max(vim.text.prev_char(v.text, r.to), r.from) } else { r.to }
+    }
+    v.cursor = vim.text.clamp_normal(v.text, cursor)
+    v.set_want()
+}
+
+fn Engine.replace_chars(mut v: Engine, c: u32, n: u64) {
+    let line_end = v.line_end()
+    let end = v.cursor
+    for _ in 0..n {
+        if end >= line_end { return }
+        end = vim.text.next_char(v.text, end)
+    }
+    if c == '\n' {
+        v.replace(v.cursor, end, "\n")
+        v.cursor += 1
+    } else {
+        let new = std.text.from_scalar(c).repeat(n)
+        v.replace(v.cursor, end, new)
+        v.cursor = vim.text.prev_char(v.text, v.cursor + new.len())
+    }
+    v.set_want()
+}
+
+priv fn digit_at(s: str, i: u64, end: u64) -> bool { i < end && std.text.is_ascii_digit(s.byte(i)) }
+priv fn hex_at(s: str, i: u64, end: u64) -> bool { i < end && std.text.is_ascii_hexdigit(s.byte(i)) }
+
+/// Whether `0x` and a hex digit are at `i`.
+priv fn hex_number_at(s: str, i: u64, end: u64) -> bool {
+    hex_at(s, i + 2, end) && s.byte(i) == '0' && std.text.ascii_lower(s.byte(i + 1)) == 'x'
+}
+
+/// Adds `by` to the number under or after the cursor on its line.
+fn Engine.increment(mut v: Engine, by: i64) {
+    let start = v.line_start()
+    let end = v.line_end()
+    let i = v.cursor
+    while i > start && digit_at(v.text, i - 1, end) && (i >= end || hex_at(v.text, i, end)) { i -= 1 }
+    while i < end && !digit_at(v.text, i, end) { i += 1 }
+    if i == end { return }
+    if i > start && hex_number_at(v.text, i - 1, end) { i -= 1 }
+    let to = i
+    let new = ""
+    if hex_number_at(v.text, i, end) {
+        to = i + 2
+        let value: u64 = 0
+        let upper = false
+        while hex_at(v.text, to, end) {
+            value = value.wrapping_mul(16).wrapping_add(hex_value(v.text.byte(to)))
+            upper = upper || std.text.is_ascii_upper(v.text.byte(to))
+            to += 1
+        }
+        let sum = value.wrapping_add(by.to_u64())
+        let width = to - i - 2
+        new = v.text[i..i + 2].clone()
+        new.push(if upper { std.text.fmt_hex_u64_upper(sum, width) } else { std.text.fmt_hex_u64(sum, width) })
+    } else {
+        // Back to the number's start (and a minus sign).
+        while i > start && digit_at(v.text, i - 1, end) { i -= 1 }
+        while digit_at(v.text, to, end) { to += 1 }
+        let width = to - i
+        let padded = v.text.byte(i) == '0' && width > 1
+        if i > start && v.text.byte(i - 1) == '-' { i -= 1 }
+        let value = std.text.parse_i64(v.text[i..to]) ?? { return }
+        let sum = value.wrapping_add(by)
+        let size = if sum < 0 { (0 - (sum + 1)).to_u64() + 1 } else { sum.to_u64() }
+        if sum < 0 { new.push("-") }
+        // Leading zeros keep the width (`007` becomes `008`).
+        std.text.push_u64_pad_start(mut new, size, if padded { width } else { 0 }, std.text.Char('0'))
+    }
+    v.replace(i, to, new)
+    v.cursor = i + new.len() - 1
+    v.set_want()
+}
+
+priv fn hex_value(b: u8) -> u64 {
+    let low = std.text.ascii_lower(b)
+    if low >= 'a' { (low - 'a').to_u64() + 10 } else { (low - '0').to_u64() }
+}

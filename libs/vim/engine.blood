@@ -1,0 +1,304 @@
+/// Vim's editing model over one text: the state, and what every command shares. `normal`,
+/// `visual`, `insert` and `ops` hold the commands; [[Vim]] puts the user's mappings in front.
+namespace vim
+
+@derive(Copy, Eq, Hash, Show)
+pub enum Mode { Normal, Insert, Replace, Visual, VisualLine }
+
+pub fn Mode.is_visual(m: Mode) -> bool { m is .Visual | .VisualLine }
+/// Whether keys type text, so a view should show a thin caret.
+pub fn Mode.is_typing(m: Mode) -> bool { m is .Insert | .Replace }
+
+/// Settings with the same meaning as Vim's options of the same name.
+@derive(Copy, Eq)
+pub struct Options {
+    pub tabstop: u64 = 4
+    pub shiftwidth: u64 = 4
+    pub expandtab: bool = true
+    pub autoindent: bool = true
+    /// Linewise commands (`dd`, `gg`, `>>`) move to the first non-blank. Off, as in Neovim.
+    pub startofline: bool = false
+    /// Searches (`/`, `*`) ignore case; with `smartcase`, unless a `/` has a capital in it.
+    pub ignorecase: bool = false
+    pub smartcase: bool = false
+}
+
+/// A register's contents. Linewise ones (from `yy`, `dd`, `V`) are put above or below a line
+/// rather than inside it.
+@derive(Eq, Show)
+pub struct Register { pub text: str = "", pub linewise: bool = false }
+
+/// What the last yank took ([[Engine.yanked]]).
+@derive(Copy, Eq, Show)
+pub struct Yank {
+    /// Differs for every yank, so a view can tell a new one from the one it has shown.
+    pub id: u64
+    /// The bytes yanked: whole lines, without the last line break, when `linewise`.
+    pub range: vim.text.Range
+    pub linewise: bool
+}
+
+/// The system clipboard, behind the registers `"+` and `"*`. Its `needs` row marks every
+/// function whose keys may reach outside the engine; typing in Insert mode can't.
+pub service Clipboard default Clipboard.None {
+    /// `None` when there's no clipboard: the registers then keep their own text.
+    fn read() -> Option<str>;
+    fn write(text: str);
+}
+
+pub layer Clipboard.None: Clipboard {
+    fn read() -> Option<str> { .None }
+    fn write(text: str) {}
+}
+
+/// One undoable change: at `at`, `old` became `new`.
+struct UndoStep {
+    at: u64
+    old: str
+    new: str
+    /// The cursor when the text first changed, which is where undo returns to.
+    cursor: Option<u64>
+    /// The first line any edit touched, which the text alone can't show (`J` onto an empty line
+    /// leaves the first line as it was).
+    top: Option<u64>
+}
+
+/// The change in progress (an operator, or an Insert session).
+struct Change {
+    /// The text before it, once anything has changed.
+    before: Option<str> = .None
+    cursor: Option<u64> = .None
+    top: Option<u64> = .None
+}
+
+/// The last change, for `.`.
+struct Repeat { cmd: vim.parse.Command, typed: Vec<Key> = [] }
+
+struct InsertSession {
+    /// How many times the typed text goes in (`3ix<Esc>`).
+    count: u64 = 1
+    /// `o`/`O`: repeats open new lines.
+    lines: bool = false
+    /// Where typing began, for `<C-u>`.
+    start: u64
+    /// Keys typed so far, for the count and for `.`.
+    typed: Vec<Key> = []
+    /// The start of a line holding only the indent `autoindent` put there: dropped when left
+    /// empty.
+    auto_indent: Option<u64> = .None
+    /// Replace mode: the characters overwritten so far (`None` past the line's end), for `<BS>`
+    /// to restore.
+    replaced: Vec<Option<std.text.Char>> = []
+}
+
+@derive(Copy)
+struct LastVisual { anchor: u64, cursor: u64, mode: Mode }
+
+/// Feed it keys ([[Engine.feed]]); read back the text, cursor and mode.
+///
+/// Its `priv` fields can be read anywhere, and only the commands here change them.
+pub struct Engine {
+    priv text: str
+    /// A byte offset. In Normal and Visual mode it sits on a character (or on an empty line); in
+    /// Insert mode it's between characters.
+    priv cursor: u64 = 0
+    priv mode: Mode = .Normal
+    /// Visual mode's other end.
+    anchor: u64 = 0
+    /// Keys typed toward a command that isn't complete yet (`2d`, `"a`), for a status line.
+    priv pending: Vec<Key> = []
+    /// The display column `j`/`k` keep to (`vim.motion.LINE_END` after `$`).
+    want: u64 = 0
+    last_find: Option<vim.motion.LastFind> = .None
+    registers: Map<u32, Register> = Map.new()
+    /// The register `""` reads.
+    unnamed: u32 = '"'
+    undo: Vec<UndoStep> = []
+    redo: Vec<UndoStep> = []
+    change: Option<Change> = .None
+    insert: Option<InsertSession> = .None
+    recording: Option<Repeat> = .None
+    last_change: Option<Repeat> = .None
+    replaying: bool = false
+    last_visual: Option<LastVisual> = .None
+    last_search: Option<vim.search.Search> = .None
+    marks: Marks = Marks {}
+    /// What the last yank took, until the text changes: for a view to flash, as Neovim's
+    /// highlight-on-yank does.
+    priv yanked: Option<Yank> = .None
+    yanks: u64 = 0
+    /// Whether a view answers [[Engine.view_request]]; without one, commands never wait.
+    has_view: bool = false
+    waiting: Option<Waiting> = .None
+    /// The view's answer, while the command that asked runs.
+    view_row: Option<ViewRow> = .None
+    pub options: Options = Options {}
+}
+
+const UNDO_LEVELS: u64 = 1000
+
+pub fn Engine.new(move text: str) -> Engine { Engine { text } }
+
+/// The cursor as (line, byte column), both from zero.
+pub fn Engine.line_col(v: Engine) -> (u64, u64) {
+    (vim.text.line_of(v.text, v.cursor), v.cursor - vim.text.line_start(v.text, v.cursor))
+}
+
+/// Visual mode's other end.
+pub fn Engine.anchor(v: Engine) -> Option<u64> { if v.mode.is_visual() { .Some(v.anchor) } else { .None } }
+
+/// The bytes Visual mode covers, or in Normal mode the character under the cursor (a block
+/// cursor), or an empty range at the caret while typing.
+pub fn Engine.selection(v: Engine) -> vim.text.Range {
+    if v.mode.is_visual() { return v.visual_range() }
+    let on_char = v.mode is .Normal && v.cursor < vim.text.line_end(v.text, v.cursor)
+    .{ from: v.cursor, to: if on_char { vim.text.next_char(v.text, v.cursor) } else { v.cursor } }
+}
+
+pub fn Engine.register(v: Engine, name: u32) -> Option<Register> {
+    v.registers.lookup(if name == '"' { v.unnamed } else { lower(name) })
+}
+
+fn lower(c: u32) -> u32 { if c >= 'A' && c <= 'Z' { c + 32 } else { c } }
+
+/// Replaces the whole text from outside (the app set new text): the cursor is kept in range,
+/// Visual mode ends, and `u` takes it back.
+pub fn Engine.set_text(mut v: Engine, move text: str) {
+    if text == v.text { return }
+    v.yanked = .None
+    v.marks.retext(v.text, text)
+    // A row the view is finding would be in the old text.
+    v.waiting = .None
+    let typing = v.change.is_some()
+    if typing { v.end_change() }
+    let cursor = v.cursor
+    v.push_undo(text, .Some(cursor), .None)
+    v.text = text
+    if typing { v.begin_change() }
+    v.cursor = vim.text.on_boundary(v.text, v.cursor)
+    if v.mode.is_visual() { v.mode = .Normal }
+    if !v.mode.is_typing() { v.clamp() }
+    v.anchor = std.num.min(v.anchor, v.cursor)
+}
+
+/// Moves the cursor from outside (a click): clamped as the mode requires.
+pub fn Engine.set_cursor(mut v: Engine, pos: u64) {
+    v.cursor = vim.text.on_boundary(v.text, pos)
+    if !v.mode.is_typing() { v.clamp() }
+    v.set_want()
+}
+
+/// Handles one key. False for a key that means nothing in the current state, so a view can pass
+/// it on (in Insert mode, a key the engine doesn't type, like a shortcut).
+pub fn Engine.feed(mut v: Engine, key: Key) -> bool needs { Clipboard } {
+    if v.hold(key) || v.search_edit(key) { return true }
+    if v.mode.is_typing() { return v.insert_key(key) }
+    v.pending.push(key)
+    let ready: Result<Ready, vim.parse.Stop> = if v.mode.is_visual() {
+        try { Ready.Visual(vim.parse.visual(v.pending)?) }
+    } else {
+        try { Ready.Normal(vim.parse.normal(v.pending)?) }
+    }
+    match ready {
+        .Err(.More) => true
+        .Err(.Invalid) => {
+            v.pending.clear()
+            false
+        }
+        .Ok(cmd) => {
+            v.take_search()
+            v.pending.clear()
+            v.start(cmd)
+            true
+        }
+    }
+}
+
+pub fn Engine.feed_all(mut v: Engine, keys: [Key]) needs { Clipboard } {
+    for k in keys { let _ = v.feed(k) }
+}
+
+// ---- What the commands share ----
+
+/// Runs motion `m` from the cursor.
+fn Engine.land(v: Engine, m: vim.parse.Motion, count: Option<u64>, for_op: bool) -> Option<vim.motion.Landing> {
+    vim.motion.land(v.text, v.cursor, m, count, v.context(m, for_op))
+}
+
+fn Engine.context(v: Engine, m: vim.parse.Motion, for_op: bool) -> vim.motion.Context {
+    vim.motion.Context {
+        want: v.want
+        tabstop: v.options.tabstop
+        last_find: v.last_find
+        for_op
+        visual: v.mode.is_visual()
+        search: if v.last_search is .Some(q) { .Some(q) } else { .None }
+        fold: v.fold()
+        mark: if m is .Mark { name, .. } { v.mark(name) } else { .None }
+        row: v.view_row
+    }
+}
+
+fn Engine.set_want(mut v: Engine) { v.want = vim.text.display_col(v.text, v.cursor, v.options.tabstop) }
+
+fn Engine.clamp(mut v: Engine) { v.cursor = vim.text.clamp_normal(v.text, v.cursor) }
+
+/// Where a linewise command leaves the cursor on `line`: the first non-blank with
+/// `startofline`, else the remembered column.
+fn Engine.line_landing(v: Engine, line: u64) -> u64 {
+    if v.options.startofline { return v.first_non_blank_of(line) }
+    let start = vim.text.line_range(v.text, line).from
+    if v.want == vim.motion.LINE_END { return vim.text.last_char(v.text, start) }
+    vim.text.pos_at_col(v.text, start, v.want, v.options.tabstop, false)
+}
+
+fn Engine.first_non_blank_of(v: Engine, line: u64) -> u64 {
+    vim.text.clamp_normal(v.text, vim.text.first_non_blank(v.text, vim.text.line_range(v.text, line).from))
+}
+
+fn Engine.line_start(v: Engine) -> u64 { vim.text.line_start(v.text, v.cursor) }
+fn Engine.line_end(v: Engine) -> u64 { vim.text.line_end(v.text, v.cursor) }
+
+fn Engine.begin_change(mut v: Engine) {
+    if v.change.is_none() { v.change = .Some(Change {}) }
+}
+
+/// Ends the change in progress as one undo step. One that touched the text but left it as it
+/// was (`~` on a space) is a step too, as in Vim.
+fn Engine.end_change(mut v: Engine) {
+    let change = v.change.take() ?? { return }
+    let before = change.before ?? {
+        if change.cursor.is_none() { return }
+        v.text.clone()
+    }
+    let after = std.mem.replace(mut v.text, before)
+    v.push_undo(after, change.cursor, change.top)
+    v.text = after
+}
+
+/// Records that the text is about to become `next`.
+fn Engine.push_undo(mut v: Engine, next: str, cursor: Option<u64>, top: Option<u64>) {
+    let (head, tail) = vim.text.shared_ends(v.text, next)
+    v.undo.push(UndoStep {
+        at: head
+        old: v.text[head..v.text.len() - tail].clone()
+        new: next[head..next.len() - tail].clone()
+        cursor
+        top
+    })
+    if v.undo.len() > UNDO_LEVELS { v.undo.drop_front(1) }
+    v.redo.clear()
+}
+
+/// Replaces `[from, to)` with `with`: every edit a key makes goes through here.
+fn Engine.replace(mut v: Engine, from: u64, to: u64, with: str) {
+    let change = v.change.take() ?? Change {}
+    if change.before.is_none() { change.before = .Some(v.text.clone()) }
+    if change.cursor.is_none() { change.cursor = .Some(v.cursor) }
+    let line = vim.text.line_of(v.text, from)
+    change.top = .Some(std.num.min(change.top ?? line, line))
+    v.change = .Some(change)
+    v.yanked = .None
+    v.marks.shift(.{ from, to }, with.len())
+    v.text = vim.text.spliced(v.text, from, to, with)
+}

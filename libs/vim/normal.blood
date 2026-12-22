@@ -1,0 +1,254 @@
+/// Normal-mode commands, undo and `.`.
+namespace vim
+
+/// Whether `.` repeats it.
+priv fn is_change(a: vim.parse.Action) -> bool {
+    match a {
+        .Op { op, .. } => !(op is .Yank)
+        .Insert(_) | .Replace | .DeleteChar(_) | .Substitute | .SubstituteLine | .DeleteToEnd | .ChangeToEnd => true
+        .Put { .. } | .Join(_) | .ReplaceChar(_) | .ToggleCaseChar | .Increment(_) | .VisualAgain { .. } => true
+        _ => false
+    }
+}
+
+fn Engine.run(mut v: Engine, cmd: vim.parse.Command) needs { Clipboard } {
+    if is_change(cmd.action) && !v.replaying { v.recording = .Some(Repeat { cmd }) }
+    let tracked = !(cmd.action is .Undo | .Redo | .Repeat)
+    if tracked { v.begin_change() }
+    v.exec(cmd)
+    if tracked && !v.mode.is_typing() {
+        v.end_change()
+        v.keep_recording()
+    }
+}
+
+/// The change just recorded is the one `.` repeats from here on.
+fn Engine.keep_recording(mut v: Engine) {
+    if v.recording.is_some() { v.last_change = v.recording.take() }
+}
+
+fn Engine.exec(mut v: Engine, cmd: vim.parse.Command) needs { Clipboard } {
+    let n = vim.parse.count1(cmd.count)
+    let reg = cmd.register
+    match cmd.action {
+        .Cancel => {}
+        .Scroll(s) => v.scroll(s, cmd.count)
+        .SetMark(c) => v.set_mark(c)
+        .Move(m) => v.move_by(m, cmd.count)
+        .Op { op, target } => v.operate(op, target, cmd.count, reg)
+        .Insert(at) => v.start_insert(at, n)
+        .Replace => {
+            v.mode = .Replace
+            v.insert = .Some(.{ count: n, start: v.cursor })
+        }
+        .DeleteChar(fwd) => {
+            // `x` on an empty line does nothing.
+            if fwd && v.line_start() == v.line_end() { return }
+            v.operate(.Delete, .Motion(if fwd { .Right } else { .Left }), cmd.count, reg)
+        }
+        .Substitute => {
+            if v.line_start() == v.line_end() {
+                v.start_insert(.Before, 1)
+            } else {
+                v.operate(.Change, .Motion(.Right), cmd.count, reg)
+            }
+        }
+        .SubstituteLine => v.operate(.Change, .Lines, cmd.count, reg)
+        .DeleteToEnd => v.operate(.Delete, .Motion(.LineEnd), cmd.count, reg)
+        .ChangeToEnd => v.operate(.Change, .Motion(.LineEnd), cmd.count, reg)
+        .YankToEnd => v.operate(.Yank, .Motion(.LineEnd), cmd.count, reg)
+        .Put { before, after } => v.put(reg, n, before, after)
+        .Join(spaces) => {
+            let line = vim.text.line_of(v.text, v.cursor)
+            if line + 1 < vim.text.line_count(v.text) {
+                v.join(line, std.num.max(n, 2) - 1, spaces)
+            } else if n > 2 {
+                // `3J` on the last line joins nothing but still goes to column 0.
+                v.cursor = v.line_start()
+                v.set_want()
+            }
+        }
+        .ReplaceChar(c) => v.replace_chars(c, n)
+        .ToggleCaseChar => {
+            let line_end = v.line_end()
+            if v.cursor == line_end { return }
+            let end = v.cursor
+            for _ in 0..n {
+                if end < line_end { end = vim.text.next_char(v.text, end) }
+            }
+            let new = toggle_case(v.text[v.cursor..end])
+            v.replace(v.cursor, end, new)
+            v.cursor = vim.text.clamp_normal(v.text, v.cursor + new.len())
+            v.set_want()
+        }
+        .Undo => for _ in 0..n { v.undo_step() }
+        .Redo => for _ in 0..n { v.redo_step() }
+        .Repeat => v.repeat(cmd.count)
+        .Visual(line) => {
+            v.anchor = v.cursor
+            v.mode = if line { .VisualLine } else { .Visual }
+        }
+        .Reselect => if v.last_visual is .Some(l) {
+            v.anchor = vim.text.clamp_normal(v.text, l.anchor)
+            v.cursor = vim.text.on_boundary(v.text, l.cursor)
+            v.mode = l.mode
+        }
+        .Increment(by) => v.increment(by * n.to_i64())
+        .VisualAgain { action, line, lines, cols } => {
+            v.select_again(line, lines, cols)
+            v.visual(.{ register: reg, count: cmd.count, action })
+        }
+    }
+}
+
+/// Selects an area the size of the last one, from the cursor.
+priv fn Engine.select_again(mut v: Engine, line: bool, lines: u64, cols: u64) {
+    v.anchor = v.cursor
+    v.mode = if line { .VisualLine } else { .Visual }
+    let last = std.num.min(vim.text.line_of(v.text, v.cursor) + lines, vim.text.line_count(v.text)) - 1
+    if line {
+        v.cursor = vim.text.line_range(v.text, last).from
+    } else if lines == 1 {
+        let end = v.line_end()
+        for _ in 1..cols {
+            let next = vim.text.next_char(v.text, v.cursor)
+            if next >= end { break }
+            v.cursor = next
+        }
+    } else {
+        let r = vim.text.line_range(v.text, last)
+        v.cursor = vim.text.on_boundary(v.text, std.num.min(r.from + cols, r.to))
+    }
+}
+
+/// Moves the cursor by `m`, if it can.
+fn Engine.move_by(mut v: Engine, m: vim.parse.Motion, count: Option<u64>) {
+    let l = v.motion(m, count, false) ?? { return }
+    v.leave_jump(m)
+    v.cursor = l.pos
+    v.want = l.want ?? v.want
+}
+
+/// Where `m` lands, remembering what it searches or finds for the commands that repeat it.
+fn Engine.motion(mut v: Engine, m: vim.parse.Motion, count: Option<u64>, for_op: bool) -> Option<vim.motion.Landing> {
+    if m is .Find { c, fwd, till } { v.last_find = .Some(.{ c, fwd, till }) }
+    if m is .SearchWord { fwd, part } { v.search_word(fwd, part) }
+    let l = v.land(m, count, for_op) ?? { return .None }
+    // `gg`, `G` and `N%` keep the column, unless `startofline`; `+`, `-` and `_` set the one
+    // they land on.
+    let goto = m is .GotoLine | .FirstLine
+    let sol = v.options.startofline
+    if !sol && (goto || m is .MatchPair && count.is_some()) {
+        l.pos = v.line_landing(vim.text.line_of(v.text, l.pos))
+    }
+    if goto && sol || m is .NextLineStart | .PrevLineStart | .CurrentLine | .Mark { line: true, .. } {
+        l.want = .Some(vim.text.display_col(v.text, l.pos, v.options.tabstop))
+    }
+    let to_end = m is .LineEnd || m is .RowEnd && l.want == Option.Some(vim.motion.LINE_END)
+    // In Visual mode `$` sits on the line end, so the selection takes the line break.
+    if v.mode.is_visual() && to_end { l.pos = vim.text.line_end(v.text, l.pos) }
+    .Some(l)
+}
+
+fn Engine.start_insert(mut v: Engine, at: vim.parse.Insert, count: u64) {
+    let opens = at is .Below | .Above
+    let auto: Option<u64> = .None
+    match at {
+        .Before => {}
+        .After => if v.cursor < v.line_end() { v.cursor = vim.text.next_char(v.text, v.cursor) }
+        .LineStart => v.cursor = vim.text.first_non_blank(v.text, v.line_start())
+        .Last => v.cursor = v.mark('^') ?? v.cursor
+        .Column0 => v.cursor = v.line_start()
+        .LineEnd => v.cursor = v.line_end()
+        .Below | .Above => {
+            let indent = v.auto_indent_of(v.cursor)
+            let below = at is .Below
+            let from = if below { v.line_end() } else { v.line_start() }
+            v.replace(from, from, if below { "\n$indent" } else { "$indent\n" })
+            v.cursor = from + indent.len() + (if below { 1 } else { 0 })
+            if !indent.is_empty() { auto = .Some(v.line_start()) }
+        }
+    }
+    v.mode = .Insert
+    v.insert = .Some(.{ count, lines: opens, start: v.cursor, auto_indent: auto })
+}
+
+/// The indent a new line beside the one at `pos` starts with.
+fn Engine.auto_indent_of(v: Engine, pos: u64) -> str {
+    if v.options.autoindent { vim.text.indent_of(v.text, pos) } else { "" }
+}
+
+fn Engine.undo_step(mut v: Engine) {
+    let step = v.undo.try_pop() ?? { return }
+    let to = vim.text.spliced(v.text, step.at, step.at + step.new.len(), step.old)
+    v.travel(to, step.cursor, step.top, true)
+    v.redo.push(step)
+}
+
+fn Engine.redo_step(mut v: Engine) {
+    let step = v.redo.try_pop() ?? { return }
+    let to = vim.text.spliced(v.text, step.at, step.at + step.old.len(), step.new)
+    v.travel(to, step.cursor, step.top, false)
+    v.undo.push(step)
+}
+
+/// Goes to another text in the history, and puts the cursor where Vim does: on the line the
+/// change was made from when that is in what changed, else on the first changed line.
+priv fn Engine.travel(mut v: Engine, move to: str, cursor: Option<u64>, touched: Option<u64>, undo: bool) {
+    v.marks.retext(v.text, to)
+    v.yanked = .None
+    let from = std.mem.replace(mut v.text, to)
+    let count = vim.text.line_count(v.text)
+    let (top, tail) = shared_lines(from, v.text)
+    top = std.num.min(top, touched ?? top)
+    tail = std.num.min(tail, std.num.min(vim.text.line_count(from), count) - top)
+    let changed = count - top - tail
+    let before = if undo { v.text.clone() } else { from.clone() }
+    let saved = std.num.min(cursor ?? 0, before.len())
+    let saved_line = vim.text.line_of(before, saved)
+    let saved_col = saved - vim.text.line_start(before, saved)
+    let last = count - 1
+    let line = std.num.min(top, last)
+    let fits = saved_line + 1 >= top && saved_line <= top + changed
+    if from == v.text || fits && undo {
+        // Also a step that changed nothing (`~` on a space): back to where it was made.
+        line = std.num.min(saved_line, last)
+    } else if saved_line + 1 == line {
+        line -= 1
+    }
+    let start = vim.text.line_range(v.text, line).from
+    v.cursor = if saved_line == line {
+        vim.text.on_boundary(v.text, std.num.min(start + saved_col, vim.text.line_end(v.text, start)))
+    } else {
+        vim.text.first_non_blank(v.text, start)
+    }
+    v.clamp()
+    v.set_want()
+}
+
+/// How many whole lines `a` and `b` share at the start and at the end.
+priv fn shared_lines(a: str, b: str) -> (u64, u64) {
+    let xs = a.split_views("\n")
+    let ys = b.split_views("\n")
+    let most = std.num.min(xs.len(), ys.len())
+    let head: u64 = 0
+    while head < most && xs[head] == ys[head] { head += 1 }
+    let tail: u64 = 0
+    while tail < most && xs[xs.len() - 1 - tail] == ys[ys.len() - 1 - tail] { tail += 1 }
+    (head, tail)
+}
+
+fn Engine.repeat(mut v: Engine, count: Option<u64>) needs { Clipboard } {
+    let r = v.last_change.clone() ?? { return }
+    if count.is_some() {
+        r.cmd.count = count
+        v.last_change = .Some(r.clone())
+    }
+    v.replaying = true
+    v.run(r.cmd)
+    if v.mode.is_typing() {
+        for k in r.typed { let _ = v.insert_key(k) }
+        let _ = v.insert_key(.Esc)
+    }
+    v.replaying = false
+}

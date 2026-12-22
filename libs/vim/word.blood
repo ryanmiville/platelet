@@ -1,0 +1,120 @@
+/// `w`, `b`, `e` and `ge`, stepping as Vim's own cursor does, where a line's end (its `\n`, or
+/// the end of the text) is a position too.
+namespace vim.word
+
+/// What one step of the cursor did.
+@derive(Copy, Eq)
+enum Step {
+    Within
+    /// Onto a line's end.
+    ToEnd
+    /// Onto another line.
+    NewLine
+    /// Nowhere: at the edge of the text.
+    Stuck
+}
+
+priv fn inc(s: str, mut p: u64) -> Step {
+    if p >= s.len() { return .Stuck }
+    if s.byte(p) == '\n' {
+        p += 1
+        return .NewLine
+    }
+    p = vim.text.next_char(s, p)
+    if p == s.len() || s.byte(p) == '\n' { .ToEnd } else { .Within }
+}
+
+priv fn dec(s: str, mut p: u64) -> Step {
+    if p == 0 { return .Stuck }
+    p = vim.text.prev_char(s, p)
+    if s.byte(p) == '\n' { .NewLine } else { .Within }
+}
+
+priv fn empty_line_at(s: str, p: u64) -> bool {
+    (p == 0 || s.byte(p - 1) == '\n') && (p == s.len() || s.byte(p) == '\n')
+}
+
+priv fn cls(s: str, p: u64, big: bool) -> vim.text.Class { vim.text.class_at(s, p, big) }
+
+/// `w`: false when it started on the text's last character. With `eol` (an operator waits), the
+/// last word stops at its line's end.
+pub fn fwd(s: str, mut p: u64, count: u64, big: bool, eol: bool) -> bool {
+    for i in 0..count {
+        let stop_at_end = eol && i + 1 == count
+        let kind = cls(s, p, big)
+        let last_line = vim.text.line_end(s, p) == s.len()
+        let step = inc(s, mut p)
+        if step is .Stuck || !(step is .Within) && last_line { return false }
+        if !(step is .Within) && stop_at_end { return true }
+        if !(kind is .Blank) {
+            while cls(s, p, big) == kind {
+                let step = inc(s, mut p)
+                if step is .Stuck || !(step is .Within) && stop_at_end { return true }
+            }
+        }
+        while cls(s, p, big) is .Blank && !empty_line_at(s, p) {
+            let step = inc(s, mut p)
+            if step is .Stuck || !(step is .Within) && stop_at_end { return true }
+        }
+    }
+    true
+}
+
+/// `b`: false when it started at the text's start.
+pub fn back(s: str, mut p: u64, count: u64, big: bool) -> bool {
+    for _ in 0..count {
+        if dec(s, mut p) is .Stuck { return false }
+        while cls(s, p, big) is .Blank && !empty_line_at(s, p) {
+            if dec(s, mut p) is .Stuck { return true }
+        }
+        if cls(s, p, big) is .Blank { continue }
+        let kind = cls(s, p, big)
+        while p > 0 && cls(s, vim.text.prev_char(s, p), big) == kind { p = vim.text.prev_char(s, p) }
+        if p == 0 { return true }
+    }
+    true
+}
+
+/// `e`: false when it ran into the text's end. With `stop`, a cursor already at a word's end
+/// stays (`cw`).
+pub fn end(s: str, mut p: u64, count: u64, big: bool, stop: bool) -> bool {
+    for i in 0..count {
+        let kind = cls(s, p, big)
+        if inc(s, mut p) is .Stuck { return false }
+        if cls(s, p, big) == kind && !(kind is .Blank) {
+            if !skip(s, mut p, kind, big) { return false }
+        } else if !(stop && i == 0) || kind is .Blank {
+            while cls(s, p, big) is .Blank {
+                if inc(s, mut p) is .Stuck { return false }
+            }
+            if !skip(s, mut p, cls(s, p, big), big) { return false }
+        }
+        let _ = dec(s, mut p)
+    }
+    true
+}
+
+/// Past the run of `kind` at `p`; false when that reaches the text's end.
+priv fn skip(s: str, mut p: u64, kind: vim.text.Class, big: bool) -> bool {
+    while cls(s, p, big) == kind {
+        if inc(s, mut p) is .Stuck { return false }
+    }
+    true
+}
+
+/// `ge`: false when it started at the text's start.
+pub fn end_back(s: str, mut p: u64, count: u64, big: bool) -> bool {
+    for _ in 0..count {
+        let kind = cls(s, p, big)
+        if dec(s, mut p) is .Stuck { return false }
+        if !(kind is .Blank) {
+            while cls(s, p, big) == kind {
+                if dec(s, mut p) is .Stuck { return true }
+            }
+        }
+        while cls(s, p, big) is .Blank && !empty_line_at(s, p) {
+            if dec(s, mut p) is .Stuck { return true }
+        }
+    }
+    true
+}
