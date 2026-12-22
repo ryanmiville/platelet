@@ -8,6 +8,7 @@ pub struct Sheet {
     pub live: notes.live.Live = notes.live.Live {}
     /// What each of `live.blocks` is drawn as.
     pub drawn: Vec<Drawn> = []
+    album: Album = Album {}
     /// The page's room in the window, and its body text's size.
     pub w: f32 = 600.0
     pub h: f32 = 596.0

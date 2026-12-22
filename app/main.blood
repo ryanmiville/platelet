@@ -4,7 +4,7 @@ namespace app
 pub const VERSION: str = "0.1.0"
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, std.Log = std.Log.Words, ui.WindowHost } {
+    provide { std.sys.Host, std.Log = std.Log.Words, std.tasks.Tasks = std.tasks.PoolTasks, ui.WindowHost, Wake } {
         let args: Vec<str> = []
         while std.sys.Env.arg(args.len()) is .Some(a) { args.push(a) }
         if control.is_command(args) { return control.run(args, VERSION) }
@@ -116,7 +116,7 @@ priv fn open_window(mut r: ui.app.Runner<Win, Msg>, mut a: App, assets: str) nee
 
 /// The app itself: this run is the one rymi of its data folder, or it asks the one that is to show
 /// its window and leaves.
-priv fn serve(l: Launch) -> u8 needs { std.sys.Host, std.Log, ui.WindowHost } {
+priv fn serve(l: Launch) -> u8 needs { std.sys.Host, std.Log, std.tasks.Tasks, ui.WindowHost, Wake } {
     let a = App.load()
     match control.bind(a.paths.data) {
         .Running => {
@@ -135,7 +135,7 @@ priv fn serve(l: Launch) -> u8 needs { std.sys.Host, std.Log, ui.WindowHost } {
     }
 }
 
-priv fn live(l: Launch, move a: App, move server: Option<control.Server>) -> u8 needs { std.sys.Host, std.Log, ui.WindowHost } {
+priv fn live(l: Launch, move a: App, move server: Option<control.Server>) -> u8 needs { std.sys.Host, std.Log, std.tasks.Tasks, ui.WindowHost, Wake } {
     let a = a
     let r = ui.app.Runner.open<Win, Msg>()
     defer r.close()
@@ -148,26 +148,46 @@ priv fn live(l: Launch, move a: App, move server: Option<control.Server>) -> u8 
         if !l.keys.is_empty() { a.type_keys(l.keys) }
         r.invalidate_all()
         r.set_idle_wait_ms(1000)
-        match move server {
-            .Some(s) => {
-                let s = s
-                a.sockets = s.fds()
-                while a.life is .Running && turn(mut r, mut a) {
-                    a.settle(mut r)
-                    if s.turn({ req => a.answer(req) }) { r.invalidate_all() }
+        let jobs = std.sync.Channel.unbounded<str>()
+        let done = std.sync.Channel.unbounded<Developed>()
+        let (ask, tell) = (jobs.sink(), done.sink())
+        scope(max_concurrency = 1) {
+            let worker = fork { work(jobs, tell, host) }
+            match move server {
+                .Some(s) => {
+                    let s = s
                     a.sockets = s.fds()
-                    a.reading = s.is_reading()
+                    while a.life is .Running && turn(mut r, mut a) {
+                        a.settle(mut r, ask, done)
+                        if s.turn({ req => a.answer(req) }) { r.invalidate_all() }
+                        a.sockets = s.fds()
+                        a.reading = s.is_reading()
+                    }
+                    s.close()
                 }
-                s.close()
+                .None => while a.life is .Running && turn(mut r, mut a) { a.settle(mut r, ask, done) }
             }
-            .None => while a.life is .Running && turn(mut r, mut a) { a.settle(mut r) }
+            ask.close()
+            done.close()
+            let _ = worker.join()
         }
+        ask.release()
+        tell.release()
+        let _ = std.sync.Channel.into_vec(move jobs)
+        let _ = std.sync.Channel.into_vec(move done)
     }
     0
 }
 
 /// What a turn asked of the windows themselves.
-priv fn App.settle(mut a: App, mut r: ui.app.Runner<Win, Msg>) needs { ui.WindowHost, std.Log } {
+priv fn App.settle(mut a: App, mut r: ui.app.Runner<Win, Msg>, ask: std.sync.Sink<str>, done: std.sync.Channel<Developed>) needs { Ground, ui.WindowHost } {
+    for path in move std.mem.replace(mut a.pictures.jobs, []) { let _ = ask.send(move path) }
+    let developed: Vec<Developed> = []
+    let _ = done.drain(mut developed)
+    for d in move developed {
+        let _ = r.with_window(.Notes) { mut w => a.pictured(d, mut w) }
+        r.invalidate_all()
+    }
     a.register(mut r)
     // While Settings is open rymi is a regular app (a Dock icon, ⌘⇥), as Rycast's Settings makes
     // Rycast. Only a Mac has one.
@@ -193,6 +213,7 @@ priv fn snap(l: Launch) -> u8 needs { std.sys.Host, std.Log, ui.WindowHost } {
         if !l.keys.is_empty() { a.type_keys(l.keys) }
         a.resized(r.window(.Notes) ?? ui.WindowInfo { w: look.WINDOW_W, h: look.WINDOW_H })
         if l.focused { a.window.focused = true }
+        for path in move std.mem.replace(mut a.pictures.jobs, []) { let _ = r.with_window(.Notes) { mut w => a.pictured(develop(path), mut w) } }
         r.invalidate_all()
         for _ in 0..3 { let _ = turn(mut r, mut a) }
         let ok = false

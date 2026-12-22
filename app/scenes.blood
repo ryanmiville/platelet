@@ -33,6 +33,9 @@ pub fn App.scene(mut a: App, name: str) needs { Ground } {
         "code-cursor" => a.show_sample(CODE, "6j")
         "diagram" | "diagram-light" => a.show_sample(DIAGRAM, "")
         "diagram-source" => a.show_sample(DIAGRAM, "4j")
+        // A picture pasted under a line, the cursor off it, then on it.
+        "image" => a.show_picture("gg")
+        "image-cursor" => a.show_picture("k")
         // A note an agent helped with: its lines carry the agent's name in the margin.
         "agent" | "agent-light" => {
             let authors = notes.Authors {}
@@ -51,6 +54,22 @@ priv fn App.show_sample(mut a: App, text: str, keys: str) needs { Ground } {
     let id = (a.prefs.active ?? "").clone()
     a.send(.Load { id, text: text.clone(), authors: notes.Authors {} })
     a.type_keys(keys)
+}
+
+/// A note with a pasted picture (a made-up gradient the size of a Retina screenshot), then `keys`.
+priv fn App.show_picture(mut a: App, keys: str) needs { Ground } {
+    a.show_sample(MOODBOARD, "G")
+    let (w, h): (u32, u32) = (1200, 720)
+    let pixels = Vec.with_capacity<u8>(1200 * 720 * 4)
+    for y in 0..h {
+        for x in 0..w {
+            let (fx, fy) = (x.to_f32() / 1200.0, y.to_f32() / 720.0)
+            for c in [94.0 + 140.0 * fx, 106.0 + 90.0 * fy, 210.0 - 90.0 * fx * fy, 255.0] { pixels.push(c.to_u8()) }
+        }
+    }
+    let png = try { image.png_encode(image.Image { w, h, pixels })? } catch { _ => return }
+    a.paste_picture(png)
+    a.type_keys("oWe'll pick one on Sunday.<Esc>$keys")
 }
 
 pub fn App.type_keys(mut a: App, keys: str) needs { Ground } {

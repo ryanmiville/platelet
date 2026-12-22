@@ -67,6 +67,7 @@ pub struct App {
     pub life: Life = .Running
     pub hotkey: Hotkey = .Pending
     pub watch: Watch = .Idle
+    pub pictures: Pictures = Pictures {}
     keymap_seen: Stamp = Stamp {}
     /// The control socket's descriptors to wake for, and whether a command is half read.
     pub sockets: Vec<i32> = []

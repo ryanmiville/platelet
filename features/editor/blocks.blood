@@ -5,11 +5,16 @@ namespace editor
 
 pub enum Drawn {
     Table { table: page.Table }
+    Picture { image: ui.ImageId, w: f32, h: f32 }
+    /// A picture on its way, or one that can't be shown: its caption, or its source.
+    NoPicture { label: str, broken: bool }
 }
 
 priv fn Drawn.tall(d: Drawn) -> f32 {
     match d {
         .Table { table } => table.h
+        .Picture { h, .. } => h + 2.0 * look.PICTURE_GAP
+        .NoPicture { .. } => 17.0 + 2.0 * look.PICTURE_GAP
     }
 }
 
@@ -20,6 +25,14 @@ fn Sheet.make_blocks(mut s: Sheet, text: str, w: f32) needs { page.Type } {
         let set: page.Setting = .{ size: s.size, w }
         match b {
             .Table { at } => s.drawn.push(.Table { table: page.lay_table(text, at, set, mut s.ruler) })
+            .Picture { src, alt, .. } => s.drawn.push(match s.album.find(src) {
+                .Ready { image, w: px, h: tall } => {
+                    // Two pixels a point, as a Retina screenshot is, and never wider than the page.
+                    let wide = std.f32.min(std.f32.max(px.to_f32() / 2.0, 1.0), w)
+                    .Picture { image, w: wide, h: wide * tall.to_f32() / px.to_f32() }
+                }
+                shot => .NoPicture { label: if alt.is_empty() { src.clone() } else { alt.clone() }, broken: shot is .Broken }
+            })
             _ => s.drawn.push(.Table { table: page.Table { edges: [], rows: [], h: 40.0 } })
         }
     }
@@ -31,11 +44,42 @@ fn Sheet.heights(s: Sheet) -> Vec<f32> {
     out
 }
 
-/// Draws block `ix`, its top at `y` of the page.
-fn Sheet.block<Msg>(s: Sheet, b: Brush, ix: u64, y: f32, text: str, mut v: ui.View<Msg>) needs { page.Type } {
+/// Draws the shapes and the text of block `ix`, its top at `y` of the page.
+fn Sheet.shapes<Msg>(s: Sheet, b: Brush, ix: u64, y: f32, text: str, mut v: ui.View<Msg>) needs { page.Type } {
     match s.drawn[ix] {
         .Table { table } => b.table(mut v, text, table, y)
+        .NoPicture { label, broken } => {
+            let ink = if broken { b.p.tertiary } else { b.p.secondary }
+            let mid = b.y + y + look.PICTURE_GAP + 8.5
+            if mid < -20.0 || mid > b.h + 20.0 { return }
+            look.icon(mut v, .Image, b.x, mid, 16.0, ink)
+            let words = look.cut(if broken { "Can't show $label" } else { label.clone() }, s.page.w - 22.0, look.BAR_TEXT)
+            let _ = look.words(mut v, b.x + 22.0, mid, words, look.BAR_TEXT, ink)
+        }
+        .Picture { .. } => {}
     }
+}
+
+/// Draws the rest of block `ix`, which needs boxes of its own.
+fn Sheet.boxes<Msg>(s: Sheet, b: Brush, ix: u64, y: f32, mut v: ui.View<Msg>) {
+    match s.drawn[ix] {
+        .Picture { image, w, h } => b.place(mut v, ix, ui.Rect.new(0.0, y + look.PICTURE_GAP, w, h)) { mut v =>
+            let round = v.style(ui.Style { radius: look.PICTURE_RADIUS, clip_children: true })
+            v.col("frame", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: round }) { mut v => v.image("picture", ui.Size { w, h }, image) }
+        }
+        _ => {}
+    }
+}
+
+/// Opens a box at `at` of the page for something that isn't shapes and text, if it is in sight.
+@inline
+fn Brush.place<Msg>(b: Brush, mut v: ui.View<Msg>, ix: u64, at: ui.Rect, body: |mut ui.View<Msg>| -> ()) {
+    let y = b.y + at.y
+    if y + at.h <= 0.0 || y >= b.h { return }
+    // Hung from its foot, so that it can start above the top.
+    let g = v.open_col_at("block", ix, ui.Box { w: .Fill, h: .Fixed { pt: y + at.h }, justify: .End, pad: ui.Insets { left: b.x + at.x, top: 0.0, right: 0.0, bottom: 0.0 } })
+    body(mut v)
+    v.end(move g)
 }
 
 /// A table in a hairline frame, its header tinted (Rycast's Markdown table).

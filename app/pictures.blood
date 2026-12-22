@@ -1,0 +1,108 @@
+/// The open note's pictures: found beside the note, decoded off the window's thread by [[work]],
+/// uploaded, and handed to the editor.
+namespace app
+
+/// The most pictures kept uploaded; past it they are let go and found again as notes show them.
+const KEPT: u64 = 64
+
+/// What the app knows of the pictures it was asked for.
+pub struct Pictures {
+    /// Ready or broken, by file.
+    kept: Vec<Kept> = []
+    /// Being decoded: what the note calls each, and its file.
+    waiting: Vec<Waiting> = []
+    /// Files to hand the worker.
+    jobs: Vec<str> = []
+}
+
+struct Kept { path: str, shot: editor.Shot }
+struct Waiting { src: str, path: str }
+
+/// A file the worker is done with; no photo when it can't be shown.
+pub struct Developed { path: str, photo: Option<pictures.Photo> }
+
+/// Wakes the window's loop from any thread: unlike the rest of `ui.WindowHost`, its queue of posted
+/// events may be used off the window's own (as crypt's `client/bridge.blood` does).
+pub shareable extern service Wake {
+    fn post(host: u64, kind: u64, mods: u64, a: i64, b: i64) -> u64 = "blood_ui_post_event"
+}
+
+/// Decodes files until the app closes `jobs`.
+fn work(jobs: std.sync.Channel<str>, done: std.sync.Sink<Developed>, host: u64) needs { std.sys.Fs, Wake } {
+    loop {
+        let path = try { jobs.recv()? } catch { std.sync.ChannelClosed {} => break }
+        if done.send(develop(path)) is .Err(_) { break }
+        let _ = Wake.post(host, ui.engine.EV_TICK.to_u64(), 0, 0, 0)
+    }
+}
+
+/// The picture at `path`, no wider than the window as it first opens, at two pixels a point.
+fn develop(path: str) -> Developed needs { std.sys.Fs } {
+    let widest = (look.WINDOW_W * 2.0).to_u32()
+    let photo: Option<pictures.Photo> = try { .Some(pictures.develop(std.sys.Fs.read(path)?, widest)?) } catch { _ => .None }
+    Developed { path: path.clone(), photo }
+}
+
+/// The file an image line's source names: a path from the note's folder, or absolute, or
+/// `file://`. Nothing is fetched from the web.
+priv fn App.picture_path(a: App, src: str) -> Option<str> {
+    let src = if src.starts_with("file://") { src[7..].clone() } else { src.clone() }
+    if src.contains("://") { return .None }
+    let src = src.replace("%20", " ")
+    let _ = notes.image_ext(src)?
+    if src.starts_with("/") { return .Some(src) }
+    let folder = if a.editor.doc() is .Some(d) { a.store.folder(d.id) } else { a.store.dir.clone() }
+    .Some(std.path.join(folder, src))
+}
+
+/// Finds the pictures the editor just asked for.
+fn App.find_pictures(mut a: App) needs { Ground } {
+    for src in move a.editor.take_wanted() {
+        let .Some(path) = a.picture_path(src) else {
+            let _ = editor.step(mut a.editor, .Pictured { src, shot: .Broken })
+            continue
+        }
+        let ready: Option<editor.Shot> = .None
+        for k in a.pictures.kept { if k.path == path { ready = .Some(k.shot) } }
+        if ready is .Some(shot) {
+            let _ = editor.step(mut a.editor, .Pictured { src, shot })
+            continue
+        }
+        let asked = false
+        for w in a.pictures.waiting { if w.path == path { asked = true } }
+        if !asked { a.pictures.jobs.push(path.clone()) }
+        a.pictures.waiting.push(Waiting { src, path })
+    }
+}
+
+/// Uploads a decoded picture and tells the editor.
+fn App.pictured(mut a: App, d: Developed, mut w: ui.Window) needs { Ground, ui.WindowHost } {
+    if a.pictures.kept.len() >= KEPT {
+        for k in a.pictures.kept { if k.shot is .Ready { image, .. } { w.release_image(image) } }
+        a.pictures.kept.clear()
+        a.send(.Undeveloped)
+    }
+    let shot: editor.Shot = match d.photo {
+        .Some(p) => {
+            let image = w.upload_image(p.pixels, p.w.to_u64(), p.h.to_u64())
+            if image.is_none() { .Broken } else { .Ready { image, w: p.own_w, h: p.own_h } }
+        }
+        .None => .Broken
+    }
+    a.pictures.kept.push(Kept { path: d.path.clone(), shot })
+    let rest: Vec<Waiting> = []
+    for w in move std.mem.replace(mut a.pictures.waiting, []) {
+        if w.path == d.path { let _ = editor.step(mut a.editor, .Pictured { src: w.src, shot }) } else { rest.push(move w) }
+    }
+    a.pictures.waiting = rest
+}
+
+/// Saves a pasted PNG beside the open note, and adds it under the cursor.
+fn App.paste_picture(mut a: App, png: [u8]) needs { Ground } {
+    let .Some(d) = a.editor.doc() else { return }
+    let path = try { a.store.attach(d.id, notes.pasted_name(notes.wall_ms(), "png"), png)? } catch { e => {
+        std.Log.warn(e.message())
+        return
+    } }
+    a.send(.Attached { paths: [path] })
+}

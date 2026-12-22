@@ -71,6 +71,7 @@ pub fn App.send(mut a: App, move ev: editor.Event) needs { Ground } {
             .OpenLink { url } => open_url(url)
         }
     }
+    a.find_pictures()
 }
 
 /// Shows the note `id`.

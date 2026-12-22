@@ -1,0 +1,95 @@
+/// Which way up a photo is: cameras store it as the sensor saw it, with a note of how it was held.
+namespace pictures
+
+/// The first of these turns it, the second mirrors it afterwards.
+@derive(Copy, Eq, Show)
+pub struct Turn { pub quarters: u8 = 0, pub mirrored: bool = false }
+
+/// The turn EXIF's orientation `n` asks for.
+fn Turn.of(n: u64) -> Turn {
+    match n {
+        2 => .{ mirrored: true }
+        3 => .{ quarters: 2 }
+        4 => .{ quarters: 2, mirrored: true }
+        5 => .{ quarters: 1, mirrored: true }
+        6 => .{ quarters: 1 }
+        7 => .{ quarters: 3, mirrored: true }
+        8 => .{ quarters: 3 }
+        _ => .{}
+    }
+}
+
+pub fn Turn.swaps(t: Turn) -> bool { t.quarters % 2 == 1 }
+
+/// Where the pixel at `x`, `y` of a turned picture comes from in one `w` by `h`.
+fn Turn.from(t: Turn, x: u64, y: u64, w: u64, h: u64) -> (u64, u64)
+    requires w > 0 && h > 0 && x < (if t.swaps() { h } else { w }) && y < (if t.swaps() { w } else { h })
+    ensures { r => r.0 < w && r.1 < h }
+{
+    let across = if t.swaps() { h } else { w }
+    let x = if t.mirrored { across - 1 - x } else { x }
+    match t.quarters % 4 {
+        0 => (x, y)
+        1 => (y, h - 1 - x)
+        2 => (w - 1 - x, h - 1 - y)
+        _ => (w - 1 - y, x)
+    }
+}
+
+fn Turn.apply(t: Turn, move p: image.Image) -> image.Image {
+    if t == (Turn {}) { return p }
+    let (w, h) = (p.w.to_u64(), p.h.to_u64())
+    let (out_w, out_h) = if t.swaps() { (h, w) } else { (w, h) }
+    let pixels: Vec<u8> = Vec.with_capacity<u8>(out_w * out_h * 4)
+    for y in 0..out_h {
+        for x in 0..out_w {
+            let (from_x, from_y) = t.from(x, y, w, h)
+            let at = (from_y * w + from_x) * 4
+            for c in 0..4 { pixels.push(p.pixels[at + c]) }
+        }
+    }
+    image.Image { w: out_w.to_u32(), h: out_h.to_u32(), pixels }
+}
+
+/// The turn a JPEG's EXIF block asks for: its APP1 segment holds a TIFF directory, whose tag 0x0112
+/// is the orientation.
+fn turned(b: [u8]) -> Turn {
+    if b.len < 4 || b[0] != 0xff || b[1] != 0xd8 { return .{} }
+    let at: u64 = 2
+    while at + 4 <= b.len && b[at] == 0xff && b[at + 1] != 0xda {
+        let size = big(b, at + 2, 2)
+        if b[at + 1] == 0xe1 && at + 18 <= b.len && b[at + 4] == 'E' && b[at + 5] == 'x' && b[at + 6] == 'i' && b[at + 7] == 'f' {
+            return Turn.of(orientation(b[at + 10..std.num.min(at + 2 + size, b.len)]))
+        }
+        at += 2 + size
+    }
+    .{}
+}
+
+priv fn orientation(t: [u8]) -> u64 {
+    if t.len < 8 { return 1 }
+    let little = t[0] == 'I'
+    let at = read(t, 4, 4, little)
+    if at + 2 > t.len { return 1 }
+    for i in 0..read(t, at, 2, little) {
+        let entry = at + 2 + i * 12
+        if entry + 12 > t.len { return 1 }
+        if read(t, entry, 2, little) == 0x0112 { return read(t, entry + 8, 2, little) }
+    }
+    1
+}
+
+priv fn read(b: [u8], at: u64, bytes: u64, little: bool) -> u64
+    requires bytes <= 4 && at + bytes <= b.len
+{
+    let n: u64 = 0
+    for i in 0..bytes {
+        let k = if little { bytes - 1 - i } else { i }
+        n = n * 256 + b[at + k].to_u64()
+    }
+    n
+}
+
+priv fn big(b: [u8], at: u64, bytes: u64) -> u64
+    requires bytes <= 4 && at + bytes <= b.len
+{ read(b, at, bytes, false) }

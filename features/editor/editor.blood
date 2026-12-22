@@ -73,6 +73,10 @@ pub enum Event {
     /// Pictures saved beside the note, at these paths from the notes folder: their image lines go
     /// under the cursor's line.
     Attached { paths: Vec<str> }
+    /// The picture the note calls `src` is ready, or can't be shown.
+    Pictured { src: str, shot: Shot }
+    /// The pictures drawn so far are gone: ask for them again.
+    Undeveloped
 }
 
 /// What the palette runs in the editor: Vim's own keys, from any mode.
@@ -136,6 +140,7 @@ pub fn step(mut e: Editor, move ev: Event) -> Vec<Effect> needs { page.Type, vim
             let title = notes.title.display(id, text)
             e.phase = .Open { doc: Doc { id, title, saved: text.clone() } }
             e.authors = authors
+            e.sheet.album = Album {}
             e.vim.open(text)
             e.sheet.scroll = 0.0
             e.lay()
@@ -152,6 +157,16 @@ pub fn step(mut e: Editor, move ev: Event) -> Vec<Effect> needs { page.Type, vim
             e.sheet.size = size
             e.lay()
             e.sheet.scroll = e.sheet.clamped(e.sheet.scroll)
+        }
+        .Pictured { src, shot } => {
+            e.sheet.album.put(src, shot)
+            e.sheet.made.fresh = false
+            e.lay()
+        }
+        .Undeveloped => {
+            e.sheet.album = Album {}
+            e.sheet.made.fresh = false
+            e.lay()
         }
         .Frame { now } => e.flash.step(e.vim.engine.yanked, now)
         .Wheel { dy } => e.sheet.scroll = e.sheet.clamped(e.sheet.scroll + dy)

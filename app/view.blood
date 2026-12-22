@@ -26,7 +26,7 @@ pub fn view(w: Win, a: App, now_ms: u64, mut v: ui.View<Msg>) needs { page.Type,
     v.col("base", ui.Box { w: .Fill, h: .Fill }) { mut v =>
         a.header(p, over, mut v)
         let clip = v.style(ui.Style { clip_children: true })
-        v.col("page", ui.Box { w: .Fill, h: .Fill, style: clip }) { mut v => a.editor.paint(p, a.window.focused, mut v) }
+        v.stack("page", ui.Box { w: .Fill, h: .Fill, style: clip }) { mut v => a.editor.paint(p, a.window.focused, mut v) }
         v.col("status", ui.Box { w: .Fill, h: .Fixed { pt: look.STATUS } }) { mut v => a.editor.status(p, a.prefs.counts, mut v) }
     }
     v.scope("switcher", { move ev => .Switcher { ev } }) { mut v => switcher.view(a.switcher, now_ms, a.prefs.delete_hotkey, p, mut v) }

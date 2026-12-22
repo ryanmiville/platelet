@@ -4,11 +4,11 @@ namespace look
 
 /// `text`, `w` wide, from `x` on the baseline `y`. Its box is centred wherever that puts the
 /// letters on that line, on whole pixels: between two of them text blurs, or jumps as it scrolls.
-pub fn write<Msg>(mut v: ui.View<Msg>, text: str, x: f32, y: f32, w: f32, f: page.Font, color: ui.Color, fade_y: f32 = 0.0) needs { page.Type } {
+pub fn write<Msg>(mut v: ui.View<Msg>, text: str, x: f32, y: f32, w: f32, f: page.Font, color: ui.Color) needs { page.Type } {
     let h = page.leading(f.size)
     // A little more room than it was measured at, so it never wraps.
     let at = ui.Rect.new(x, snap(y) + 0.05 - page.Type.rise(f) - h / 2.0, w + 4.0, h)
-    let _ = v.paint_text(text, .{ at, color, font: font(f), fade_y })
+    let _ = v.paint_text(text, .{ at, color, font: font(f) })
 }
 
 /// `text` on one line, its middle at `mid`.
