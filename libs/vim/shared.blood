@@ -1,0 +1,49 @@
+/// The one config file every app with this engine reads, and rune-vim's apps too:
+/// `~/.config/rune-vim/config.toml`. A mapping written there works in all of them.
+namespace vim
+
+/// Names another file to read instead (`/dev/null` for no mappings).
+pub const CONFIG_ENV: str = "RUNE_VIM_CONFIG"
+
+/// The shared file: `$RUNE_VIM_CONFIG`, or `rune-vim/config.toml` in `$XDG_CONFIG_HOME` or
+/// `~/.config` (on macOS too, where Neovim's config is).
+pub fn config_path() -> Option<str> needs { std.sys.Env } {
+    if set_var(CONFIG_ENV) is .Some(p) { return .Some(p) }
+    let config = set_var("XDG_CONFIG_HOME") ?? {
+        let home = set_var("HOME") ?? { return .None }
+        std.path.join(home, ".config")
+    }
+    .Some(std.path.join(config, "rune-vim/config.toml"))
+}
+
+priv fn set_var(name: str) -> Option<str> needs { std.sys.Env } {
+    let v = std.sys.Env.var(name) ?? { return .None }
+    if v.is_empty() { .None } else { .Some(v) }
+}
+
+/// What the shared file says.
+pub struct Shared {
+    pub path: Option<str> = .None
+    /// Whether the file is there.
+    pub exists: bool = false
+    pub keymap: Keymap = Keymap {}
+    pub problems: Vec<Problem> = []
+}
+
+/// Reads the shared file now. No file means no mappings.
+pub fn read_shared() -> Shared needs { std.sys.Env, std.sys.Fs } {
+    let path = config_path() ?? { return Shared {} }
+    if !(std.sys.Fs.exists(path) ?? true) { return Shared { path: .Some(path) } }
+    let source = try { std.sys.Fs.read_text(path)? } catch {
+        std.sys.IoError { .. } => {
+            let unread = Problem { line: 1, message: "the file can't be read" }
+            return Shared { path: .Some(path), exists: true, problems: [unread] }
+        }
+        std.Malformed { .. } => {
+            let unread = Problem { line: 1, message: "the file isn't UTF-8 text" }
+            return Shared { path: .Some(path), exists: true, problems: [unread] }
+        }
+    }
+    let (keymap, problems) = Keymap.parse(source)
+    Shared { path: .Some(path), exists: true, keymap, problems }
+}

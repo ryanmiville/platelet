@@ -1,0 +1,258 @@
+/// The user's own key mappings, written in TOML (`gl = "$"`): [[Keymap.parse]] reads them, and
+/// [[Vim]] puts them in front of the built-in commands.
+namespace vim
+
+/// Which modes a mapping works in. Zed splits Vim's modes the same way for its keymap contexts
+/// (`vim_mode == normal`, `visual`, `operator`, `insert`).
+@derive(Copy, Eq)
+pub struct MapModes {
+    pub normal: bool = false
+    /// Visual and Visual Line.
+    pub visual: bool = false
+    /// After an operator (`d`, `gU`), where a motion or text object goes.
+    pub operator: bool = false
+    /// Insert and Replace.
+    pub insert: bool = false
+}
+
+/// Everywhere but where keys type text, as Zed's `VimControl` and Vim's `map`: what a motion
+/// wants.
+const CONTROL: MapModes = MapModes { normal: true, visual: true, operator: true }
+
+/// What the next key is for, which decides the mappings that apply to it.
+@derive(Copy, Eq)
+enum MapMode { Normal, Visual, Operator, Insert }
+
+fn MapModes.has(m: MapModes, mode: MapMode) -> bool {
+    match mode {
+        .Normal => m.normal
+        .Visual => m.visual
+        .Operator => m.operator
+        .Insert => m.insert
+    }
+}
+
+priv fn MapModes.without(m: MapModes, o: MapModes) -> MapModes {
+    MapModes {
+        normal: m.normal && !o.normal
+        visual: m.visual && !o.visual
+        operator: m.operator && !o.operator
+        insert: m.insert && !o.insert
+    }
+}
+
+/// The modes by name (`Normal, Visual`).
+pub fn MapModes.names(m: MapModes) -> str {
+    let on: Vec<str> = []
+    if m.normal { on.push("Normal") }
+    if m.visual { on.push("Visual") }
+    if m.operator { on.push("Operator-pending") }
+    if m.insert { on.push("Insert") }
+    std.text.join(on, ", ")
+}
+
+/// Typing `from` does what typing `to` does. `to` means the built-in commands: mappings aren't
+/// looked up in it (Vim's `noremap`), so two mappings can swap keys and none can loop.
+@derive(Eq)
+pub struct Mapping {
+    pub modes: MapModes
+    pub from: Vec<Key>
+    /// Empty for `<Nop>`.
+    pub to: Vec<Key>
+}
+
+/// A line (from 1) that couldn't be used, and why.
+@derive(Eq, Show)
+pub struct Problem { pub line: u64, pub message: str }
+
+pub fn Problem.show(p: Problem) -> str { "line ${p.line}: ${p.message}" }
+
+@derive(Eq)
+pub struct Keymap { pub mappings: Vec<Mapping> = [] }
+
+/// The table the lines being read are in.
+enum Section {
+    Top
+    Keys { modes: MapModes, name: str }
+    /// Under a header that can't be used: joining the table before it would be the wrong mode.
+    Skipped
+}
+
+/// A mapping as written: where, and for which modes.
+struct Written { line: u64, modes: MapModes, from: str, value: toml.Value }
+
+/// Reads TOML: `[keys]` holds mappings for every mode but Insert, and `[keys.normal]`,
+/// `[keys.visual]`, `[keys.operator]` and `[keys.insert]` those for one mode, which win over
+/// `[keys]` there. A table per mode is Helix's layout; the shared one saves writing a motion three
+/// times. A line that can't be used is skipped and reported; the others still work, so each is
+/// read as a TOML document of its own.
+pub fn Keymap.parse(source: str) -> (Keymap, Vec<Problem>) {
+    let problems: Vec<Problem> = []
+    let written: Vec<Written> = []
+    let seen: Set<str> = Set.new()
+    let section: Section = .Top
+    let line: u64 = 0
+    for raw in source.split_views("\n") {
+        line += 1
+        let text = raw.trim_view()
+        if text.is_empty() || text.starts_with("#") { continue }
+        let read: Result<toml.Value, toml.Error> = try { toml.parse(text)? }
+        if text.starts_with("[") {
+            section = match read {
+                .Ok(v) => section_of(v, line, mut problems)
+                .Err(e) => {
+                    problems.push(.{ line, message: e.msg })
+                    Section.Skipped
+                }
+            }
+            if section is .Keys { name, .. } && !seen.insert("[$name") {
+                problems.push(.{ line, message: "[$name] is written twice: put its mappings together" })
+                section = .Skipped
+            }
+            continue
+        }
+        if section is .Skipped { continue }
+        match read {
+            .Ok(.Table(entries)) => for e in entries { read_entry(section, e, line, mut written, mut seen, mut problems) }
+            .Ok(_) => {}
+            .Err(e) => problems.push(.{ line, message: e.msg })
+        }
+    }
+    let map = Keymap {}
+    // The shared ones first, so that a mode's own replace them wherever they're written.
+    for shared in [true, false] {
+        for w in written {
+            if (w.modes == CONTROL) != shared { continue }
+            match (try mapping(w)) {
+                .Ok(m) => map.add(m)
+                .Err(Unusable { why }) => problems.push(.{ line: w.line, message: why })
+            }
+        }
+    }
+    problems.sort_by { a, b => a.line.cmp(b.line) }
+    (map, problems)
+}
+
+priv fn section_of(header: toml.Value, line: u64, mut problems: Vec<Problem>) -> Section {
+    let .Table(entries) = header else { return .Skipped }
+    if entries.is_empty() { return .Skipped }
+    let first: view toml.Entry = entries[0]
+    if first.key != "keys" {
+        problems.push(.{ line, message: not_a_setting(first.key) })
+        return .Skipped
+    }
+    let .Table(inner) = first.value else {
+        problems.push(.{ line, message: "write [keys] once, in single brackets, with mappings under it" })
+        return .Skipped
+    }
+    if inner.is_empty() { return .Keys { modes: CONTROL, name: "keys" } }
+    let name: view str = inner[0].key
+    if mode_named(name) is .Some(modes) { return .Keys { modes, name: "keys.$name" } }
+    problems.push(.{ line, message: not_a_mode(name) })
+    .Skipped
+}
+
+priv fn read_entry(section: Section, e: toml.Entry, line: u64, mut written: Vec<Written>, mut seen: Set<str>, mut problems: Vec<Problem>) {
+    match section {
+        .Top => {
+            if e.key == "keys" && e.value is .Table(inner) {
+                for i in inner { read_entry(.Keys { modes: CONTROL, name: "keys" }, i, line, mut written, mut seen, mut problems) }
+            } else {
+                problems.push(.{ line, message: not_a_setting(e.key) })
+            }
+        }
+        .Keys { modes, name } => {
+            if modes == CONTROL && e.value is .Table(inner) {
+                // `normal.gl = "…"`, or `g.x = "…"`, which is a table in TOML too.
+                let own = mode_named(e.key) ?? {
+                    problems.push(.{ line, message: not_a_mode(e.key) })
+                    return
+                }
+                for i in inner { read_entry(.Keys { modes: own, name: "keys.${e.key}" }, i, line, mut written, mut seen, mut problems) }
+                return
+            }
+            if !seen.insert("$name ${e.key}") {
+                problems.push(.{ line, message: "${e.key} is mapped twice in [$name]" })
+                return
+            }
+            written.push(.{ line, modes, from: e.key.clone(), value: e.value.clone() })
+        }
+        .Skipped => {}
+    }
+}
+
+priv fn not_a_setting(name: str) -> str { "“$name” isn't a setting: key mappings go under [keys]" }
+
+priv fn not_a_mode(name: str) -> str {
+    "“$name” isn't a mode (normal, visual, operator, insert); to map keys like $name.x, put them in quotes"
+}
+
+priv fn mode_named(name: str) -> Option<MapModes> {
+    match name {
+        "normal" => .Some(.{ normal: true })
+        "visual" => .Some(.{ visual: true })
+        "operator" => .Some(.{ operator: true })
+        "insert" => .Some(.{ insert: true })
+        _ => .None
+    }
+}
+
+struct Unusable { why: str }
+
+priv fn mapping(w: Written) -> Mapping fails { Unusable } {
+    let to = match w.value {
+        .Str(to) => to.clone()
+        .Table(_) => { fail Unusable { why: "put the keys in quotes: \"${w.from}.…\" = \"…\"" } }
+        _ => { fail Unusable { why: "what ${w.from} does goes in quotes: ${w.from} = \"…\"" } }
+    }
+    if w.from.is_empty() || to.is_empty() {
+        fail Unusable { why: "no keys between the quotes (\"<Nop>\" turns a key off)" }
+    }
+    let keys = if std.text.eq_ignore_ascii_case(to, "<nop>") { Vec.new() } else { known_keys(to)? }
+    if !w.modes.insert && keys.get_cloned(0) == Option.Some(Key.Char(':')) {
+        fail Unusable { why: "`${notation(keys)}`: `:` commands aren't supported" }
+    }
+    Mapping { modes: w.modes, from: known_keys(w.from)?, to: keys }
+}
+
+/// [[parse_keys]], refusing a `<…>` that reads like a key's name but isn't one.
+priv fn known_keys(s: str) -> Vec<Key> fails { Unusable } {
+    let at = std.text.find_byte_in(s, 0, s.len(), '<')
+    while at < s.len() {
+        let end = at + 1
+        while end < s.len() && s.byte(end) != '>' && s.byte(end) != '<' && !std.text.is_ascii_space(s.byte(end)) { end += 1 }
+        if end < s.len() && s.byte(end) == '>' && end > at + 1 && std.text.is_ascii_alpha(s.byte(at + 1)) {
+            let name: view str = s[at..end + 1]
+            if parse_keys(name).len() != 1 { fail Unusable { why: "$name isn't a key rymi's Vim knows" } }
+        }
+        at = std.text.find_byte_in(s, at + 1, s.len(), '<')
+    }
+    parse_keys(s)
+}
+
+/// Adds a mapping, in place of any for the same keys in the same modes.
+pub fn Keymap.add(mut map: Keymap, move new: Mapping) {
+    let kept: Vec<Mapping> = []
+    for m in map.mappings {
+        let modes = if m.from == new.from { m.modes.without(new.modes) } else { m.modes }
+        if modes != (MapModes {}) { kept.push(.{ modes, from: m.from.clone(), to: m.to.clone() }) }
+    }
+    kept.push(new)
+    map.mappings = kept
+}
+
+/// What exactly `keys` are mapped to.
+fn Keymap.lookup(map: Keymap, mode: MapMode, keys: [Key]) -> Option<Vec<Key>> {
+    for m in map.mappings {
+        if m.modes.has(mode) && std.slice.eq(m.from, keys) { return .Some(m.to.clone()) }
+    }
+    .None
+}
+
+/// Whether a longer mapping starts with `keys`.
+fn Keymap.continues(map: Keymap, mode: MapMode, keys: [Key]) -> bool {
+    for m in map.mappings {
+        if m.modes.has(mode) && m.from.len() > keys.len() && std.slice.eq(m.from[..keys.len()], keys) { return true }
+    }
+    false
+}

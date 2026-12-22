@@ -1,0 +1,98 @@
+/// What must hold whatever is typed, checked on generated keys and texts; and the parts Neovim
+/// can't answer for: the view, the clipboard and edits from outside.
+namespace vim.engine_tests
+
+const TEXTS: [str; 7] = [
+    "fn main() {\n    let x = foo(a, b);\n    if x > 1 {\n        bar(\"hi\");\n    }\n}",
+    "the quick brown fox\njumps over\n\nthe lazy dog.", "one two three\n  four five\n\n\nsix",
+    "a.b(c) [d] {e}\n'f' \"g h\"\n  i_j-k", "héllo ✓ wörld\n\n日本 語", "hello", ""
+]
+
+const COMMANDS: [str; 80] = [
+    "h", "j", "k", "l", "w", "W", "b", "B", "e", "E", "ge", "0", "^", "$$", "gg", "G", "fo", "Fo", "t ", "T ", ";", ",",
+    "}", "{", "%", "+", "-", "_", "<Space>", "<BS>", "2|", "g_", ")", "(", "/o<CR>", "?e<CR>", "n", "N", "gj", "gk",
+    "diw", "daw", "ci(x<Esc>", "ya\"", "dip", "yap", "das", ">j", "<lt>k", "gUw", "g~~", "x", "3X", "D", "p", "P", "2J", "gJ",
+    "rz", "~", "u", "<C-r>", ".", "dd", "yy", "cc a<Esc>", "S<Esc>", "2>>", "<C-a>", "*", "ma`a", "o  x<CR>y<Esc>", "Oé<Esc>",
+    "3iab<Esc>", "Rxy<BS><BS><Esc>", "vjd", "Vjy", "vwp", "viwU", "gv<Esc>"
+]
+
+priv fn cursor_is_sound(v: vim.Engine) -> bool {
+    let t: view str = v.text
+    if v.cursor > t.len() || !t.is_char_boundary(v.cursor) { return false }
+    let r = v.selection()
+    if r.from > r.to || r.to > t.len() || !t.is_char_boundary(r.from) || !t.is_char_boundary(r.to) { return false }
+    // Normal mode's cursor is on a character, or on an empty line.
+    !(v.mode is .Normal) || v.cursor == vim.text.clamp_normal(t, v.cursor)
+}
+
+test "the cursor stays on a character, and undo goes back to the start and forward again" {
+    verify.property(seed: 7, trials: 400) { mut t =>
+        let text = TEXTS[t.pick(TEXTS.len())].clone()
+        let v = vim.Engine.new(text.clone())
+        v.set_cursor(t.pick(text.len() + 1))
+        let sound = true
+        provide { vim.Clipboard.None } {
+            for _ in 0..1 + t.pick(8) {
+                v.feed_all(vim.parse_keys(COMMANDS[t.pick(COMMANDS.len())]))
+                sound = sound && cursor_is_sound(v)
+            }
+            let end = v.text.clone()
+            v.feed_all(vim.parse_keys("<Esc>999u"))
+            sound = sound && v.text == text && cursor_is_sound(v)
+            v.feed_all(vim.parse_keys("999<C-r>"))
+            sound = sound && (v.text == end || v.text != text || end == text)
+        }
+        sound
+    }
+}
+
+test "an edit from outside moves the cursor with its text, and undoes on its own" {
+    provide { vim.Clipboard.None } {
+        let v = vim.Vim.new("one\ntwo")
+        v.feed_all(vim.parse_keys("jA!"))
+        v.apply_outside([vim.Edit { at: 0, del: 0, ins: "zero\n" }])
+        v.feed_all(vim.parse_keys("?<Esc>"))
+        assert v.engine.text == "zero\none\ntwo!?"
+        v.feed_all(vim.parse_keys("u"))
+        assert v.engine.text == "zero\none\ntwo!"
+        v.feed_all(vim.parse_keys("u"))
+        assert v.engine.text == "one\ntwo!"
+    }
+}
+
+test "the last yank, until the text changes" {
+    provide { vim.Clipboard.None } {
+        let v = vim.Engine.new("one two\nthree")
+        v.feed_all(vim.parse_keys("wyiw"))
+        assert v.yanked == Option.Some(vim.Yank { id: 1, range: .{ from: 4, to: 7 }, linewise: false })
+        v.feed_all(vim.parse_keys("yy"))
+        assert v.yanked == Option.Some(vim.Yank { id: 2, range: .{ from: 0, to: 7 }, linewise: true })
+        v.feed_all(vim.parse_keys("x"))
+        assert v.yanked.is_none()
+    }
+}
+
+layer vim.Clipboard.Holding: vim.Clipboard {
+    fn read() -> Option<str> { .Some("from outside\n") }
+    fn write(text: str) {}
+}
+
+test "the clipboard's text, whole lines when it ends in a line break" {
+    provide { vim.Clipboard.Holding } {
+        let v = vim.Engine.new("one")
+        v.feed_all(vim.parse_keys("\"+p"))
+        assert v.text == "one\nfrom outside"
+    }
+}
+
+test "a command that needs the view waits for its answer, and the keys after it wait too" {
+    provide { vim.Clipboard.None } {
+        let v = vim.Vim.new("one two three four")
+        v.engine.set_has_view(true)
+        v.feed_all(vim.parse_keys("gjx"))
+        assert v.engine.view_request() == Option.Some(vim.ViewRequest.Rows { count: 1, down: true })
+        assert v.engine.text == "one two three four"
+        v.answer(.Some(.{ from: 0, row: .{ from: 8, to: 18 } }))
+        assert v.engine.view_request().is_none() && v.engine.text == "one two hree four"
+    }
+}

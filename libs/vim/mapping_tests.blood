@@ -1,0 +1,125 @@
+/// User mappings. Every case here was checked against Neovim with the same mappings.
+namespace vim.mapping_tests
+
+/// Types `keys` with the mappings in `config` on a text whose `|` marks the cursor, and checks the
+/// text, cursor and mode they leave.
+priv fn maps(config: str, marked: str, keys: str, want: str, mode: vim.Mode) {
+    let (keymap, problems) = vim.Keymap.parse(config)
+    assert problems.is_empty()
+    let at = marked.find("|") ?? 0
+    let v = vim.Vim.new(vim.text.spliced(marked, at, at + 1, ""))
+    v.set_cursor(at)
+    v.set_keymap(keymap)
+    provide { vim.Clipboard.None } { v.feed_all(vim.parse_keys(keys)) }
+    assert vim.text.spliced(v.engine.text, v.engine.cursor, v.engine.cursor, "|") == want
+    assert v.engine.mode == mode
+}
+
+test "mappings run as Neovim's do" {
+    maps("[keys]\n'gl' = '$$'", "|one two", "gl", "one tw|o", .Normal)
+    maps("[keys]\n'gl' = '$$'", "|one two three", "wdgl", "one| ", .Normal)
+    maps("[keys]\n'gl' = '$$'", "|one two", "vgld", "|", .Normal)
+    maps("[keys]\n'gl' = '$$'", "one\n|two", "gg", "|one\ntwo", .Normal)
+    maps("[keys]\n'gl' = '$$'", "|one two", "gUiw", "|ONE two", .Normal)
+    maps("[keys]\n'gl' = '$$'", "one| two", "dge", "on|two", .Normal)
+    maps("[keys.normal]\n'L' = '$$'", "|one two", "L", "one tw|o", .Normal)
+    maps("[keys.normal]\n'w' = '$$'", "|one two", "dw", "|two", .Normal)
+    maps("[keys.operator]\n'w' = '$$'", "|one two", "wdw", "one| ", .Normal)
+    maps("[keys.visual]\n'w' = '$$'", "|one two", "vwd", "|", .Normal)
+    maps("[keys]\n'o' = '$$'", "|one two", "fo", "one tw|o", .Normal)
+    maps("[keys]\n'x' = '$$'", "|one two", "rx", "|xne two", .Normal)
+    maps("[keys]\n'0' = '$$'", "|abcdefghijklmn", "10l", "abcdefghij|klmn", .Normal)
+    maps("[keys]\n'0' = '^'", "  one| two", "0", "  |one two", .Normal)
+    maps("[keys]\n'J' = '2j'", "|a\nb\nc\nd", "J", "a\nb\n|c\nd", .Normal)
+    maps("[keys]\n'H' = 'b'", "one two three| x", "2H", "one |two three x", .Normal)
+    maps("[keys.normal]\n'Q' = 'yy'", "|a\nb", "\"aQj\"ap", "a\nb\n|a", .Normal)
+    maps("[keys]\n'j' = 'k'\n'k' = 'j'", "|a\nb\nc", "kkj", "a\n|b\nc", .Normal)
+    maps("[keys.insert]\n'jk' = '<Esc>'", "|x", "ihijkx", "h|x", .Normal)
+    maps("[keys.insert]\n'jk' = '<Esc>'", "|x", "ijjkx", "|x", .Normal)
+    maps("[keys.insert]\n'jk' = '<Esc>'", "|x", "ijab", "jab|x", .Insert)
+    maps("[keys.insert]\n'jjk' = '<Esc>'", "|x", "iajjjk", "a|jx", .Normal)
+    maps("[keys.insert]\n'jk' = '<Esc>'", "|x\ny", "Aajkj.", "xa\ny|a", .Normal)
+    maps("[keys.insert]\n'<C-e>' = '<End>'", "|x y", "ia<C-e>b", "ax yb|", .Insert)
+    maps("[keys.normal]\n'ss' = 'dd'", "|one\ntwo", "ss", "|two", .Normal)
+    maps("[keys.normal]\n'ss' = 'dd'", "|one\ntwo", "sa", "a|ne\ntwo", .Insert)
+    maps("[keys.normal]\n'<Space>d' = '\"_dd'", "yy|\ntwo", "yy<Space>dp", "two\n|yy", .Normal)
+    maps("[keys.normal]\n'<Space>' = '<Nop>'\n'<Space>l' = '$$'", "|one", "<Space>l", "on|e", .Normal)
+    maps("[keys.normal]\n'<Space>' = '<Nop>'\n'<Space>l' = '$$'", "|one", "<Space>x", "|ne", .Normal)
+    maps("[keys.normal]\n'a' = '$$'\n'abc' = 'dd'\n'b' = '0'", "o|ne", "abx", "|ne", .Normal)
+    maps("[keys.normal]\n'<CR>' = 'o<Esc>'", "|a\nb", "<CR>u", "|a\nb", .Normal)
+    maps("[keys.normal]\n'X' = 'dw'", "|a b c d", "X.", "|c d", .Normal)
+    maps("[keys.normal]\n'Q' = 'xxx'", "|abcdef", "Qu", "|abcdef", .Normal)
+    maps("[keys.normal]\n'Q' = 'xixy<Esc>'", "|abcdef", "Qu", "|abcdef", .Normal)
+    maps("[keys.normal]\n'Q' = 'xxx'", "|abcdefgh", "xQuu", "|abcdefgh", .Normal)
+}
+
+priv fn shown(map: vim.Keymap) -> Vec<str> {
+    let out: Vec<str> = []
+    for m in map.mappings { out.push("${m.modes.names()}: ${vim.notation(m.from)} ${vim.notation(m.to)}") }
+    out.sort()
+    out
+}
+
+priv fn lines_of(problems: Vec<vim.Problem>) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for p in problems { out.push(p.line) }
+    out
+}
+
+test "a config file, good lines and bad" {
+    let (map, problems) = vim.Keymap.parse("""
+        # comment
+        theme = "dark"
+        [keys.visual]
+        gl = "g_"
+        [keys]
+        gl = "$$"
+        "<" = '<<'
+        g.x = "x"
+        "<F5>" = "dd"
+        Q = ":w<CR>"
+        gq = 3
+        gz = ""
+        [keys.select]
+        x = "y"
+        [keys.normal]
+        "<C-e>" = '"_dd'
+        [keys.insert]
+        jk = "<Esc>"
+        jj = <Esc>
+        kj = "<Esc>"
+        """)
+    assert shown(map) == [
+        "Insert: jk <Esc>", "Insert: kj <Esc>", "Normal, Operator-pending: gl $$",
+        "Normal, Visual, Operator-pending: <lt> <lt><lt>", "Normal: <C-e> \"_dd", "Visual: gl g_"
+    ]
+    assert lines_of(problems) == [2, 8, 9, 10, 11, 12, 13, 19]
+}
+
+test "keys under a broken header don't land in the table above" {
+    for broken in ["[keys", "[keys.normal", "[keys.insert]", "[[keys]]"] {
+        let source = "[keys.insert]\njk = \"<Esc>\"\n$broken\ngl = \"$$\"\n[keys.normal]\ngh = \"^\"\n"
+        let (map, problems) = vim.Keymap.parse(source)
+        assert shown(map) == ["Insert: jk <Esc>", "Normal: gh ^"]
+        assert lines_of(problems) == [3]
+    }
+    for shape in ["[[keys]]\nmodes = [\"insert\"]\njk = \"<Esc>\"", "gl = \"$$\""] {
+        let (map, problems) = vim.Keymap.parse(shape)
+        assert map.mappings.is_empty() && problems.len() == 1
+    }
+}
+
+test "keys that wait on a mapping are in effect meanwhile" {
+    let (keymap, _) = vim.Keymap.parse("[keys.insert]\njk = '<Esc>'\n[keys]\ngl = '$$'")
+    let v = vim.Vim.new("abc")
+    v.set_keymap(keymap)
+    provide { vim.Clipboard.None } {
+        v.feed_all(vim.parse_keys("ij"))
+        assert v.engine.text == "jabc" && v.could_map()
+        v.settle()
+        v.feed_all(vim.parse_keys("k<Esc>"))
+        assert v.engine.text == "jkabc"
+        v.feed_all(vim.parse_keys("g"))
+        assert vim.notation(v.engine.pending) == "g" && !v.could_map()
+    }
+}
