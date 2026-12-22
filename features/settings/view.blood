@@ -1,0 +1,114 @@
+/// Settings' pages, as what they hold ([[look.Block]]): `look.form` draws them.
+namespace settings
+
+/// What the pages show.
+pub struct Facts {
+    pub prefs: notes.Prefs
+    pub notes_folder: str
+    pub data_folder: str
+    /// The folders as a row's subtitle shows them (`~/Notes`).
+    pub notes_shown: str
+    pub data_shown: str
+    /// `RYMI_BLOOD_NOTES_DIR` picks the notes folder: Settings can't change it.
+    pub locked: bool
+    /// Why the hotkey isn't working, when it isn't.
+    pub refused: Option<str>
+    /// Why the last change failed.
+    pub trouble: Option<str>
+}
+
+/// Settings, filling a window `w` by `h`.
+pub fn view(s: Phase, f: Facts, w: f32, h: f32, p: look.Palette, mut v: ui.View<Event>) needs { page.Type } {
+    let .Open { page: at, scroll, .. } = s else { return }
+    let bg = v.style(ui.Style { bg: .Some(p.background) })
+    v.row("settings", ui.Box { w: .Fill, h: .Fill, style: bg }) { mut v =>
+        v.row("side", ui.Box { w: .Fixed { pt: SIDE }, h: .Fill, pad: ui.Insets.all(look.SIDEBAR_INSET) }) { mut v =>
+            let tabs: Vec<look.Tab<Event>> = [
+                .{ title: "General", icon: .Gear, tint: p.secondary, on: at is .General, press: .Go { page: .General } }
+                .{ title: "Appearance", icon: .Appearance, tint: p.purple, on: at is .Appearance, press: .Go { page: .Appearance } }
+            ]
+            look.sidebar(mut v, "rymi", tabs, h - 2.0 * look.SIDEBAR_INSET, p)
+        }
+        v.col("main", ui.Box { w: .Fixed { pt: w - SIDE }, h: .Fill }) { mut v =>
+            look.toolbar(mut v, at.title(), p)
+            look.form(mut v, blocks(s, f, p), scroll, w - SIDE, h - look.TOP, p)
+        }
+    }
+}
+
+const SIDE: f32 = look.SIDEBAR + 2.0 * look.SIDEBAR_INSET
+
+/// The wheel turned by `dy` over a window `w` by `h`: where the page is then.
+pub fn scrolled(s: Phase, f: Facts, w: f32, h: f32, dy: f32, p: look.Palette) -> look.Scroller needs { page.Type } {
+    let .Open { scroll, .. } = s else { return look.Scroller {} }
+    let to = scroll
+    to.wheel(dy, h - look.TOP, look.blocks_h(blocks(s, f, p), w - SIDE))
+    to
+}
+
+priv fn blocks(s: Phase, f: Facts, p: look.Palette) -> Vec<look.Block<Event>> {
+    let .Open { page: at, recorder, .. } = s else { return [] }
+    let out: Vec<look.Block<Event>> = []
+    if f.trouble is .Some(why) { out.push(.Trouble { text: why.clone() }) }
+    match at {
+        .General => general(mut out, f, recorder, p)
+        .Appearance => appearance(mut out, f.prefs)
+    }
+    out
+}
+
+/// What a folder button says: the file manager's name.
+priv fn show_folder() -> str { if std.os.target() is .MacOs { "Show in Finder" } else { "Open Folder" } }
+
+/// A shortcut's field (press it to record a new chord), and Reset once it isn't the default.
+priv fn shortcut(which: Chord, chord: str, usual: str, recorder: Recorder) -> Vec<look.Control<Event>> {
+    let field: look.Control<Event> = .Shortcut { chord: chord.clone(), recording: recorder == .Recording { which }, press: .Record { which } }
+    if chord == usual { return [field] }
+    [field, .Push { label: "Reset", press: .Change { setting: which.setting(usual) } }]
+}
+
+priv fn general(mut out: Vec<look.Block<Event>>, f: Facts, recorder: Recorder, p: look.Palette) {
+    let usual = notes.Prefs.new()
+    let not_working: Option<(str, ui.Color)> = if f.refused is .Some(why) { .Some(("Not working: $why", p.danger)) } else { .None }
+    out.push(.Section { title: .Some("Shortcuts"), rows: [
+        .{
+            title: "Show rymi"
+            subtitle: "The hotkey that shows and hides the notes window from any app."
+            note: not_working
+            controls: shortcut(.Summon, f.prefs.hotkey, usual.hotkey, recorder)
+        }
+        .{
+            title: "Delete note"
+            subtitle: "Deletes the open note, or the one picked in the notes list. It asks first."
+            controls: shortcut(.Delete, f.prefs.delete_hotkey, usual.delete_hotkey, recorder)
+        }
+    ] })
+    let buttons: Vec<look.Control<Event>> = [.Push { label: show_folder(), press: .ShowFolder { path: f.notes_folder.clone() } }]
+    if !f.locked {
+        if f.prefs.notes_folder.is_some() { buttons.push(.Push { label: "Use Default", press: .Change { setting: .NotesFolder(.None) } }) }
+        buttons.push(.Push { label: "Change…", press: .PickFolder })
+    }
+    out.push(.Section { title: .Some("Folders"), rows: [
+        .{ title: "Notes folder", subtitle: f.notes_shown.clone(), note: if f.locked { .Some(("Set by ${notes.NOTES_ENV}", p.orange)) } else { .None }, controls: buttons }
+        .{ title: "Data folder", subtitle: f.data_shown.clone(), controls: [.Push { label: show_folder(), press: .ShowFolder { path: f.data_folder.clone() } }] }
+    ] })
+    out.push(.Caption { text: "Notes are plain Markdown files, one per note: any folder works, a synced one included. The data folder keeps the window's state." })
+    out.push(.Caption { text: "Every setting is also a command: `rymi-blood config` lists them, `rymi-blood set hotkey ${usual.hotkey}` changes one." })
+}
+
+priv fn appearance(mut out: Vec<look.Block<Event>>, prefs: notes.Prefs) {
+    let themes: Vec<look.Segment<Event>> = []
+    for (to, label) in [(notes.Appearance.System, "System"), (notes.Appearance.Light, "Light"), (notes.Appearance.Dark, "Dark")] {
+        themes.push(.{ label: label.clone(), on: prefs.appearance == to, press: .Change { setting: .Theme(to) } })
+    }
+    let sizes: Vec<look.Segment<Event>> = []
+    for to in notes.TEXT_SIZES { sizes.push(.{ label: to.label(), on: prefs.text_size == to, press: .Change { setting: .TextSize(to) } }) }
+    let counts: Vec<look.Segment<Event>> = []
+    for (to, label) in [(true, "Show"), (false, "Hide")] { counts.push(.{ label: label.clone(), on: prefs.counts == to, press: .Change { setting: .Counts(to) } }) }
+    out.push(.Section { title: .None, rows: [
+        .{ title: "Appearance", subtitle: "Rycast Light or Rycast Dark, or whichever the system shows.", controls: [.Segments { items: themes }] }
+        .{ title: "Text size", subtitle: "How large notes are drawn.", controls: [.Segments { items: sizes }] }
+        .{ title: "Position and word count", subtitle: "Line, column and words, beside the Vim mode.", controls: [.Segments { items: counts }] }
+    ] })
+    out.push(.Preview { scale: prefs.text_size.scale().to_f32() })
+}

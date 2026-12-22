@@ -84,7 +84,11 @@ priv fn App.run(mut a: App, action: palette.Action) needs { Ground } {
         .TextSize { to } => a.change(.TextSize(to))
         .Counts { shown } => a.change(.Counts(shown))
         .DefaultFolder => a.change(.NotesFolder(.None))
-        _ => {}
+        .Settings => a.send_settings(.Open { page: .None })
+        .ChangeFolder => a.pick_folder()
+        .ChangeHotkey => a.record(.Summon)
+        .ChangeDeleteHotkey => a.record(.Delete)
+        .Attach => a.pick_images()
     }
 }
 

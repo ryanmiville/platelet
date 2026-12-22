@@ -1,0 +1,81 @@
+/// Settings, wired to the rest: its effects run (a setting through [[App.set]], the code
+/// `rymi-blood set` runs), and what its pages show.
+namespace app
+
+pub fn App.send_settings(mut a: App, move ev: settings.Event) needs { Ground } {
+    if ev is .Open { .. } | .Go { .. } { a.trouble = .None }
+    for f in settings.step(mut a.settings, move ev) {
+        match f {
+            .Raise => a.raise = true
+            .Set { setting } => a.change_here(setting)
+            .PickFolder => a.pick_folder()
+            .ShowFolder { path } => Desk.open(path)
+        }
+    }
+}
+
+/// Changes a setting; an error shows on the page.
+fn App.change_here(mut a: App, setting: notes.Setting) needs { Ground } {
+    let reply = a.set(setting)
+    a.trouble = if reply is .Error { message, .. } { .Some(message.clone()) } else { .None }
+}
+
+/// The palette's Change … Hotkey: Settings, already listening for the new chord.
+fn App.record(mut a: App, which: settings.Chord) needs { Ground } {
+    a.send_settings(.Open { page: .Some(.General) })
+    a.send_settings(.Record { which })
+}
+
+/// Asks for a new notes folder (the system's folder picker), then changes it.
+fn App.pick_folder(mut a: App) needs { Ground } {
+    let picked = Desk.pick(.Folder { from: a.store.dir.clone() })
+    if !picked.is_empty() { a.change_here(.NotesFolder(.Some(picked[0].clone()))) }
+}
+
+/// Add Image…: the system's file picker, then what pasting those files does.
+fn App.pick_images(mut a: App) needs { Ground } {
+    let picked = Desk.pick(.Images)
+    a.attach_files(picked)
+}
+
+/// Copies image files into `attachments/` beside the open note, and adds them under the cursor.
+fn App.attach_files(mut a: App, files: Vec<str>) needs { Ground } {
+    let .Some(d) = a.editor.doc() else { return }
+    let paths: Vec<str> = []
+    for f in files { try { paths.push(a.store.attach_file(d.id, f)?) } catch { e => std.Log.warn(e.message()) } }
+    if !paths.is_empty() { a.send(.Attached { paths }) }
+}
+
+priv fn App.facts(a: App) -> settings.Facts needs { std.sys.Env } {
+    .{
+        prefs: a.prefs.clone()
+        notes_folder: a.store.dir.clone()
+        data_folder: a.paths.data.clone()
+        notes_shown: notes.short_path(a.store.dir)
+        data_shown: notes.short_path(a.paths.data)
+        locked: a.paths.notes_from_env
+        refused: a.hotkey.refused()
+        trouble: a.trouble.clone()
+    }
+}
+
+/// The Settings window, or its picture in the notes window.
+fn App.settings_view(a: App, w: ui.WindowInfo, mut v: ui.View<Msg>) needs { page.Type, std.sys.Env } {
+    let p = a.palette_now()
+    let g = v.open_stack("settings", ui.Box { w: .Fill, h: .Fill })
+    v.scope("pages", { move ev => .Settings { ev } }) { mut v => settings.view(a.settings, a.facts(), w.w, w.h, p, mut v) }
+    v.end(move g)
+    v.on_input { move ev => .Send(.SettingsInput { ev }) }
+}
+
+/// The Settings window's own keys and wheel.
+fn App.settings_input(mut a: App, ev: ui.InputEvent) needs { Ground } {
+    match ev.kind {
+        .Key { key, repeat } => if !repeat { a.send_settings(.Key { key, mods: ev.mods }) }
+        .Wheel { dy, .. } => {
+            let to = settings.scrolled(a.settings, a.facts(), a.settings_window.w, a.settings_window.h, dy, a.palette_now())
+            a.send_settings(.Scrolled { to })
+        }
+        _ => {}
+    }
+}

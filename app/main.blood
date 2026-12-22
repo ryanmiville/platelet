@@ -74,8 +74,21 @@ priv fn shell(a: App, mut sh: ui.app.Shell<Win, Msg>) {
             min: .Some(.{ w: look.WINDOW_MIN_W, h: look.WINDOW_MIN_H })
             focus: .Activating
         }
+        theme: if a.dark() { .Dark } else { .Light }
     })
-    sh.on_change { info => .Window { info } }
+    sh.on_change { info => .Window { win: .Notes, info } }
+    if a.settings.is_open() {
+        sh.window_with(.Settings, "rymi Settings", .{
+            kind: .Standard {
+                initial_size: .{ w: look.SETTINGS_W, h: look.SETTINGS_H }
+                min: .Some(.{ w: 620.0, h: 400.0 })
+                toolbar: .Unified {}
+            }
+            theme: if a.dark() { .Dark } else { .Light }
+        })
+        sh.on_close(.Settings { ev: .Close })
+        sh.on_change { info => .Window { win: .Settings, info } }
+    }
     for fd in a.sockets { sh.fd(fd, .Socket) }
     // A command that stops halfway is given up on in time.
     if a.reading { sh.every("command", std.time.millis(100), .Socket) }
@@ -140,17 +153,30 @@ priv fn live(l: Launch, move a: App, move server: Option<control.Server>) -> u8 
                 let s = s
                 a.sockets = s.fds()
                 while a.life is .Running && turn(mut r, mut a) {
-                    a.register(mut r)
+                    a.settle(mut r)
                     if s.turn({ req => a.answer(req) }) { r.invalidate_all() }
                     a.sockets = s.fds()
                     a.reading = s.is_reading()
                 }
                 s.close()
             }
-            .None => while a.life is .Running && turn(mut r, mut a) { a.register(mut r) }
+            .None => while a.life is .Running && turn(mut r, mut a) { a.settle(mut r) }
         }
     }
     0
+}
+
+/// What a turn asked of the windows themselves.
+priv fn App.settle(mut a: App, mut r: ui.app.Runner<Win, Msg>) needs { ui.WindowHost, std.Log } {
+    a.register(mut r)
+    // While Settings is open rymi is a regular app (a Dock icon, ⌘⇥), as Rycast's Settings makes
+    // Rycast. Only a Mac has one.
+    let dock = a.settings.is_open()
+    if dock != a.in_dock {
+        a.in_dock = dock
+        let _ = r.with_window(.Notes) { mut w => { let _ = w.set_dock_icon_visible(dock) } }
+    }
+    if a.raise { a.raise = !r.with_window(.Settings) { mut w => w.set_visible(true) } }
 }
 
 /// Draws one frame to a file and leaves, with no window.

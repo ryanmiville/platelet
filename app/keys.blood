@@ -82,6 +82,7 @@ priv fn App.chord(mut a: App, key: ui.KeyIn, m: ui.Mods) -> bool needs { Ground 
         'n' => a.new_note()
         'p' => if a.switcher.is_open() { a.send_switcher(.Close) } else { a.open_switcher("") }
         'k' => if a.palette.is_open() { a.send_palette(.Close) } else { a.open_palette("") }
+        ',' => a.send_settings(.Open { page: .None })
         // Off a Mac ⌘ is Ctrl, and Ctrl-W deletes a word in Vim's Insert mode: there it's Vim's.
         'w' if mac || !a.editor.vim.engine.mode.is_typing() => a.summon(.Hide)
         // A Mac's text chords, in the note: off it Ctrl is Vim's.

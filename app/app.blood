@@ -3,18 +3,21 @@
 namespace app
 
 @derive(Copy, Eq, Show)
-pub enum Win { Notes }
+pub enum Win { Notes, Settings }
 
 pub enum Msg {
     /// A key, a press, a wheel turn on the notes window.
     Input { ev: ui.InputEvent }
     /// The notes window's size, or whether it has the keyboard, changed.
-    Window { info: ui.WindowInfo }
+    Window { win: Win, info: ui.WindowInfo }
     /// A press on one of the header's buttons.
     Button { b: Button }
     Switcher { ev: switcher.Event }
     Palette { ev: palette.Event }
     Confirm { ev: confirm.Event }
+    Settings { ev: settings.Event }
+    /// A key or a wheel turn on the Settings window.
+    SettingsInput { ev: ui.InputEvent }
     /// The global hotkey.
     Summon
     /// A command may have come: the event loop looks.
@@ -50,7 +53,16 @@ pub struct App {
     pub palette: palette.Phase = .Closed
     pub confirm: confirm.Phase = .Closed
     pub shown: Shown = .Shown
+    pub settings: settings.Phase = .Closed
+    /// Why the last change in Settings failed, shown on its page.
+    pub trouble: Option<str> = .None
+    /// Settings draws over the note (a scene's picture is of one window).
+    pub settings_here: bool = false
+    /// Settings asked to come forward.
+    pub raise: bool = false
+    in_dock: bool = false
     pub window: ui.WindowInfo = ui.WindowInfo {}
+    pub settings_window: ui.WindowInfo = ui.WindowInfo { w: look.SETTINGS_W, h: look.SETTINGS_H }
     pub system_dark: bool = true
     pub life: Life = .Running
     pub hotkey: Hotkey = .Pending
@@ -87,7 +99,10 @@ pub fn App.palette_now(a: App) -> look.Palette { look.palette(a.dark()) }
 
 pub fn App.update(mut a: App, move m: Msg) needs { Ground } {
     match move m {
-        .Window { info } => a.resized(info)
+        .Window { win, info } => match win {
+            .Notes => a.resized(info)
+            .Settings => a.settings_window = info
+        }
         .Input { ev } => a.input(ev)
         .Button { b } => match b {
             .Commands => a.open_palette("")
@@ -98,6 +113,8 @@ pub fn App.update(mut a: App, move m: Msg) needs { Ground } {
         .Switcher { ev } => a.send_switcher(move ev)
         .Palette { ev } => a.send_palette(move ev)
         .Confirm { ev } => a.send_confirm(move ev)
+        .Settings { ev } => a.send_settings(move ev)
+        .SettingsInput { ev } => a.settings_input(ev)
         .Summon => a.summon(.Toggle)
         .Disk => { let _ = a.look_at_disk() }
         .Tick => a.send(.Frame { now: std.sys.Clock.now() })

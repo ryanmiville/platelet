@@ -2,17 +2,27 @@
 /// itself are the same app on different ground: nothing in it checks which it is.
 namespace app
 
+/// What a file picker asks for.
+@derive(Eq, Show)
+pub enum Picking {
+    Images
+    Folder { from: str }
+}
+
 pub service Desk {
     /// Shows the window, in front and with the keyboard, or hides it.
     fn show(on: bool)
     /// Opens a link, a file or a folder with the app its kind opens with.
     fn open(what: str)
+    /// The system's own file picker: what was picked, nothing when it was closed.
+    fn pick(what: Picking) -> Vec<str>
 }
 
 /// Nothing to ask.
 pub layer Desk.Quiet: Desk {
     fn show(_on: bool) {}
     fn open(_what: str) {}
+    fn pick(_what: Picking) -> Vec<str> { [] }
 }
 
 /// The real one: `host` is the window.
@@ -21,6 +31,19 @@ pub layer Desk.Window(host: u64): Desk needs { ui.WindowHost, std.sys.Process, s
     fn open(what: str) {
         let opener = if std.os.target() is .MacOs { "/usr/bin/open" } else { "xdg-open" }
         try { let _ = std.sys.Process.run(std.sys.argv_command([opener, what.clone()]))? } catch { _ => std.Log.warn("can't open $what") }
+    }
+    fn pick(what: Picking) -> Vec<str> {
+        // Off a Mac, the desktop's own picker where there is one.
+        let ask: Vec<str> = match what {
+            .Images => ["zenity", "--file-selection", "--multiple", "--separator=\n", "--title=Add Images", "--file-filter=Images | *.png *.jpg *.jpeg *.gif *.webp *.svg"]
+            .Folder { from } => ["zenity", "--file-selection", "--directory", "--title=Choose a Notes Folder", "--filename=$from/"]
+        }
+        let out: Vec<str> = []
+        try {
+            let ran = std.sys.Process.run(std.sys.argv_command(ask))?
+            for l in std.text.from_utf8_lossy(ran.stdout).split("\n") { if !l.is_empty() { out.push(l.clone()) } }
+        } catch { _ => std.Log.warn("no file picker here: use `${control.PROGRAM} attach` or `${control.PROGRAM} set notes-folder`") }
+        out
     }
 }
 
@@ -33,6 +56,7 @@ pub layer Desk.Headless(log: str): Desk needs { std.sys.Fs } {
             std.sys.Fs.write(log, std.bytes.of_str("$before$what\n"))?
         } catch { _ => {} }
     }
+    fn pick(_what: Picking) -> Vec<str> { [] }
 }
 
 /// Opens `url`, if it is one a browser or a mail app takes.

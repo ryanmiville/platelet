@@ -57,7 +57,12 @@ pub fn App.answer(mut a: App, r: control.Request) -> control.Reply needs { Groun
             a.life = .Leaving
             said("quitting")
         }
-        .Settings { .. } => said("settings open")
+        .Settings { tab } => {
+            let page: Option<settings.Page> = .None
+            if tab is .Some(t) { page = .Some(match t { .General => .General, .Appearance => .Appearance }) }
+            a.send_settings(.Open { page })
+            said("settings open")
+        }
         .Set { setting } => a.set(setting)
         .Theme { appearance } => a.set(.Theme(appearance))
         .Config => control.config(a.store, a.prefs, a.hotkey.refused())

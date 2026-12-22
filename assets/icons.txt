@@ -27,3 +27,4 @@ folder 24 <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9
 gear 16 <path d="M8 1.5l1.2 1.6 2-.4.6 1.9 1.9.6-.4 2L14.5 8l-1.6 1.2.4 2-1.9.6-.6 1.9-2-.4L8 14.5l-1.2-1.6-2 .4-.6-1.9-1.9-.6.4-2L1.5 8l1.6-1.2-.4-2 1.9-.6.6-1.9 2 .4zM10.4 8a2.4 2.4 0 1 0-4.8 0 2.4 2.4 0 1 0 4.8 0z" fill="currentColor" fill-rule="evenodd"/>
 appearance 16 <circle cx="8" cy="8" r="5.6" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M8 2.4a5.6 5.6 0 0 1 0 11.2z" fill="currentColor"/>
 cards 24 <path d="M12.1 3.35 19.4 4.65A2 2 0 0 1 21 7L19.1 17.75A2 2 0 0 1 16.8 19.35L9.5 18.05A2 2 0 0 1 7.9 15.75L9.8 5A2 2 0 0 1 12.1 3.35Z"/><path d="M6.3 6.6 4.2 7.3A2 2 0 0 0 2.95 9.85L6 19.3A2 2 0 0 0 8.5 20.6L10.3 20"/>
+tick 16 <path d="M5.3 8.9 7.2 10.6 10.9 5.6" stroke="currentColor" stroke-width="1.5" fill="none"/>

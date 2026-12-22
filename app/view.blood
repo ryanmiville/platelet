@@ -8,11 +8,21 @@ namespace app
 /// The window's own node: it has the keyboard, whatever is pressed.
 pub fn root() -> ui.Id { ui.Id.root().child("window") }
 
-pub fn view(_w: Win, a: App, now_ms: u64, mut v: ui.View<Msg>) needs { page.Type } {
+pub fn view(w: Win, a: App, now_ms: u64, mut v: ui.View<Msg>) needs { page.Type, std.sys.Env } {
+    if w is .Settings {
+        a.settings_view(a.settings_window, mut v)
+        return
+    }
     let p = a.palette_now()
     let panel = v.style(ui.Style { bg: .Some(p.background), radius: look.PANEL_RADIUS, border_w: 1.0, border: .Some(p.border), clip_children: true })
     let over = v.hover_within(root())
     let g = v.open_stack("window", ui.Box { w: .Fill, h: .Fill, style: panel })
+    if a.settings_here {
+        // A headless scene has one window: Settings is drawn in it.
+        a.settings_view(a.window, mut v)
+        v.end(move g)
+        return
+    }
     v.col("base", ui.Box { w: .Fill, h: .Fill }) { mut v =>
         a.header(p, over, mut v)
         let clip = v.style(ui.Style { clip_children: true })
