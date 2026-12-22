@@ -90,11 +90,18 @@ impl Core {
 }
 
 /// The window: hidden until summoned, or showing. An explicit state machine: [`window_step`].
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Window {
-    #[default]
     Shown,
     Hidden,
+}
+
+impl Default for Window {
+    /// How the window starts (`shell::window::run`): a macOS launcher panel waits hidden for the
+    /// first summon, so that summon must show it; elsewhere it opens at launch.
+    fn default() -> Self {
+        if cfg!(target_os = "macos") { Window::Hidden } else { Window::Shown }
+    }
 }
 
 pub enum WindowEvent {
@@ -156,6 +163,13 @@ pub fn window(s: &mut App, ev: WindowEvent, tx: &mut Tx) {
         WindowEffect::Show => {
             // A fresh look at the folder: another editor may have changed the note.
             notes::refresh(s, Some(tx));
+            // Ready to type, whatever had focus before: the note loaded at launch couldn't take it
+            // (there was no `tx` yet).
+            if s.switcher.is_open() {
+                tx.focus_when_shown(rymi_feature_switcher::QUERY_KEY, false);
+            } else {
+                crate::surfaces::editor::send(s, rymi_feature_editor::Event::Summoned, Some(tx));
+            }
             if let Some(me) = &s.me {
                 me.show();
                 me.focus();

@@ -64,7 +64,10 @@ fn attach(s: &App, pasted: Pasted) -> Vec<String> {
     saved.into_iter().filter_map(|r| r.map_err(|e| eprintln!("rymi: {e}")).ok()).collect()
 }
 
-/// Steps the editor and runs its effects. Without a `tx` (at launch, in a scene) focus waits.
+/// Steps the editor and runs its effects. Without a `tx` (at launch, in a scene) there is no focus
+/// to move: `Event::Summoned` asks for it when the window shows. While the switcher is open it
+/// keeps the keyboard, whatever the note behind it does (deleting the open note loads another);
+/// closing it gives focus back.
 pub fn send(s: &mut App, ev: Event, mut tx: Option<&mut Tx>) {
     for fx in step(&mut s.editor, ev) {
         match fx {
@@ -82,6 +85,7 @@ pub fn send(s: &mut App, ev: Event, mut tx: Option<&mut Tx>) {
                 }
                 send(s, Event::Typed, tx.as_deref_mut());
             }
+            Effect::Focus(_) | Effect::Blur if s.switcher.is_open() => {}
             Effect::Focus(key) => {
                 if let Some(tx) = tx.as_deref_mut() {
                     tx.focus_when_shown(key, false);
