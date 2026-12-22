@@ -1,0 +1,116 @@
+/// The colours an author gives nodes and lines: `style`, `classDef`, `class`, `:::class` and
+/// `linkStyle` (after Rune's `rune-mermaid/src/sheet.rs`).
+namespace diagram.sheet
+
+/// What was asked for: colours as `0xrrggbbaa`, and an outline's width.
+@derive(Copy, Eq, Show)
+pub struct Paint {
+    pub fill: Option<u32> = .None
+    pub stroke: Option<u32> = .None
+    pub text: Option<u32> = .None
+    pub width: Option<f32> = .None
+}
+
+/// `p` with what `over` asks for in its place.
+pub fn Paint.under(p: Paint, over: Paint) -> Paint {
+    Paint {
+        fill: if over.fill.is_some() { over.fill } else { p.fill }
+        stroke: if over.stroke.is_some() { over.stroke } else { p.stroke }
+        text: if over.text.is_some() { over.text } else { p.text }
+        width: if over.width.is_some() { over.width } else { p.width }
+    }
+}
+
+/// What a node painted so looks like. Its border takes its fill's hue when it has none of its own.
+pub fn Paint.coat(p: Paint) -> diagram.shape.Coat {
+    let coat = diagram.shape.Coat { width: p.width ?? 1.0 }
+    if p.fill is .Some(rgba) {
+        coat.fill = .Given { rgba }
+        coat.edge = .Given { rgba }
+    }
+    if p.stroke is .Some(rgba) { coat.edge = .Given { rgba } }
+    if p.text is .Some(rgba) { coat.text = .Given { rgba } }
+    coat
+}
+
+/// Reads `fill:#f9f, stroke:#333, stroke-width:4px`.
+pub fn paint(props: str) -> Paint {
+    let out = Paint {}
+    // A colour's own commas don't end it.
+    let depth: u64 = 0
+    let from: u64 = 0
+    for i in 0..=props.len() {
+        let b: u8 = if i < props.len() { props.byte(i) } else { ';' }
+        if b == '(' { depth += 1 }
+        if b == ')' && depth > 0 { depth -= 1 }
+        if i < props.len() && !((b == ',' || b == ';') && depth == 0) { continue }
+        let part = props[from..i].clone()
+        from = i + 1
+        let .Ok(pair) = try part.split_once(":") else { continue }
+        let value = pair.after.trim()
+        if value.ends_with("!important") { value = value[..value.len() - 10].trim() }
+        match pair.before.trim() {
+            "fill" => out.fill = diagram.source.colour(value)
+            "stroke" => out.stroke = diagram.source.colour(value)
+            "color" => out.text = diagram.source.colour(value)
+            "stroke-width" => {
+                if value.ends_with("px") { value = value[..value.len() - 2].trim() }
+                if diagram.source.number(value) is .Some(w) { out.width = .Some(diagram.within(w.to_f32(), 0.0, 5.0)) }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Every rule of a diagram. What a node looks like is asked at the end, as a class can be described
+/// after it is used.
+pub struct Sheet {
+    priv classes: std.Map<str, Paint> = std.Map.new()
+    priv worn: std.Map<str, Vec<str>> = std.Map.new()
+    priv own: std.Map<str, Paint> = std.Map.new()
+}
+
+pub fn Sheet.new() -> Sheet { .{} }
+
+/// `classDef a,b fill:#f9f`: what follows `classDef`.
+pub fn Sheet.describe(mut s: Sheet, rest: str) {
+    let (names, props) = diagram.source.split_word(rest.trim())
+    let p = paint(props)
+    for name in names.split(",") {
+        if !name.trim().is_empty() { s.classes.insert(name.trim(), p) }
+    }
+}
+
+/// `class a,b hot`: what follows `class`.
+pub fn Sheet.dress(mut s: Sheet, rest: str) {
+    let (ids, classes) = diagram.source.split_word(rest.trim())
+    for id in ids.split(",") {
+        for class in classes.split(",") { s.wear(id.trim(), class.trim()) }
+    }
+}
+
+/// `style a,b fill:#f9f`: what follows `style`.
+pub fn Sheet.style(mut s: Sheet, rest: str) {
+    let (ids, props) = diagram.source.split_word(rest.trim())
+    let p = paint(props)
+    for one in ids.split(",") {
+        let id = one.trim()
+        if id.is_empty() { continue }
+        let was = s.own.get_cloned_str(id) ?? .{}
+        s.own.insert(id, was.under(p))
+    }
+}
+
+pub fn Sheet.wear(mut s: Sheet, id: str, class: str) {
+    if !id.is_empty() && !class.is_empty() { s.worn.push_entry(id.clone(), class.clone()) }
+}
+
+pub fn Sheet.of(s: Sheet, id: str) -> Paint {
+    let out = Paint {}
+    for class in s.worn.get_cloned_str(id) ?? [] {
+        if s.classes.get_cloned_str(class) is .Some(p) { out = out.under(p) }
+    }
+    if s.own.get_cloned_str(id) is .Some(p) { out = out.under(p) }
+    out
+}

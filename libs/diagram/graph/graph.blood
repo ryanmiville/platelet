@@ -248,3 +248,18 @@ priv fn crossings(paths: Vec<Vec<diagram.Pt>>, level: bool, y: f32, x0: f32, x1:
     out.sort()
     out
 }
+
+/// How far all of it reaches.
+pub fn Placed.around(p: Placed, g: Graph) -> diagram.Rect {
+    let out = diagram.Rect { x0: std.f32.MAX, y0: std.f32.MAX, x1: std.f32.MIN, y1: std.f32.MIN }
+    for i in 0..g.nodes.len() { out = out.join(diagram.Rect.around(p.nodes[i], g.nodes[i].w, g.nodes[i].h)) }
+    for c in p.clusters {
+        if c is .Some(r) { out = out.join(r) }
+    }
+    for i in 0..g.edges.len() {
+        let r = p.edges[i]
+        if r.label is .Some(at) && g.edges[i].label is .Some(s) { out = out.join(diagram.Rect.around(at, s.w, s.h)) }
+        for q in r.line { out = out.join(diagram.Rect { x0: std.f32.min(q.from.x, q.to.x), y0: std.f32.min(q.from.y, q.to.y), x1: std.f32.max(q.from.x, q.to.x), y1: std.f32.max(q.from.y, q.to.y) }) }
+    }
+    out
+}

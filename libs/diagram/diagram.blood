@@ -35,10 +35,9 @@ pub enum Ink {
     Features { alpha: f32 = 1.0 }
     /// The border at 70%, around a subgraph.
     Frame
-    /// A colour the diagram's author gave, `0xrrggbbaa`, as it is.
+    /// A colour the diagram's author gave, `0xrrggbbaa`.
     Given { rgba: u32 }
-    /// The same made to suit the palette: as a node's faint fill, and as a line or a border.
-    Tint { rgba: u32 }
+    /// The same as a line has it, for what is filled in with a line's colour: an arrowhead.
     Stroke { rgba: u32 }
 }
 
@@ -93,6 +92,7 @@ pub const LEAST: f32 = 0.7
 pub fn draw(source: str, set: Setting, mut ruler: page.Ruler) -> Option<Drawing> needs { page.Type } {
     let s = diagram.source.read(source)
     match s.kind {
+        "graph" | "flowchart" => flow.draw(s, set, mut ruler)
         "pie" => pie.draw(s, set, mut ruler)
         "gantt" => gantt.draw(s, set, mut ruler)
         "timeline" => timeline.draw(s, set, mut ruler)
