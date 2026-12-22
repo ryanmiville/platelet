@@ -3,7 +3,9 @@ resolver = "3"
 # Every apps/*, crates/* and features/* crate is listed here (enforced by scripts/guardrails/arch-check.mjs).
 members = [
     "apps/desktop",
+    "features/confirm",
     "features/editor",
+    "features/palette",
     "features/settings",
     "features/switcher",
     "crates/rymi-control",

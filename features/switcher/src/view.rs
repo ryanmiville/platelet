@@ -1,9 +1,9 @@
 //! The switcher's popover: the search field, then the notes as Rycast's rows.
 
-use rune::{El, Key, KeyEvent, Tx, col, el, row, text_input};
-use rymi_ui::{icons, metrics, type_, widgets};
+use rune::{El, Key, KeyEvent, Tx, col, row, spacer, text_input};
+use rymi_ui::{form, icons, metrics, type_, widgets};
 
-use crate::{Event, Phase, QUERY_KEY, SwitcherHost, ago};
+use crate::{Event, Phase, QUERY_KEY, SwitcherHost, ago, row_key};
 
 /// The popover, pinned under the header over a veil, or nothing while closed.
 pub fn view<S: SwitcherHost + 'static>(s: &S) -> Option<El> {
@@ -11,6 +11,7 @@ pub fn view<S: SwitcherHost + 'static>(s: &S) -> Option<El> {
     let p = s.palette();
     let field = text_input(query, type_::SEARCH)
         .key(QUERY_KEY)
+        .label("Search notes")
         .on_edit_opt(|s: &mut S| match &mut s.switcher_mut().phase {
             Phase::Open { query, .. } => Some(&mut **query),
             Phase::Closed => None,
@@ -20,7 +21,6 @@ pub fn view<S: SwitcherHost + 'static>(s: &S) -> Option<El> {
         .placeholder("Search notes…", p.tertiary_text)
         .color(p.text)
         .grow(1.0);
-    let search = row().h(50.0).px(14.0).gap(10.0).center_y().child(icons::draw(icons::SEARCH, 18.0, p.secondary_text)).child(field);
     let mut list = col().key("switcher-list").w_full().px(6.0).py(6.0).gap(1.0);
     if results.is_empty() {
         let q = query.text.trim();
@@ -30,17 +30,30 @@ pub fn view<S: SwitcherHost + 'static>(s: &S) -> Option<El> {
         list = list.child(widgets::heading(if query.text.trim().is_empty() { "Recent" } else { "Notes" }, &p));
         let now = s.now_ms();
         for (i, n) in results.iter().enumerate() {
-            let r = widgets::result_row(format!("note-{i}"), icons::FILE_TEXT, &n.title, &ago(now, n.modified_ms), i == *picked, &p).on_press(move |s: &mut S, tx: &mut Tx| s.send_switcher(Event::Pick(i), tx));
+            let r = widgets::result_row(row_key(i), icons::FILE_TEXT, &n.title, &ago(now, n.modified_ms), i == *picked, &p).on_press(move |s: &mut S, tx: &mut Tx| s.send_switcher(Event::Pick(i), tx));
             list = list.child(r);
         }
     }
-    let scroller = col().w_full().max_h(metrics::SWITCHER_LIST_MAX).clip_rounded(0.0).scroll(rune::ScrollSpec::default()).child(list);
-    let pop = widgets::popover("switcher", metrics::SWITCHER_WIDTH, &p).child(search).child(widgets::rule(&p)).child(scroller);
-    let veil = el().key("veil").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).fill(p.dim).on_press(|s: &mut S, tx: &mut Tx| s.send_switcher(Event::Close, tx));
-    Some(el().key("switcher-layer").pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).child(veil).child(row().w_full().pt(metrics::HEADER_HEIGHT + 8.0).justify_center().items_start().child(pop)))
+    let mut pop = widgets::popover("switcher", metrics::SWITCHER_WIDTH, &p).child(widgets::search_bar(field, &p)).child(widgets::rule(&p)).child(widgets::popover_list(list));
+    if !results.is_empty() {
+        let hints = row()
+            .key("switcher-foot")
+            .w_full()
+            .h(36.0)
+            .px(8.0)
+            .gap(6.0)
+            .center_y()
+            .child(spacer())
+            .child(widgets::foot_hint("switcher-open", "Open", widgets::keys("↵", &p), &p).on_press(|s: &mut S, tx: &mut Tx| s.send_switcher(Event::Submit, tx)))
+            .child(widgets::foot_hint("switcher-delete", "Delete", form::accelerator_keys(s.delete_hotkey(), &p), &p).on_press(|s: &mut S, tx: &mut Tx| s.send_switcher(Event::Delete, tx)));
+        pop = pop.child(widgets::rule(&p).key("switcher-foot-rule")).child(hints);
+    }
+    let veil = widgets::veil(&p).on_press(|s: &mut S, tx: &mut Tx| s.send_switcher(Event::Close, tx));
+    Some(widgets::under_header("switcher-layer", veil, pop))
 }
 
-/// The field's keys: arrows move the pick, ↵ opens, Esc closes, ⌘⌫ trashes the picked note.
+/// The field's keys: arrows move the pick, ↵ opens, Esc closes. The rest types: ⌘⌫ clears the
+/// text. The delete shortcut is the window's (`shell::keys`).
 fn keys<S: SwitcherHost + 'static>(s: &mut S, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let send = |s: &mut S, e: Event, tx: &mut Tx| {
         s.send_switcher(e, tx);
@@ -51,7 +64,6 @@ fn keys<S: SwitcherHost + 'static>(s: &mut S, ev: &KeyEvent, tx: &mut Tx) -> boo
         Key::Down => send(s, Event::Move(1), tx),
         Key::Enter => send(s, Event::Submit, tx),
         Key::Escape => send(s, Event::Close, tx),
-        Key::Backspace if ev.mods.cmd => send(s, Event::Delete, tx),
         _ => false,
     }
 }

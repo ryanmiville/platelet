@@ -753,11 +753,22 @@ dependencies = [
  "rune",
  "rune-vim",
  "rymi-control",
+ "rymi-feature-confirm",
  "rymi-feature-editor",
+ "rymi-feature-palette",
  "rymi-feature-settings",
  "rymi-feature-switcher",
  "rymi-notes",
  "rymi-platform",
+ "rymi-ui",
+]
+
+[[package]]
+name = "rymi-feature-confirm"
+version = "0.0.1"
+dependencies = [
+ "rune",
+ "rymi-notes",
  "rymi-ui",
 ]
 
@@ -768,6 +779,15 @@ dependencies = [
  "rune",
  "rune-kit",
  "rune-vim",
+ "rymi-notes",
+ "rymi-ui",
+]
+
+[[package]]
+name = "rymi-feature-palette"
+version = "0.0.1"
+dependencies = [
+ "rune",
  "rymi-notes",
  "rymi-ui",
 ]

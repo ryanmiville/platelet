@@ -41,8 +41,10 @@ pub enum Event {
     Submit,
     /// Open the note in row `index` (a click).
     Pick(usize),
-    /// Move the picked note to the trash (⌘⌫).
+    /// Delete the picked note (the delete shortcut): the app asks first.
     Delete,
+    /// The notes changed (one was deleted): search again.
+    Refresh,
     Close,
 }
 
@@ -50,10 +52,18 @@ pub enum Event {
 pub enum Effect {
     Search(String),
     Open(NoteId),
-    Delete(NoteId),
+    /// Ask to delete this note.
+    Delete { id: NoteId, title: String },
     Focus(&'static str),
+    /// Scroll this row into view.
+    Reveal(String),
     /// Give focus back to the note.
     Closed,
+}
+
+/// Row `n`'s key, for scrolling to it.
+pub fn row_key(n: usize) -> String {
+    format!("note-{n}")
 }
 
 /// The search field's key, for focus.
@@ -86,29 +96,32 @@ pub fn step(sw: &mut Switcher, ev: Event) -> Vec<Effect> {
             sw.phase = Phase::Open { query: edit, searched: query.clone(), results: Vec::new(), picked: 0 };
             vec![Effect::Search(query), Effect::Focus(QUERY_KEY)]
         }
-        (Phase::Open { query, searched, .. }, Event::Open { query: q }) => {
+        (Phase::Open { query, searched, picked, .. }, Event::Open { query: q }) => {
             **query = TextEdit::new(q.clone());
+            *picked = 0;
             *searched = q.clone();
             vec![Effect::Search(q), Effect::Focus(QUERY_KEY)]
         }
-        (Phase::Open { query, searched, .. }, Event::Typed) => {
+        (Phase::Open { query, searched, picked, .. }, Event::Typed) => {
             if query.text == *searched {
                 return vec![];
             }
+            *picked = 0;
             *searched = query.text.clone();
-            vec![Effect::Search(query.text.clone())]
+            vec![Effect::Search(query.text.clone()), Effect::Reveal(row_key(0))]
         }
         (Phase::Open { results, picked, .. }, Event::Results(found)) => {
             *results = found;
-            *picked = 0;
+            // Where it was, for the same search over fewer notes (the row after a deleted one).
+            *picked = (*picked).min(results.len().saturating_sub(1));
             vec![]
         }
         (Phase::Open { results, picked, .. }, Event::Move(d)) => {
-            if !results.is_empty() {
-                let n = results.len() as i32;
-                *picked = (*picked as i32 + d).rem_euclid(n) as usize;
+            if results.is_empty() {
+                return vec![];
             }
-            vec![]
+            *picked = (*picked as i32 + d).rem_euclid(results.len() as i32) as usize;
+            vec![Effect::Reveal(row_key(*picked))]
         }
         (Phase::Open { results, picked, .. }, Event::Submit) => match results.get(*picked) {
             Some(n) => {
@@ -126,10 +139,11 @@ pub fn step(sw: &mut Switcher, ev: Event) -> Vec<Effect> {
             }
             None => vec![],
         },
-        (Phase::Open { results, picked, query, .. }, Event::Delete) => match results.get(*picked) {
-            Some(n) => vec![Effect::Delete(n.id.clone()), Effect::Search(query.text.clone())],
+        (Phase::Open { results, picked, .. }, Event::Delete) => match results.get(*picked) {
+            Some(n) => vec![Effect::Delete { id: n.id.clone(), title: n.title.clone() }],
             None => vec![],
         },
+        (Phase::Open { searched, .. }, Event::Refresh) => vec![Effect::Search(searched.clone())],
         (Phase::Open { .. }, Event::Close) => {
             sw.phase = Phase::Closed;
             vec![Effect::Closed]
@@ -144,6 +158,8 @@ pub trait SwitcherHost {
     fn switcher_mut(&mut self) -> &mut Switcher;
     fn palette(&self) -> rymi_ui::Palette;
     fn send_switcher(&mut self, ev: Event, tx: &mut rune::Tx);
+    /// The shortcut that deletes a note, in Rune's accelerator syntax.
+    fn delete_hotkey(&self) -> &str;
     /// Now, in milliseconds since the Unix epoch (for "5m ago").
     fn now_ms(&self) -> u64;
 }

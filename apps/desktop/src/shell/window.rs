@@ -24,6 +24,15 @@ const SCENES: &[Scene] = &[
         let fx = rymi_feature_switcher::step(&mut s.switcher, rymi_feature_switcher::Event::Open { query: String::new() });
         crate::surfaces::switcher::run_headless(s, fx);
     }),
+    // The command palette, whole and searching.
+    ("palette", |s| crate::surfaces::palette::preview(s, "")),
+    ("palette-search", |s| crate::surfaces::palette::preview(s, "dn")),
+    ("palette-light", |s| {
+        s.core.prefs.appearance = rymi_notes::Appearance::Light;
+        crate::surfaces::palette::preview(s, "");
+    }),
+    // The question before a note is deleted.
+    ("delete", |s| s.confirm = rymi_feature_confirm::Phase::Asking { id: "Welcome to rymi".into(), title: "Welcome to rymi".into() }),
     ("light", |s| s.core.prefs.appearance = rymi_notes::Appearance::Light),
     ("dark", |s| s.core.prefs.appearance = rymi_notes::Appearance::Dark),
     // Settings, drawn in the notes window (a headless run shows one window).

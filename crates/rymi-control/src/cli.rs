@@ -151,6 +151,8 @@ pub fn parse(args: &[String]) -> Result<Option<Parsed>, String> {
         "keymap" => Command::Keymap,
         "browse" if words.iter().any(|w| w == "--close") => Command::CloseBrowser,
         "browse" => Command::Browse { query: rest(&words) },
+        "palette" if words.iter().any(|w| w == "--close") => Command::ClosePalette,
+        "palette" => Command::Palette { query: rest(&words) },
         "theme" => {
             let w = rest(&words).ok_or("system, light or dark?")?;
             Command::Theme { appearance: Appearance::parse(w.trim()).ok_or_else(|| format!("“{w}” isn't system, light or dark"))? }
@@ -176,6 +178,7 @@ fn setting(words: &[String]) -> Result<Setting, String> {
     let value = value.trim();
     Ok(match key.as_str() {
         "hotkey" => Setting::Hotkey(value.to_owned()),
+        "delete-hotkey" => Setting::DeleteHotkey(value.to_owned()),
         "theme" | "appearance" => Setting::Theme(Appearance::parse(value).ok_or_else(|| format!("“{value}” isn't system, light or dark"))?),
         "text-size" => Setting::TextSize(TextSize::parse(value).ok_or_else(|| format!("“{value}” isn't small, default, large or x-large"))?),
         "notes-folder" if value == "default" => Setting::NotesFolder(None),
@@ -299,6 +302,12 @@ fn print_reply(reply: &Reply, json: bool) -> i32 {
             if let Some(q) = &s.browsing {
                 println!("switcher:   open, “{q}”");
             }
+            if let Some(q) = &s.palette {
+                println!("palette:    open, “{q}”");
+            }
+            if let Some(n) = &s.deleting {
+                println!("asking:     delete “{n}”?");
+            }
             println!("theme:      {} ({})", s.appearance.word(), if s.dark { "dark" } else { "light" });
             println!("notes:      {} in {}", s.notes, s.folder);
             println!("words:      {}", s.words);
@@ -323,6 +332,7 @@ fn print_reply(reply: &Reply, json: bool) -> i32 {
                 Some(why) => println!("hotkey:        {} (not working: {why})", c.hotkey),
                 None => println!("hotkey:        {}", c.hotkey),
             }
+            println!("delete-hotkey: {}", c.delete_hotkey);
             println!("theme:         {}", c.theme.word());
             println!("text-size:     {}", c.text_size.word());
             println!("notes-folder:  {}{}", c.notes_folder, if c.notes_folder_default { " (default)" } else { "" });

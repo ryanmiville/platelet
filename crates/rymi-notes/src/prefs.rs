@@ -88,6 +88,8 @@ impl TextSize {
 pub enum Setting {
     /// The global hotkey, in Rune's accelerator syntax (`cmd+alt+n`).
     Hotkey(String),
+    /// The shortcut that deletes a note, in the window: same syntax.
+    DeleteHotkey(String),
     Theme(Appearance),
     TextSize(TextSize),
     /// The notes folder (absolute), or `None` for the default (`<data>/notes`).
@@ -99,6 +101,7 @@ impl Setting {
     pub fn key(&self) -> &'static str {
         match self {
             Setting::Hotkey(_) => "hotkey",
+            Setting::DeleteHotkey(_) => "delete-hotkey",
             Setting::Theme(_) => "theme",
             Setting::TextSize(_) => "text-size",
             Setting::NotesFolder(_) => "notes-folder",
@@ -107,7 +110,7 @@ impl Setting {
 }
 
 /// Every setting's name, for `rymi set`'s help and errors.
-pub const SETTING_KEYS: [&str; 4] = ["hotkey", "theme", "text-size", "notes-folder"];
+pub const SETTING_KEYS: [&str; 5] = ["hotkey", "delete-hotkey", "theme", "text-size", "notes-folder"];
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -118,6 +121,8 @@ pub struct Prefs {
     /// The global hotkey that shows and hides the window, in Rune's accelerator syntax
     /// (`cmd+alt+n`: ⌥⌘N on macOS, Super+Alt+N elsewhere). Read at launch.
     pub hotkey: String,
+    /// The shortcut that deletes the open note (or the one picked in the switcher), after asking.
+    pub delete_hotkey: String,
     pub text_size: TextSize,
     /// Where the notes are, when not the default `<data>/notes` (`RYMI_NOTES_DIR` still wins).
     pub notes_folder: Option<PathBuf>,
@@ -125,10 +130,25 @@ pub struct Prefs {
 
 /// The hotkey a first run gets.
 pub const DEFAULT_HOTKEY: &str = "cmd+alt+n";
+/// ⇧⌘⌫: ⌘⌫ alone clears typed text. Off macOS the window's ⌘ is Ctrl.
+pub const DEFAULT_DELETE_HOTKEY: &str = if cfg!(target_os = "macos") { "cmd+shift+backspace" } else { "ctrl+shift+backspace" };
+
+/// The window's built-in chords, which another shortcut can't take.
+const BUILT_IN: [&str; 5] = ["n", "p", "k", "w", ","];
+
+/// A chord as prefs keep it. Only its shape is checked: modifiers and a key.
+fn chord(typed: &str) -> Result<String, String> {
+    let chord = typed.trim().to_lowercase().replace(' ', "");
+    let parts: Vec<&str> = chord.split('+').collect();
+    if parts.len() < 2 || parts.iter().any(|p| p.is_empty()) {
+        return Err(format!("“{chord}” isn't a hotkey: modifiers and a key, like cmd+alt+n"));
+    }
+    Ok(chord)
+}
 
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { active: None, appearance: Appearance::System, hotkey: DEFAULT_HOTKEY.to_owned(), text_size: TextSize::Default, notes_folder: None }
+        Prefs { active: None, appearance: Appearance::System, hotkey: DEFAULT_HOTKEY.to_owned(), delete_hotkey: DEFAULT_DELETE_HOTKEY.to_owned(), text_size: TextSize::Default, notes_folder: None }
     }
 }
 
@@ -137,14 +157,18 @@ impl Prefs {
     /// Rune): the app says when the OS refuses a hotkey.
     pub fn apply(&mut self, setting: Setting) -> Result<String, String> {
         match setting {
-            Setting::Hotkey(chord) => {
-                let chord = chord.trim().to_lowercase().replace(' ', "");
-                let parts: Vec<&str> = chord.split('+').collect();
-                if parts.len() < 2 || parts.iter().any(|p| p.is_empty()) {
-                    return Err(format!("“{chord}” isn't a hotkey: modifiers and a key, like cmd+alt+n"));
-                }
-                self.hotkey = chord;
+            Setting::Hotkey(typed) => {
+                self.hotkey = chord(&typed)?;
                 Ok(format!("hotkey: {}", self.hotkey))
+            }
+            Setting::DeleteHotkey(typed) => {
+                let chord = chord(&typed)?;
+                let main = if cfg!(target_os = "macos") { ["cmd+", "super+"] } else { ["ctrl+", "control+"] };
+                if main.iter().filter_map(|m| chord.strip_prefix(m)).any(|key| BUILT_IN.contains(&key.replace("comma", ",").as_str())) {
+                    return Err(format!("{chord} already does something else in rymi"));
+                }
+                self.delete_hotkey = chord;
+                Ok(format!("delete hotkey: {}", self.delete_hotkey))
             }
             Setting::Theme(a) => {
                 self.appearance = a;

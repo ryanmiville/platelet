@@ -1,8 +1,7 @@
 //! The switcher feature's adapter: `SwitcherHost` for the app, and its effects run (searching
-//! and trashing through `rymi-notes`, opening a note).
+//! through `rymi-notes`, opening a note, asking to delete one).
 
 use rune::Tx;
-use rymi_control::Command;
 use rymi_feature_switcher::{Effect, Event, Switcher, SwitcherHost, step};
 use rymi_ui::Palette;
 
@@ -22,9 +21,18 @@ impl SwitcherHost for App {
     fn send_switcher(&mut self, ev: Event, tx: &mut Tx) {
         send(self, ev, tx);
     }
+    fn delete_hotkey(&self) -> &str {
+        &self.core.prefs.delete_hotkey
+    }
     fn now_ms(&self) -> u64 {
         rymi_platform::wall_ms()
     }
+}
+
+/// ⌘P and `rymi browse`: opens the switcher on `query`, in place of the palette.
+pub fn open(s: &mut App, query: String, tx: &mut Tx) {
+    super::palette::send(s, rymi_feature_palette::Event::Close, tx);
+    send(s, Event::Open { query }, tx);
 }
 
 pub fn send(s: &mut App, ev: Event, tx: &mut Tx) {
@@ -38,20 +46,10 @@ pub fn send(s: &mut App, ev: Event, tx: &mut Tx) {
                     next.extend(step(&mut s.switcher, Event::Results(found)));
                 }
                 Effect::Open(id) => notes::open(s, &id, tx),
-                Effect::Delete(id) => {
-                    let reply = notes::exec(s, &Command::Delete { note: Some(id) }, tx);
-                    if reply.is_error() {
-                        eprintln!("rymi: {reply:?}");
-                    }
-                }
+                Effect::Delete { id, title } => super::confirm::send(s, rymi_feature_confirm::Event::Ask { id, title }, tx),
+                Effect::Reveal(key) => tx.scroll_into_view(key),
                 Effect::Focus(key) => tx.focus_when_shown(key, false),
-                Effect::Closed => {
-                    if s.editor.doc().is_some() {
-                        tx.focus(rymi_feature_editor::FIELD_KEY, false);
-                    } else {
-                        tx.blur();
-                    }
-                }
+                Effect::Closed => crate::shell::focus(s, tx),
             }
         }
         queue = next;

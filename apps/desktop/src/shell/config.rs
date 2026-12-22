@@ -2,9 +2,9 @@
 //! through `rymi-control`'s `exec::set` on the shared prefs, the code the CLI runs with the app
 //! closed, then the window follows: the hotkey registers again, a new notes folder opens.
 
-use rune::Tx;
+use rune::{Shortcut, Tx};
 use rymi_control::proto::Config;
-use rymi_control::{Reply, exec};
+use rymi_control::{ErrorCode, Reply, exec};
 use rymi_notes::{Setting, Store};
 
 use crate::App;
@@ -13,6 +13,12 @@ use crate::App;
 pub fn set(s: &mut App, setting: Setting, tx: &mut Tx) -> Reply {
     // What's typed is on disk before the folder can change under it.
     crate::surfaces::editor::send(s, rymi_feature_editor::Event::Typed, Some(tx));
+    // Only the app can check that a key exists (`rymi-notes` has no Rune).
+    if let Setting::DeleteHotkey(chord) = &setting
+        && let Err(e) = chord.parse::<Shortcut>().and_then(|c| c.require_modifier())
+    {
+        return Reply::error(ErrorCode::Invalid, e.to_string());
+    }
     let mut prefs = s.core.prefs.clone();
     let reply = exec::set(&mut prefs, setting);
     if reply.is_error() {

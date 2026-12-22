@@ -15,8 +15,10 @@ never depend on each other; the app passes between them.
 | Path | Crate | Scope | Engine | Adapter (`apps/desktop/src/surfaces/`) |
 | --- | --- | --- | --- | --- |
 | `features/editor` | `rymi-feature-editor` | The note: one live-preview editor, its Markdown source in `rune-vim`'s `VimField` drawn rendered (the cursor's line as source) through `rymi-notes` `live`; ↵ checks a task or opens a link; ⌘V with an image (or image files) saves it to `attachments/` and adds its `![](…)` line, and image lines draw as their pictures; fenced code is coloured by its language (Rune Kit's lexers); the status pill (Vim mode, pending keys, line:column, words); saving what changed | `rymi-notes` `edit`, `title`, `live` | `editor.rs` |
-| `features/settings` | `rymi-feature-settings` | The Settings window (⌘,), after Rycast's: a floating sidebar (General, Appearance) and inset cards. General: the hotkey (recorded by pressing it), the notes and data folders. Appearance: theme, text size, a preview. Every change is a `Setting` applied as `rymi set` applies it | `rymi-notes` `prefs` | `settings.rs` |
-| `features/switcher` | `rymi-feature-switcher` | The note switcher (⌘P): the popover, its search field, rows, ↑↓ ↵ Esc ⌘⌫ | `rymi-notes` `search` | `switcher.rs` |
+| `features/palette` | `rymi-feature-palette` | The command palette (⌘K): every `Action` with its shortcut, for what's showing (`actions`), fuzzily searched by name, then by the other words it answers to; ↑↓ ↵ Esc | `rymi-notes` `search` | `palette.rs` |
+| `features/confirm` | `rymi-feature-confirm` | The question before a note is deleted, from anywhere in the window; it has the whole keyboard while it asks. `rymi delete` doesn't ask | none | `confirm.rs` |
+| `features/settings` | `rymi-feature-settings` | The Settings window (⌘,), after Rycast's: a floating sidebar (General, Appearance) and inset cards. General: the hotkey and the delete shortcut (recorded by pressing them), the notes and data folders. Appearance: theme, text size, a preview. Every change is a `Setting` applied as `rymi set` applies it | `rymi-notes` `prefs` | `settings.rs` |
+| `features/switcher` | `rymi-feature-switcher` | The note switcher (⌘P): the popover, its search field, rows, ↑↓ ↵ Esc, and the delete shortcut on the picked note | `rymi-notes` `search` | `switcher.rs` |
 
 ### `crates/`: engines
 
@@ -36,7 +38,7 @@ Root files are wiring only (`app.rs`: `struct App`, `lib.rs`, `main.rs`). Domain
   each command on the UI thread with the functions keys and buttons call.
 - `shell/`: `Core` (store, prefs, inbox) and `Shell` (the window's `Window` state machine), the
   frame clock (`setup`, `poll`), `window.rs` (the window spec, global hotkey, scenes), `view.rs`
-  (header, body, foot, switcher layer), `keys.rs`, `hotkey.rs` (the global hotkey's registration), `config.rs` (applying a setting), `notes.rs` (shared note operations, the welcome
+  (header, body, foot, then the switcher, palette and delete question over them), `keys.rs`, `hotkey.rs` (the global hotkey's registration), `config.rs` (applying a setting), `notes.rs` (shared note operations, the welcome
   note) and `opens.rs` (links; recorded in headless runs).
 - `surfaces/`: one adapter per feature: its `*Host` impl and running its effects.
 
@@ -48,7 +50,7 @@ Root files are wiring only (`app.rs`: `struct App`, `lib.rs`, `main.rs`). Domain
 | An engine (parsing, search, I/O) | `crates/`; headless unless it draws |
 | An action | a `Command` (proto.rs), a table row and parse arm, an answer (`exec.rs` for notes, `control/mod.rs` for the window); see `AGENTS.md` |
 | Colours, type, sizes, icons | `crates/rymi-ui` |
-| A key | `apps/desktop/src/shell/keys.rs` (window chords, ↵ on a task or link); the switcher's own keys are in its view |
+| A key | `apps/desktop/src/shell/keys.rs` (window chords, the delete shortcut, ↵ on a task or link); the switcher's and the palette's own keys are in their views, and a new action also gets a row in `features/palette` `actions` |
 
 ## 3. How it flows
 
@@ -77,6 +79,8 @@ Root files are wiring only (`app.rs`: `struct App`, `lib.rs`, `main.rs`). Domain
 flowchart TB
   DESKTOP["apps/desktop (rymi-desktop: lib + rymi bin)"]
   EDITOR["features/editor"]
+  PALETTE["features/palette"]
+  CONFIRM["features/confirm"]
   SETTINGS["features/settings"]
   SWITCHER["features/switcher"]
   UI["rymi-ui"]
@@ -85,9 +89,11 @@ flowchart TB
   PLATFORM["rymi-platform"]
   RUNE["anomalyco/rune (+ rune-kit)"]
   VIM["ryanmiville/rune-vim"]
-  DESKTOP --> EDITOR & SETTINGS & SWITCHER & UI & CONTROL & NOTES & PLATFORM
+  DESKTOP --> EDITOR & PALETTE & CONFIRM & SETTINGS & SWITCHER & UI & CONTROL & NOTES & PLATFORM
   EDITOR --> UI & NOTES & VIM
   SWITCHER --> UI & NOTES
+  PALETTE --> UI & NOTES
+  CONFIRM --> UI & NOTES
   SETTINGS --> UI & NOTES
   CONTROL --> NOTES & PLATFORM
   UI --> RUNE

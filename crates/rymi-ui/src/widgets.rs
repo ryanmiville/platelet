@@ -12,7 +12,13 @@ pub fn hovered(p: &Palette) -> Color {
 
 /// One row of a list (Rycast's root search row): an icon, the title, a quieter detail.
 pub fn result_row(key: impl Into<String>, icon: &'static rune::Icon, title: &str, detail: &str, selected: bool, p: &Palette) -> El {
-    let ink = if selected { p.selection_text } else { p.text };
+    row_with(key, icon, title, None, text(detail).font(type_::ROW).color(p.secondary_text), selected, p)
+}
+
+/// [`result_row`] with anything at its right (a command's keycaps), its icon and title in `tint`
+/// when it has one (a destructive command's red).
+pub fn row_with(key: impl Into<String>, icon: &'static rune::Icon, title: &str, tint: Option<Color>, trailing: El, selected: bool, p: &Palette) -> El {
+    let ink = tint.unwrap_or(if selected { p.selection_text } else { p.text });
     let mut r = row().key(key.into()).w_full().h(metrics::ROW_HEIGHT).px(8.0).gap(12.0).radius(metrics::ROW_RADIUS).center_y().hover_fill(hovered(p));
     if selected {
         r = r.fill(p.selection);
@@ -20,7 +26,7 @@ pub fn result_row(key: impl Into<String>, icon: &'static rune::Icon, title: &str
     r.child(el().size(metrics::ICON_SIZE, metrics::ICON_SIZE).center().child(icons::draw(icon, 18.0, ink)))
         .child(text(title).font(type_::ROW).color(ink).truncate())
         .child(spacer())
-        .child(text(detail).font(type_::ROW).color(p.secondary_text))
+        .child(trailing)
 }
 
 /// A section heading over a group of rows.
@@ -130,6 +136,38 @@ pub fn panel_surface(e: El, p: &Palette) -> El {
 pub fn popover(key: &str, width: f32, p: &Palette) -> El {
     let r = metrics::PANEL_RADIUS * 0.75;
     col().key(key).w(width).radius(r).clip_rounded(r).fill(p.raised).border(1.0, p.border).shadow(8.0, 28.0, p.shadow).preserve_focus_on_press(true)
+}
+
+/// The veil behind a popover: dims the window, and a press on it closes (the caller's handler).
+pub fn veil(p: &Palette) -> El {
+    let edge = Some(0.0);
+    el().key("veil").pin(edge, edge, edge, edge).fill(p.dim)
+}
+
+/// A popover's place: centred under the header, over its veil.
+pub fn under_header(key: &str, veil: El, pop: El) -> El {
+    let edge = Some(0.0);
+    el().key(key).pin(edge, edge, edge, edge).child(veil).child(row().w_full().pt(metrics::HEADER_HEIGHT + 8.0).justify_center().items_start().child(pop))
+}
+
+/// A popover's search field with its magnifier.
+pub fn search_bar(field: El, p: &Palette) -> El {
+    row().h(50.0).px(14.0).gap(10.0).center_y().child(icons::draw(icons::SEARCH, 18.0, p.secondary_text)).child(field)
+}
+
+/// A popover's scrolling rows.
+pub fn popover_list(list: El) -> El {
+    col().w_full().max_h(metrics::SWITCHER_LIST_MAX).clip_rounded(0.0).scroll(rune::ScrollSpec::default()).child(list)
+}
+
+/// A hint at a popover's foot: what a key does there, clickable like the action bar's.
+pub fn foot_hint(key: &str, label: &str, keycaps: El, p: &Palette) -> El {
+    row().key(key).h(26.0).px(6.0).gap(8.0).center_y().radius(6.0).hover_fill(p.control).child(text(label).font(type_::BAR).color(p.secondary_text)).child(keycaps)
+}
+
+/// A dialog's button: its label and key, on `fill`.
+pub fn dialog_button(key: &str, label: &str, chord: &str, ink: Color, fill: Color, p: &Palette) -> El {
+    row().key(key).h(metrics::BAR_HEIGHT).pl(14.0).pr(7.0).gap(10.0).center_y().radius(metrics::PILL_RADIUS).fill(fill).press_scale(0.97).child(text(label).font(type_::LABEL).color(ink)).child(keys(chord, p))
 }
 
 /// What a list shows with no rows: an icon on a soft tile, a title and a quiet line.

@@ -25,7 +25,9 @@ hot = ["rune/hot"]
 rune = { workspace = true, features = ["tooling"] }
 rune-vim.workspace = true
 rymi-control = { path = "../../crates/rymi-control" }
+rymi-feature-confirm = { path = "../../features/confirm" }
 rymi-feature-editor = { path = "../../features/editor" }
+rymi-feature-palette = { path = "../../features/palette" }
 rymi-feature-settings = { path = "../../features/settings" }
 rymi-feature-switcher = { path = "../../features/switcher" }
 rymi-notes = { path = "../../crates/rymi-notes" }

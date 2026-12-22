@@ -86,13 +86,26 @@ pub fn exec(s: &mut App, command: &Command, tx: &mut Tx) -> Reply {
     reply
 }
 
-/// ⌘N: a new, empty note, in the editor in Insert mode. The switcher closes, so typing goes to it.
+/// ⌘N: a new, empty note, in the editor in Insert mode. The switcher and
+/// the palette close, so typing goes to it.
 pub fn new_note(s: &mut App, tx: &mut Tx) {
     crate::surfaces::switcher::send(s, rymi_feature_switcher::Event::Close, tx);
+    crate::surfaces::palette::send(s, rymi_feature_palette::Event::Close, tx);
     let reply = exec(s, &Command::New { title: None, text: String::new() }, tx);
     if reply.is_error() {
         eprintln!("rymi: {reply:?}");
         return;
     }
     editor::send(s, Event::Insert, Some(tx));
+}
+
+/// The delete shortcut, and the palette's Delete Note…: asks to delete the note picked in the
+/// switcher while it's open, else the open note.
+pub fn ask_delete(s: &mut App, tx: &mut Tx) {
+    if s.switcher.is_open() {
+        return crate::surfaces::switcher::send(s, rymi_feature_switcher::Event::Delete, tx);
+    }
+    crate::surfaces::palette::send(s, rymi_feature_palette::Event::Close, tx);
+    let Some((id, title)) = s.editor.doc().map(|d| (d.id.clone(), d.title.clone())) else { return };
+    crate::surfaces::confirm::send(s, rymi_feature_confirm::Event::Ask { id, title }, tx);
 }

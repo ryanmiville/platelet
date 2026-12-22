@@ -46,6 +46,8 @@ UI calls:
   and by the running app (`apps/desktop/src/shell/notes.rs::exec`) before it redraws. A command
   about the window is answered in `apps/desktop/src/control/mod.rs` by calling the same function
   the key or button calls. Never a second implementation for the CLI.
+- **In the palette:** an action a person would look for is also an `Action` in `features/palette`
+  (its row in `actions`), run in `surfaces/palette.rs` with that same function.
 - Breaking a `Command` or `Reply` bumps `CONTROL_VERSION`.
 - Drive the live app: `rymi toggle`, `rymi new --title Ideas "# Ideas"`, `rymi keys "Gohello<Esc>"`,
   `rymi browse ideas`, `rymi --json status`. `RYMI_HOME=/tmp/x` runs against a scratch folder.
@@ -84,7 +86,7 @@ The loop is the budget: edit, see it, move on. No guardrail scripts, no clippy g
 - **Look (agents' default):** `scripts/look.sh [scene…]` builds incrementally (about 1.3 s after an
   edit) and renders every scene headless in parallel (about 0.5 s) to `/tmp/rymi-look/<scene>.png`,
   each from a fresh scratch `RYMI_HOME`. Read the PNGs. Scenes: note, task, insert, visual,
-  switcher, light, dark, settings, settings-appearance, settings-light, large-text, table, table-light, image, image-cursor, diagram, diagram-source, diagram-light, code, code-cursor, code-light. Headless runs don't focus the editor; a
+  switcher, palette, palette-search, palette-light, delete, light, dark, settings, settings-appearance, settings-light, large-text, table, table-light, image, image-cursor, diagram, diagram-source, diagram-light, code, code-cursor, code-light. Headless runs don't focus the editor; a
   `--script` with a `tap` focuses it (and shows the cursor). Add one in `apps/desktop/src/shell/window.rs` when a state is hard to reach.
 - **Drive:** `RYMI_HOME=/tmp/x rymi toggle`, then `rymi keys …`, `rymi browse …`, `rymi --json status`.
 - **Live:** `scripts/dev.sh`: with `rune` and `dx` 0.7.10 installed, edits to `apps/desktop/src`

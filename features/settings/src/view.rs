@@ -4,11 +4,11 @@
 
 use rune::{Cx, El, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::Markdown;
-use rymi_notes::{Appearance, Setting, TextSize};
+use rymi_notes::{Appearance, Setting, TextSize, prefs};
 use rymi_ui::form::{self, caption, push, section, segment, segments, setting};
 use rymi_ui::{Palette, type_, widgets};
 
-use crate::{Event, Phase, Recorder, SettingsHost, Surface, Tab};
+use crate::{Chord, Event, Phase, Recorder, SettingsHost, Surface, Tab};
 
 /// The Settings window (or, in a headless scene, the notes window's panel).
 pub fn view<H: SettingsHost + 'static>(s: &H, cx: &mut Cx<H>) -> El {
@@ -43,20 +43,34 @@ fn sidebar<H: SettingsHost + 'static>(picked: Tab, p: &Palette) -> El {
 /// What a folder button says: the file manager's name.
 const SHOW_FOLDER: &str = if cfg!(target_os = "macos") { "Show in Finder" } else { "Open Folder" };
 
+/// A shortcut's field (press it to record a new chord), and Reset once it isn't the default.
+fn shortcut<H: SettingsHost + 'static>(key: &str, which: Chord, chord: &str, default: &'static str, recorder: Recorder, p: &Palette) -> El {
+    let field = form::shortcut_field(key, chord, recorder == Recorder::Recording(which), p).on_press(move |s: &mut H, tx: &mut Tx| s.send_settings(Event::Record(which), tx));
+    let controls = row().gap(8.0).center_y().child(field);
+    if chord == default {
+        return controls;
+    }
+    controls.child(push(format!("{key}-reset"), "Reset", p).on_press(move |s: &mut H, tx: &mut Tx| s.change(which.setting(default.to_owned()), tx)))
+}
+
 fn general<H: SettingsHost + 'static>(s: &H, recorder: Recorder, p: &Palette, page: El) -> El {
     let prefs = s.prefs();
-    let recording = recorder == Recorder::Recording;
-    let field = form::shortcut_field("hotkey", &prefs.hotkey, recording, p).on_press(|s: &mut H, tx: &mut Tx| s.send_settings(Event::Record, tx));
-    let reset = (prefs.hotkey != rymi_notes::prefs::DEFAULT_HOTKEY).then(|| push("hotkey-reset", "Reset", p).on_press(|s: &mut H, tx: &mut Tx| s.change(Setting::Hotkey(rymi_notes::prefs::DEFAULT_HOTKEY.into()), tx)));
     let refused = s.hotkey_refused().map(|why| format!("Not working: {why}"));
     let hotkey = setting(
         "Show rymi",
         Some("The hotkey that shows and hides the notes window from any app."),
         refused.as_deref().map(|r| (r, p.danger)),
-        row().gap(8.0).center_y().child(field).child(reset.unwrap_or_else(el)),
+        shortcut::<H>("hotkey", Chord::Summon, &prefs.hotkey, prefs::DEFAULT_HOTKEY, recorder, p),
         p,
     );
-    let startup = section(None, vec![hotkey], p);
+    let delete = setting(
+        "Delete note",
+        Some("Deletes the open note, or the one picked in the notes list. It asks first."),
+        None,
+        shortcut::<H>("delete-hotkey", Chord::Delete, &prefs.delete_hotkey, prefs::DEFAULT_DELETE_HOTKEY, recorder, p),
+        p,
+    );
+    let shortcuts = section(Some("Shortcuts"), vec![hotkey, delete], p);
 
     let notes = s.notes_folder().to_path_buf();
     let notes_shown = s.display_path(&notes);
@@ -79,7 +93,7 @@ fn general<H: SettingsHost + 'static>(s: &H, recorder: Recorder, p: &Palette, pa
         ],
         p,
     );
-    page.child(startup)
+    page.child(shortcuts)
         .child(folders)
         .child(caption("Notes are plain Markdown files, one per note: any folder works, a synced one included. The data folder keeps the window's state.", p))
         .child(caption("Every setting is also a command: `rymi config` lists them, `rymi set hotkey cmd+alt+n` changes one.", p))
