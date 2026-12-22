@@ -49,7 +49,7 @@ priv fn Ctx.named(cx: Ctx, query: Option<str>) -> str needs { std.sys.Fs } fails
 /// file (keeping its line authors). The reply names its new version.
 priv fn Ctx.change(mut cx: Ctx, id: str, now: str, splices: Vec<notes.merge.Splice>, done: str) -> Reply
     needs { std.sys.Fs, std.sys.Clock, std.Log } fails { notes.Error }
-    requires notes.merge.in_order(splices, now.len()) {
+    requires notes.merge.fits(splices, now) {
     let next = notes.merge.apply(now, splices)
     if !splices.is_empty() {
         if cx.is_open(id) {
@@ -68,7 +68,7 @@ priv fn Ctx.change(mut cx: Ctx, id: str, now: str, splices: Vec<notes.merge.Spli
 }
 
 /// `text` at the end of `now`, on a line of its own, ending with a line break.
-fn appended(now: str, text: str) -> Vec<notes.merge.Splice> ensures { r => notes.merge.in_order(r, now.len()) } {
+fn appended(now: str, text: str) -> Vec<notes.merge.Splice> ensures { r => notes.merge.fits(r, now) } {
     let before = if now.is_empty() || now.ends_with("\n") { "" } else { "\n" }
     let after = if text.ends_with("\n") { "" } else { "\n" }
     [.{ at: now.len(), del: 0, ins: "$before$text$after" }]

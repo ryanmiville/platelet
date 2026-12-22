@@ -1,0 +1,30 @@
+namespace notes.edit
+
+priv fn any_list(mut t: std.Tape) -> str {
+    let bits = ["- [ ] ", "* [x] é", "+ [X]", "12. [~] ", "3) [ ]", "\n", "\n", "\n  ", "```", "日本", "[x](a)", " ", "- ", "\t"]
+    let text = ""
+    for _ in 0..t.pick(16) { text.push(bits[t.pick(bits.len())]) }
+    text
+}
+
+test "toggling a task changes its box and nothing else, and toggling it again takes that back" {
+    verify.property(seed: 21, trials: 1500) { mut t =>
+        let text = any_list(mut t)
+        t.show("text", text)
+        let before = tasks(text)
+        for i in 0..before.len() {
+            let .Some(change) = toggle_task(text, i + 1) else { return false }
+            let now = notes.merge.apply(text, [change])
+            let after = tasks(now)
+            if now.len() != text.len() || after.len() != before.len() { return false }
+            for k in 0..before.len() {
+                if after[k].offset != before[k].offset || after[k].text != before[k].text { return false }
+                if (after[k].done != before[k].done) != (k == i) { return false }
+            }
+            // `[~]` and `[X]` come back as `[ ]` and `[x]`.
+            let .Some(back) = toggle_task(now, i + 1) else { return false }
+            if tasks(notes.merge.apply(now, [back])) != before { return false }
+        }
+        toggle_task(text, before.len() + 1).is_none() && toggle_task(text, 0).is_none()
+    }
+}

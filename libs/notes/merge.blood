@@ -30,11 +30,12 @@ priv fn fnv1a(bytes: [u8]) -> u64 {
     h
 }
 
-/// Whether `splices` are in order on a text of `len` bytes, none overlapping the next.
-pub fn in_order(splices: [Splice], len: u64) -> bool {
+/// Whether `splices` are in order on `text`, on character boundaries, none overlapping the next.
+pub fn fits(splices: [Splice], text: str) -> bool {
     let at: u64 = 0
     for s in splices {
-        if s.at < at || s.at > len || len - s.at < s.del { return false }
+        if s.at < at || s.at > text.len() || text.len() - s.at < s.del { return false }
+        if !text.is_char_boundary(s.at) || !text.is_char_boundary(s.end()) { return false }
         at = s.end()
     }
     true
@@ -43,7 +44,7 @@ pub fn in_order(splices: [Splice], len: u64) -> bool {
 /// The changes that turn `a` into `b`, in order: a line diff, each changed run of lines
 /// narrowed to the bytes that differ, so a change stays as small as what was edited.
 pub fn diff(a: str, b: str) -> Vec<Splice>
-    ensures { r => in_order(r, a.len()) }
+    ensures { r => fits(r, a) }
 {
     if a == b { return [] }
     let from = line_starts(a)
@@ -98,7 +99,7 @@ priv fn line_starts(s: str) -> Vec<u64> {
 
 /// `text` with `splices` (in order, on `text`) applied.
 pub fn apply(text: str, splices: [Splice]) -> str
-    requires in_order(splices, text.len())
+    requires fits(splices, text)
 {
     let out = std.text.Builder.with_capacity(text.len())
     let at: u64 = 0
@@ -138,7 +139,9 @@ pub fn rebase(theirs: [Splice], ours: [Splice]) -> Vec<Splice> fails { Clash } {
 }
 
 /// The changes to make to `now` so it also holds the change from `base` to `next`.
-pub fn merge(base: str, now: str, next: str) -> Vec<Splice> fails { Clash } {
+pub fn merge(base: str, now: str, next: str) -> Vec<Splice> fails { Clash }
+    ensures { r => fits(r, now) }
+{
     let ours = diff(base, next)
     if now == base { return ours }
     rebase(diff(base, now), ours)?

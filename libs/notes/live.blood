@@ -279,7 +279,11 @@ priv fn blank_after(text: str, r: Row, from: u64) -> bool {
 }
 
 /// What an opening fence says after its backticks.
-priv fn fence_info(text: str, r: Row) -> str { text[r.body + fence_len(text, r)..r.at.to].trim() }
+priv fn fence_info(text: str, r: Row) -> str {
+    let at = r.body
+    while at < r.at.to && (text.byte(at) == '`' || text.byte(at) == '~') { at += 1 }
+    text[at..r.at.to].trim()
+}
 
 /// The language an opening fence names, if any. Not mermaid: no lexer here knows it.
 priv fn code_lang(text: str, r: Row) -> Option<str> {
