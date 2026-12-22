@@ -203,7 +203,7 @@ fn status(s: &App) -> Status {
     Status {
         version: crate::VERSION.to_owned(),
         visible: s.shell.window == crate::shell::Window::Shown,
-        note: list.iter().find(|n| Some(n.id.as_str()) == id).cloned(),
+        note: list.iter().find(|n| Some(n.id.as_str()) == id).cloned().or_else(|| rymi_notes::store::files(&[id?.to_owned()], "").pop()),
         vim_mode: vim.map(|v| rymi_feature_editor::mode_name(v.mode()).to_owned()),
         pending: vim.map(|v| rune_vim::notation(v.pending())).unwrap_or_default(),
         browsing: s.switcher.query().map(str::to_owned),

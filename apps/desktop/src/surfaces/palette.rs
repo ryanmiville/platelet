@@ -32,6 +32,7 @@ fn showing(s: &App) -> Showing {
     let prefs = &s.core.prefs;
     Showing {
         note: s.editor.doc().map(|d| d.title.clone()),
+        file: s.editor.doc().is_some_and(|d| rymi_notes::store::is_file_id(&d.id)),
         on_line: s.editor.target().map(|t| match t {
             Target::Task { done: false, .. } => OnLine::Check,
             Target::Task { done: true, .. } => OnLine::Uncheck,

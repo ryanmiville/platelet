@@ -27,20 +27,35 @@ pub fn view<S: SwitcherHost + 'static>(s: &S) -> Option<El> {
         let (title, detail) = if q.is_empty() { ("No Notes", "⌘N starts one.".to_owned()) } else { ("No Results", format!("Nothing matches “{q}”")) };
         list = list.child(col().h(120.0).child(widgets::empty_state(icons::SEARCH, title, &detail, &p)));
     } else {
-        list = list.child(widgets::heading(if query.text.trim().is_empty() { "Recent" } else { "Notes" }, &p));
         let now = s.now_ms();
+        let mut section = "";
         for (i, n) in results.iter().enumerate() {
-            let r = widgets::result_row(row_key(i), icons::FILE_TEXT, &n.title, &ago(now, n.modified_ms), i == *picked, &p).on_press(move |s: &mut S, tx: &mut Tx| s.send_switcher(Event::Pick(i), tx));
+            // Notes, then the Markdown files opened from elsewhere (`rymi ~/x.md`).
+            let file = rymi_notes::store::is_file_id(&n.id);
+            let heading = match (file, query.text.trim().is_empty()) {
+                (true, _) => "Recent Files",
+                (false, true) => "Recent",
+                (false, false) => "Notes",
+            };
+            if heading != section {
+                section = heading;
+                list = list.child(widgets::heading(heading, &p));
+            }
+            let icon = if file { icons::FILE } else { icons::FILE_TEXT };
+            let r = widgets::result_row(row_key(i), icon, &n.title, &ago(now, n.modified_ms), i == *picked, &p).on_press(move |s: &mut S, tx: &mut Tx| s.send_switcher(Event::Pick(i), tx));
             list = list.child(r);
         }
     }
     let mut pop = widgets::popover("switcher", metrics::SWITCHER_WIDTH, &p).child(widgets::field_bar(icons::SEARCH, field, &p)).child(widgets::rule(&p)).child(widgets::popover_list(list));
     if !results.is_empty() {
-        let hints = widgets::popover_foot()
+        let deletable = results.get(*picked).is_some_and(|n| !rymi_notes::store::is_file_id(&n.id));
+        let mut hints = widgets::popover_foot()
             .key("switcher-foot")
             .child(spacer())
-            .child(widgets::foot_hint("switcher-open", "Open", widgets::keys("↵", &p), &p).on_press(|s: &mut S, tx: &mut Tx| s.send_switcher(Event::Submit, tx)))
-            .child(widgets::foot_hint("switcher-delete", "Delete", form::accelerator_keys(s.delete_hotkey(), &p), &p).on_press(|s: &mut S, tx: &mut Tx| s.send_switcher(Event::Delete, tx)));
+            .child(widgets::foot_hint("switcher-open", "Open", widgets::keys("↵", &p), &p).on_press(|s: &mut S, tx: &mut Tx| s.send_switcher(Event::Submit, tx)));
+        if deletable {
+            hints = hints.child(widgets::foot_hint("switcher-delete", "Delete", form::accelerator_keys(s.delete_hotkey(), &p), &p).on_press(|s: &mut S, tx: &mut Tx| s.send_switcher(Event::Delete, tx)));
+        }
         pop = pop.child(widgets::rule(&p).key("switcher-foot-rule")).child(hints);
     }
     let veil = widgets::veil(&p).on_press(|s: &mut S, tx: &mut Tx| s.send_switcher(Event::Close, tx));

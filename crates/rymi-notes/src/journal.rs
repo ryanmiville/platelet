@@ -5,6 +5,8 @@
 //! - `journal/versions/<version>.md`: texts agents read or wrote (the newest few hundred).
 //! - `journal/authors/<note>.json`: `{version, authors}`, used only while the note is that text.
 //! - `journal/agents/<note>.json`: the last agent edit: who, when, and the version it left.
+//!
+//! A Markdown file outside the notes folder is filed under `file-<version of its path>`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -25,6 +27,9 @@ pub struct AgentEdit {
     pub at_ms: u64,
     /// The text it left.
     pub version: String,
+    /// The note, when its file name can't say it (a Markdown file outside the notes folder).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -45,6 +50,9 @@ impl Journal {
     }
 
     fn file(&self, kind: &str, id: &str, ext: &str) -> Option<PathBuf> {
+        if crate::store::is_file_id(id) {
+            return Some(self.dir.join(kind).join(format!("file-{}.{ext}", version(id))));
+        }
         (!id.is_empty() && !id.starts_with('.') && !id.contains(['/', '\\', '\0'])).then(|| self.dir.join(kind).join(format!("{id}.{ext}")))
     }
 
@@ -119,8 +127,9 @@ impl Journal {
             .flatten()
             .filter_map(|e| {
                 let name = e.file_name().into_string().ok()?;
-                let id = name.strip_suffix(".json")?.to_owned();
-                let edit = self.agent_edit(&id)?;
+                let stem = name.strip_suffix(".json")?;
+                let edit: AgentEdit = serde_json::from_slice(&fs::read(e.path()).ok()?).ok()?;
+                let id = edit.id.clone().unwrap_or_else(|| stem.to_owned());
                 Some((id, edit))
             })
             .collect();
@@ -132,7 +141,7 @@ impl Journal {
     pub fn agent_wrote(&self, id: &str, agent: &str, text: &str, at_ms: u64) {
         let version = self.remember(text);
         let Some(path) = self.file("agents", id, "json") else { return };
-        let edit = AgentEdit { agent: agent.to_owned(), at_ms, version };
+        let edit = AgentEdit { agent: agent.to_owned(), at_ms, version, id: crate::store::is_file_id(id).then(|| id.to_owned()) };
         Self::write(&path, &serde_json::to_vec(&edit).unwrap_or_default());
     }
 

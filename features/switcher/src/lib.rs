@@ -140,6 +140,8 @@ pub fn step(sw: &mut Switcher, ev: Event) -> Vec<Effect> {
             None => vec![],
         },
         (Phase::Open { results, picked, .. }, Event::Delete) => match results.get(*picked) {
+            // A Markdown file from outside the notes folder isn't rymi's to delete.
+            Some(n) if rymi_notes::store::is_file_id(&n.id) => vec![],
             Some(n) => vec![Effect::Delete { id: n.id.clone(), title: n.title.clone() }],
             None => vec![],
         },

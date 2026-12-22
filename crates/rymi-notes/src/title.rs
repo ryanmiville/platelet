@@ -19,10 +19,24 @@ pub fn is_untitled(stem: &str) -> bool {
 
 /// What every surface shows for the note `stem` holding `text`.
 pub fn display(stem: &str, text: &str) -> String {
+    if crate::store::is_file_id(stem) {
+        return file_title(stem);
+    }
     if !is_untitled(stem) {
         return stem.to_owned();
     }
     derived(text).unwrap_or_else(|| stem.to_owned())
+}
+
+/// A Markdown file outside the notes folder, as rymi names it: its folder and file name
+/// (`rycast/README.md`), since many folders hold a README.
+pub fn file_title(path: &str) -> String {
+    let p = std::path::Path::new(path);
+    let name = p.file_name().and_then(|n| n.to_str()).unwrap_or(path);
+    match p.parent().and_then(|d| d.file_name()).and_then(|d| d.to_str()) {
+        Some(dir) => format!("{dir}/{name}"),
+        None => name.to_owned(),
+    }
 }
 
 /// The first line of `text` that carries visible text, without its Markdown markers. Skips

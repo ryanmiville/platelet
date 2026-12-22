@@ -2,6 +2,7 @@
 //! notes folder's `attachments/` and the note gets a Markdown image line, `![](attachments/…)`,
 //! with the path relative to the note so any Markdown editor opening the folder shows it too.
 //! After Obsidian's "Pasted image" attachments, with plain CommonMark links instead of `![[…]]`.
+//! A Markdown file opened from outside the folder keeps its pictures in `attachments/` beside it.
 
 use std::fs;
 use std::path::Path;
@@ -49,13 +50,13 @@ fn civil(z: i64) -> (i64, u32, u32) {
 
 impl Store {
     /// Saves `bytes` as `attachments/<name>` (`name 2.png`, … when one exists), returning the
-    /// path from the notes folder for [`line`].
-    pub fn attach(&self, name: &str, bytes: &[u8]) -> Result<String, StoreError> {
+    /// path from the note's folder for [`line`].
+    pub fn attach(&self, id: &str, name: &str, bytes: &[u8]) -> Result<String, StoreError> {
         let name = name.replace(['/', '\\', '\0'], "-");
         if name.is_empty() || name.starts_with('.') {
             return Err(StoreError::Invalid(format!("“{name}” can't be an attachment's name")));
         }
-        let dir = self.dir().join(FOLDER);
+        let dir = self.folder(id).join(FOLDER);
         fs::create_dir_all(&dir).map_err(|e| StoreError::Io(format!("can't create {}: {e}", dir.display())))?;
         let (stem, ext) = match name.rsplit_once('.') {
             Some((s, e)) if !s.is_empty() => (s.to_owned(), format!(".{e}")),
@@ -75,12 +76,12 @@ impl Store {
     }
 
     /// Copies the image file at `from` into `attachments/`, keeping its name.
-    pub fn attach_file(&self, from: &Path) -> Result<String, StoreError> {
+    pub fn attach_file(&self, id: &str, from: &Path) -> Result<String, StoreError> {
         if image_ext(from).is_none() {
             return Err(StoreError::Invalid(format!("{} isn't an image (png, jpg, gif, webp, svg…)", from.display())));
         }
         let bytes = fs::read(from).map_err(|e| StoreError::Io(format!("can't read {}: {e}", from.display())))?;
         let name = from.file_name().and_then(|n| n.to_str()).unwrap_or("image.png");
-        self.attach(name, &bytes)
+        self.attach(id, name, &bytes)
     }
 }

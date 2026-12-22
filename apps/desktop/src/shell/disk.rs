@@ -70,6 +70,6 @@ pub fn start(watching: &Watching, inbox: &Inbox) {
 
 /// Follows the note the editor shows.
 pub fn follow(s: &App) {
-    let to = s.editor.doc().map(|d| (d.id.clone(), s.core.store.dir().join(format!("{}.md", d.id))));
+    let to = s.editor.doc().map(|d| (d.id.clone(), s.core.store.path(&d.id).unwrap_or_default()));
     s.core.watching.set(to);
 }

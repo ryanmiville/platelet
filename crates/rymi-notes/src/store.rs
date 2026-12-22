@@ -3,6 +3,11 @@
 //! any editor (or `rymi read` / `rymi write`) sees the same text. After Tinycast's
 //! `NotesRepository` (`Tinycast/Features/Notes/Service/NotesRepository.swift`). Deleting moves
 //! a note to the folder's hidden `.trash/`, never removes it.
+//!
+//! A Markdown file anywhere else opens too (`rymi ~/code/app/README.md`): its id is its absolute
+//! path ([`is_file_id`]). It is read and saved in place, never copied into the folder, isn't
+//! listed with the notes, and rymi neither renames nor deletes it: it belongs to whatever folder
+//! (a repository, a project) it lives in.
 
 use std::fmt;
 use std::fs;
@@ -14,8 +19,26 @@ use serde::{Deserialize, Serialize};
 
 use crate::title::{self, UNTITLED};
 
-/// A note's id: its file name without `.md`.
+/// A note's id: its file name without `.md`, or the absolute path of a Markdown file outside the
+/// notes folder.
 pub type NoteId = String;
+
+/// The extensions a Markdown file opened from outside the notes folder may have.
+const MARKDOWN: &[&str] = &["md", "markdown", "mdown", "mkd"];
+
+/// Whether `id` is a Markdown file outside the notes folder (its absolute path), not a note.
+pub fn is_file_id(id: &str) -> bool {
+    let p = Path::new(id);
+    p.is_absolute() && p.extension().and_then(|e| e.to_str()).is_some_and(|e| MARKDOWN.contains(&e.to_ascii_lowercase().as_str()))
+}
+
+/// Whether a typed note name is a path to a Markdown file (`~/x.md`, `./plan.md`, `/a/b.md`), which
+/// the CLI makes absolute before sending.
+pub fn looks_like_file(typed: &str) -> bool {
+    let t = typed.trim();
+    let lower = t.to_ascii_lowercase();
+    (t.starts_with(['/', '~', '.']) && t.contains('/')) || MARKDOWN.iter().any(|e| lower.ends_with(&format!(".{e}")))
+}
 
 /// A note as lists show it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -73,7 +96,20 @@ impl Store {
         &self.dir
     }
 
-    fn path(&self, id: &str) -> Result<PathBuf, StoreError> {
+    /// The folder note `id` lives in: the notes folder, or a Markdown file's own folder. Its
+    /// pictures go in `attachments/` there.
+    pub fn folder(&self, id: &str) -> PathBuf {
+        match Path::new(id).parent() {
+            Some(parent) if is_file_id(id) => parent.to_path_buf(),
+            _ => self.dir.clone(),
+        }
+    }
+
+    /// The file holding note `id`.
+    pub fn path(&self, id: &str) -> Result<PathBuf, StoreError> {
+        if is_file_id(id) {
+            return Ok(PathBuf::from(id));
+        }
         if id.is_empty() || id.starts_with('.') || id.contains(['/', '\\']) || id.contains('\0') {
             return Err(StoreError::Invalid(format!("“{id}” is not a note id")));
         }
@@ -121,8 +157,10 @@ impl Store {
     /// or the new, never half of one.
     pub fn write(&self, id: &str, text: &str) -> Result<(), StoreError> {
         let path = self.path(id)?;
-        fs::create_dir_all(&self.dir).map_err(|e| io("create", &self.dir, e))?;
-        let tmp = self.dir.join(format!(".{id}.md.tmp"));
+        let dir = self.folder(id);
+        fs::create_dir_all(&dir).map_err(|e| io("create", &dir, e))?;
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("note.md");
+        let tmp = dir.join(format!(".{name}.tmp"));
         fs::write(&tmp, text).map_err(|e| io("write", &tmp, e))?;
         fs::rename(&tmp, &path).map_err(|e| io("save", &path, e))
     }
@@ -141,6 +179,9 @@ impl Store {
 
     /// Renames the note, returning its new id (the same if nothing changed).
     pub fn rename(&self, id: &str, title: &str) -> Result<NoteId, StoreError> {
+        if is_file_id(id) {
+            return Err(StoreError::Invalid(format!("{id} isn't in the notes folder: rymi doesn't rename it")));
+        }
         let from = self.path(id)?;
         if !from.is_file() {
             return Err(StoreError::NotFound(id.to_owned()));
@@ -156,6 +197,9 @@ impl Store {
 
     /// Moves the note into the folder's `.trash/`.
     pub fn trash(&self, id: &str) -> Result<(), StoreError> {
+        if is_file_id(id) {
+            return Err(StoreError::Invalid(format!("{id} isn't in the notes folder: rymi doesn't delete it")));
+        }
         let from = self.path(id)?;
         if !from.is_file() {
             return Err(StoreError::NotFound(id.to_owned()));
@@ -202,8 +246,20 @@ impl Store {
     /// The note `query` names: its id, its title (ignoring case), or the only note a search
     /// finds. How the CLI takes `<note>`.
     pub fn resolve(&self, query: &str) -> Result<NoteId, StoreError> {
-        let notes = self.list()?;
         let q = query.trim();
+        if is_file_id(q) {
+            let path = Path::new(q);
+            // A path into the notes folder is that note.
+            if path.parent() == Some(self.dir.as_path())
+                && let Some(stem) = path.file_stem().and_then(|s| s.to_str())
+                && path.extension().is_some_and(|e| e == "md")
+                && self.exists(stem)
+            {
+                return Ok(stem.to_owned());
+            }
+            return if path.is_file() { Ok(q.to_owned()) } else { Err(StoreError::NotFound(q.to_owned())) };
+        }
+        let notes = self.list()?;
         if let Some(n) = notes.iter().find(|n| n.id == q) {
             return Ok(n.id.clone());
         }
@@ -221,6 +277,23 @@ impl Store {
             many => Err(StoreError::Ambiguous(q.to_owned(), many.iter().map(|n| n.id.clone()).collect())),
         }
     }
+}
+
+/// The Markdown files outside the notes folder that `ids` name and still exist, as ⌘P lists them
+/// (in `ids`' order, the most recently opened first), those matching `query` when it isn't empty.
+pub fn files(ids: &[NoteId], query: &str) -> Vec<Summary> {
+    ids.iter()
+        .filter(|id| is_file_id(id))
+        .filter_map(|id| {
+            let meta = fs::metadata(id).ok().filter(|m| m.is_file())?;
+            let title = title::file_title(id);
+            if !query.trim().is_empty() && crate::search::fuzzy(query.trim(), &title).is_none() && crate::search::fuzzy(query.trim(), id).is_none() {
+                return None;
+            }
+            let modified_ms = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64);
+            Some(Summary { id: id.clone(), title, modified_ms })
+        })
+        .collect()
 }
 
 /// The start of a file, for an unnamed note's title.
