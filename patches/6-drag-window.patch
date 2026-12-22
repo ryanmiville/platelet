@@ -1,0 +1,263 @@
+`Window.start_drag`: a window that draws its own title bar is moved by it (macOS, X11, Wayland), and
+off macOS sized by its edges. Asked for from a press; the system has the pointer from there, so the
+app hears the release at once.
+Upstream it also needs a stub in `win/` and in the web, iOS and Android hosts, which rymi doesn't
+stage.
+
+--- a/ui/host/abi.blood
++++ b/ui/host/abi.blood
+@@ -94,6 +94,27 @@ pub enum WindowLevel {
+     ScreenSaver
+ }
+ 
++/// What `Window.start_drag` moves with the pointer: the window, or one of its edges or corners
++/// (`UI_DRAG_*` in `ui_host_abi.h`).
++@derive(Eq, Show, Copy)
++pub enum WindowDrag { TopLeft, Top, TopRight, Right, BottomRight, Bottom, BottomLeft, Left, Move }
++
++/// Wire discriminant passed to `WindowHost.start_drag`: X11's own numbers for them.
++@budget(max_heap_allocs: 0)
++pub fn WindowDrag.raw(d: ui.WindowDrag) -> u64 {
++    match d {
++        .TopLeft => 0u64
++        .Top => 1u64
++        .TopRight => 2u64
++        .Right => 3u64
++        .BottomRight => 4u64
++        .Bottom => 5u64
++        .BottomLeft => 6u64
++        .Left => 7u64
++        .Move => 8u64
++    }
++}
++
+ /// Mouse pointer cursor shape (`UI_CURSOR_*` in `ui_host_abi.h`).
+ @derive(Eq, Show, Hash, Copy)
+ pub enum PointerCursor {
+@@ -433,6 +454,9 @@ pub extern service WindowHost {
+     /// are interactive non-blocking overlay hits. Rejects `blocking_len > rects.len`.
+     fn set_overlay_hits(host: u64, rects: [ui.engine.ClipRect], blocking_len: u64) -> u64 = "blood_ui_set_overlay_hits"
+     fn toggle_fullscreen(host: u64) -> u64 = "blood_ui_toggle_fullscreen"
++    /// Hands the pointer to the system to move or size the window (`WindowDrag.raw`) until the button
++    /// is let go; the app hears that release at once. `0` when nothing is pressed or unsupported.
++    fn start_drag(host: u64, part: u64) -> u64 = "blood_ui_start_drag"
+     fn post_event(host: u64, kind: u64, mods: u64, a: i64, b: i64) -> u64 = "blood_ui_post_event"
+     fn poll(host: u64, wait_ms: u64, mut ev: [ui.engine.HostEvent]) -> u64 = "blood_ui_poll"
+     fn poll_live(
+--- a/ui/linux/shell_linux.c
++++ b/ui/linux/shell_linux.c
+@@ -536,6 +536,16 @@ UI_LINUX_INTERNAL void key_down(LinuxShell *s, uint32_t key) {
+ 
+ // --- Shared dispatch -------------------------------------------------------------------------
+ 
++static uint64_t start_drag(LinuxShell *s, uint64_t part) {
++    if (part > UI_DRAG_MOVE) return 0;
++    uint64_t ok = 0;
++    if (s->kind == UI_SURFACE_WAYLAND) ok = wayland_start_drag(s, (uint32_t)part);
++    if (s->kind == UI_SURFACE_XCB) ok = x11_start_drag(s, (uint32_t)part);
++    // The window manager has the pointer from here, and the release with it.
++    if (ok) push_point(s, EV_UP, -1.0, -1.0);
++    return ok;
++}
++
+ static uint64_t toggle_fullscreen(LinuxShell *s) {
+     if (s->is_panel) return 0;
+     if (s->kind == UI_SURFACE_WAYLAND) return wayland_toggle_fullscreen(s);
+@@ -1324,6 +1334,10 @@ uint64_t blood_ui_set_overlay_hits(uint64_t host, const ClipRect *rects, uint64_
+     return 1uLL;
+ }
+ 
++uint64_t blood_ui_start_drag(uint64_t host, uint64_t part) {
++    BORROW_SHELL(s, host);
++    return s && !s->dead ? start_drag(s, part) : 0u;
++}
+ uint64_t blood_ui_toggle_fullscreen(uint64_t host) { return blood_linux_toggle_fullscreen(host); }
+ uint64_t blood_ui_post_event(uint64_t host, uint64_t kind, uint64_t mods, int64_t a, int64_t b) {
+     return blood_linux_post_event(host, kind, mods, a, b);
+@@ -1791,6 +1805,7 @@ uint64_t blood_ui_set_cursor(uint64_t host, uint32_t kind) {
+ uint64_t blood_ui_set_overlay_hits(uint64_t host, const ClipRect *rects, uint64_t rects_len, uint64_t blocking_len) {
+     (void)host; (void)rects; (void)rects_len; (void)blocking_len; errno = ENOSYS; return 0uLL;
+ }
++uint64_t blood_ui_start_drag(uint64_t host, uint64_t part) { (void)host; (void)part; return 0u; }
+ uint64_t blood_ui_toggle_fullscreen(uint64_t host) { return blood_linux_toggle_fullscreen(host); }
+ uint64_t blood_ui_post_event(uint64_t host, uint64_t kind, uint64_t mods, int64_t a, int64_t b) {
+     return blood_linux_post_event(host, kind, mods, a, b);
+--- a/ui/linux/shell_linux.h
++++ b/ui/linux/shell_linux.h
+@@ -276,6 +276,7 @@ UI_LINUX_INTERNAL void     wayland_drop_frame(LinuxShell *s);
+ UI_LINUX_INTERNAL bool     wayland_frame_ready(LinuxShell *s);
+ UI_LINUX_INTERNAL uint64_t wayland_set_visible(LinuxShell *s);
+ UI_LINUX_INTERNAL uint64_t wayland_toggle_fullscreen(LinuxShell *s);
++UI_LINUX_INTERNAL uint64_t wayland_start_drag(LinuxShell *s, uint32_t part);
+ UI_LINUX_INTERNAL void     wayland_set_title(LinuxShell *s);
+ UI_LINUX_INTERNAL uint64_t fill_wayland_display(const LinuxShell *s, UiDisplayMetrics *out);
+ #if UI_LINUX_HAS_TEXT_INPUT
+@@ -292,6 +293,7 @@ UI_LINUX_INTERNAL void     x11_wait(LinuxShell *s, int timeout);
+ UI_LINUX_INTERNAL void     x11_set_visible(LinuxShell *s);
+ UI_LINUX_INTERNAL uint64_t x11_set_window_level(LinuxShell *s, uint64_t level);
+ UI_LINUX_INTERNAL uint64_t x11_toggle_fullscreen(LinuxShell *s);
++UI_LINUX_INTERNAL uint64_t x11_start_drag(LinuxShell *s, uint32_t part);
+ UI_LINUX_INTERNAL void     x11_set_title(LinuxShell *s);
+ UI_LINUX_INTERNAL uint64_t fill_x11_display(LinuxShell *s, bool at_pointer, UiDisplayMetrics *out);
+ 
+--- a/ui/linux/wayland_linux.c
++++ b/ui/linux/wayland_linux.c
+@@ -1001,6 +1001,20 @@ UI_LINUX_INTERNAL void wayland_set_title(LinuxShell *s) {
+     if (s->wl_dpy && wl_display_flush(s->wl_dpy) < 0 && errno != EAGAIN) shell_die(s);
+ }
+ 
++UI_LINUX_INTERNAL uint64_t wayland_start_drag(LinuxShell *s, uint32_t part) {
++    const WlClipState *cs = wl_clip_find(s);
++    if (!s->xdg_top || !s->wl_seat || !cs || !cs->has_serial) return 0;
++    static const uint32_t edges[8] = {
++        XDG_TOPLEVEL_RESIZE_EDGE_TOP_LEFT, XDG_TOPLEVEL_RESIZE_EDGE_TOP, XDG_TOPLEVEL_RESIZE_EDGE_TOP_RIGHT,
++        XDG_TOPLEVEL_RESIZE_EDGE_RIGHT, XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_RIGHT, XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM,
++        XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_LEFT, XDG_TOPLEVEL_RESIZE_EDGE_LEFT,
++    };
++    if (part == UI_DRAG_MOVE) xdg_toplevel_move(s->xdg_top, s->wl_seat, cs->last_serial);
++    else xdg_toplevel_resize(s->xdg_top, s->wl_seat, cs->last_serial, edges[part]);
++    wl_display_flush(s->wl_dpy);
++    return 1;
++}
++
+ UI_LINUX_INTERNAL uint64_t wayland_toggle_fullscreen(LinuxShell *s) {
+     if (!s->xdg_top) return 0;
+     if (s->fullscreen) xdg_toplevel_unset_fullscreen(s->xdg_top);
+--- a/ui/linux/x11_linux.c
++++ b/ui/linux/x11_linux.c
+@@ -1469,6 +1469,33 @@ UI_LINUX_INTERNAL void x11_set_title(LinuxShell *s) {
+     xcb_flush(s->xcb);
+ }
+ 
++UI_LINUX_INTERNAL uint64_t x11_start_drag(LinuxShell *s, uint32_t part) {
++    xcb_atom_t moveresize = s->xcb ? intern(s->xcb, "_NET_WM_MOVERESIZE") : XCB_ATOM_NONE;
++    if (moveresize == XCB_ATOM_NONE) return 0;
++    xcb_query_pointer_reply_t *at = xcb_query_pointer_reply(s->xcb, xcb_query_pointer(s->xcb, s->xroot), NULL);
++    // A click already over would leave the window manager waiting for a release it won't see.
++    if (!at || (at->mask & XCB_BUTTON_MASK_1) == 0u) { free(at); return 0; }
++    xcb_client_message_event_t cm;
++    memset(&cm, 0, sizeof(cm));
++    cm.response_type = XCB_CLIENT_MESSAGE;
++    cm.format = 32;
++    cm.window = s->xwin;
++    cm.type = moveresize;
++    cm.data.data32[0] = (uint32_t)at->root_x;
++    cm.data.data32[1] = (uint32_t)at->root_y;
++    cm.data.data32[2] = part;
++    cm.data.data32[3] = 1u;
++    cm.data.data32[4] = 1u;
++    free(at);
++    // The press grabbed the pointer for this window: the window manager needs it.
++    xcb_ungrab_pointer(s->xcb, XCB_CURRENT_TIME);
++    xcb_send_event(s->xcb, 0, s->xroot,
++                   XCB_EVENT_MASK_SUBSTRUCTURE_REDIRECT | XCB_EVENT_MASK_SUBSTRUCTURE_NOTIFY,
++                   (const char *)&cm);
++    xcb_flush(s->xcb);
++    return 1;
++}
++
+ UI_LINUX_INTERNAL uint64_t x11_toggle_fullscreen(LinuxShell *s) {
+     if (!s->xcb) return 0;
+     // _NET_WM_STATE_TOGGLE (2) of the fullscreen state, sent to the root as the EWMH asks.
+--- a/ui/mac/shell_mac.m
++++ b/ui/mac/shell_mac.m
+@@ -131,6 +131,8 @@ typedef struct MacShell {
+     bool               pointer_on_sibling;
+     // Left-button drag owner latched at LeftMouseDown (main thread only): 0 none, 1 Blood, 2 hosted sibling.
+     uint8_t            left_drag_owner;
++    // The press blood_ui_start_drag drags the window from (main thread only).
++    NSEvent           *press;
+     NSView            *left_drag_sibling;
+     // Native glass and frost behind the whole window, made the first time blood_ui_set_glass asks
+     // for them; glass_native says glass_view is an NSGlassEffectView rather than its fallback.
+@@ -2072,6 +2074,7 @@ static void detach_appkit(MacShell *s) {
+     if (s->metal) ui_metal_set_overlay_layer(s->metal, NULL);
+     s->overlay_metal_view = nil;
+     s->left_drag_sibling = nil;
++    s->press = nil;
+     s->pointer_on_sibling = false;
+     s->metal_view = nil;
+     s->vibrancy = nil;
+@@ -2986,6 +2989,7 @@ static uint64_t blood_ui_poll_impl(
+                             }
+                         }
+                     } else if (t == NSEventTypeLeftMouseDown) {
++                        dst->press = e;
+                         NSView *hit_v = (overlay_active || has_sibling) ? shell_hit_view(dst, e.locationInWindow) : nil;
+                         bool over_overlay = overlay_active && hit_v == dst->overlay_metal_view;
+                         if (over_overlay) {
+@@ -3032,6 +3036,7 @@ static uint64_t blood_ui_poll_impl(
+                             tl_live_poll.in_appkit_send = false;
+                         }
+                     } else if (t == NSEventTypeLeftMouseUp) {
++                        dst->press = nil;
+                         uint8_t drag_owner = dst->left_drag_owner;
+                         dst->left_drag_owner = 0u;
+                         dst->left_drag_sibling = nil;
+@@ -3505,6 +3510,26 @@ uint64_t blood_ui_present_frame(
+     return mus;
+ }
+ 
++uint64_t blood_ui_start_drag(uint64_t host, uint64_t part) {
++    NSWindow *win = nil;
++    NSEvent *press = nil;
++    {
++        BORROW_SHELL(s, host);
++        if (!s || s->headless || !s->window || !s->press || part != UI_DRAG_MOVE) return 0;
++        win = s->window;
++        press = s->press;
++        s->press = nil;
++        s->left_drag_owner = 0u;
++    }
++    // The window server has the pointer from here, and the release with it.
++    @autoreleasepool {
++        [win performWindowDragWithEvent:press];
++    }
++    BORROW_SHELL(s, host);
++    if (s) inbox_push(s, (HostEvent){ .kind = 5u, .a = -16, .b = -16, .t_ns = shell_now_ns(s) });
++    return 1;
++}
++
+ uint64_t blood_ui_toggle_fullscreen(uint64_t host) {
+     BORROW_SHELL(s, host);
+     if (!s || s->headless || !s->window || s->is_panel) return 0;
+--- a/ui/ui_host_abi.h
++++ b/ui/ui_host_abi.h
+@@ -45,6 +45,10 @@
+ #define UI_CURSOR_RESIZE_EW 3u
+ #define UI_CURSOR_RESIZE_NS 4u
+ 
++// What blood_ui_start_drag moves (pkg/ui/host/abi.blood's WindowDrag.raw()): the edges and corners
++// clockwise from the top left (0..7), or the whole window, as _NET_WM_MOVERESIZE numbers them.
++#define UI_DRAG_MOVE        8u
++
+ // blood_ui_present_frame flag bits: synchronous subview transaction, or offscreen-only render.
+ #ifndef UI_PRESENT_SYNC_TX
+ #define UI_PRESENT_SYNC_TX        0x10u
+--- a/ui/ui_host_abi_gen.h
++++ b/ui/ui_host_abi_gen.h
+@@ -126,6 +126,7 @@ extern uint64_t blood_ui_set_min_size(uint64_t host, float min_w_pt, float min_h
+ extern uint64_t blood_ui_set_cursor(uint64_t host, uint32_t kind);
+ extern uint64_t blood_ui_set_overlay_hits(uint64_t host, const ClipRect *rects_ptr, uint64_t rects_len, uint64_t blocking_len);
+ extern uint64_t blood_ui_toggle_fullscreen(uint64_t host);
++extern uint64_t blood_ui_start_drag(uint64_t host, uint64_t part);
+ extern uint64_t blood_ui_post_event(uint64_t host, uint64_t kind, uint64_t mods, int64_t a, int64_t b);
+ extern uint64_t blood_ui_poll(uint64_t host, uint64_t wait_ms, HostEvent *ev_ptr, uint64_t ev_len);
+ extern uint64_t blood_ui_poll_live(uint64_t host, uint64_t wait_ms, HostEvent *ev_ptr, uint64_t ev_len, UiLiveEventFn on_live, uint64_t ctx);
+--- a/ui/window/shell.blood
++++ b/ui/window/shell.blood
+@@ -200,6 +200,14 @@ pub fn Window.set_logical_size(mut sh: ui.Window, w_pt: u32, h_pt: u32) needs {
+     }
+ }
+ 
++/// Moves the window with the pointer, or sizes it by an edge, from a press the app just got: how a
++/// window that draws its own title bar is dragged by it. False when the host can't: on macOS
++/// edges are the system's own (`SurfaceMode.FloatingPanel`'s `resizable`).
++@budget(max_heap_allocs: 0)
++pub fn Window.start_drag(mut sh: ui.Window, part: ui.WindowDrag) -> bool needs { ui.WindowHost } {
++    sh.core.host_handle() != 0u64 && ui.WindowHost.start_drag(sh.core.host_handle(), part.raw()) == 1u64
++}
++
+ /// Sets the window's minimum content size in logical points (`0.0` = unconstrained along that axis).
+ @budget(max_heap_allocs: 0)
+ pub fn Window.set_min_size(mut sh: ui.Window, min_w_pt: f32, min_h_pt: f32) -> bool needs { ui.WindowHost } {

@@ -47,6 +47,7 @@ if [ "$x" != none ]; then
   shot 8-taller
 fi
 
+"$drive" click $((x + w - 30)) $((y + 23)); sleep 1; shot 8b-new-note-button
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false' || true
 sleep 2; shot 9-light
 "$drive" key 11 cmd,alt; sleep 1
@@ -54,14 +55,18 @@ shot 10-hidden
 "$drive" key 11 cmd,alt; sleep 1
 shot 11-again
 "$exe" settings; sleep 2; shot 12-settings
-"$drive" key 13 cmd; sleep 1
+"$drive" key 13 cmd; sleep 1; shot 12b-settings-closed
 "$exe" hide; sleep 1; shot 13-hidden-after-settings
+"$drive" key 11 cmd,alt; sleep 1; shot 13b-summoned-after-settings
+"$drive" key 13 cmd; sleep 1; seen "after cmd-w"
 "$exe" quit; sleep 1
 say "after quit: $(pgrep -fl 'MacOS/rymi-blood$' || echo gone)"
 open "$app"; sleep 3; "$exe" show; sleep 1.5
 shot 14-relaunched
 ps -o %cpu,rss,time -p "$(pgrep -f 'MacOS/rymi-blood$' | head -1)" | tee -a "$out/tour.txt"
 sleep 10; ps -o %cpu,rss,time -p "$(pgrep -f 'MacOS/rymi-blood$' | head -1)" | tee -a "$out/tour.txt"
-"$exe" quit
+"$drive" key 12 cmd; sleep 1
+say "after cmd-q: $(pgrep -fl 'MacOS/rymi-blood$' || echo gone)"
+cat "$HOME/Library/Application Support/rymi-blood/window.json" | tee -a "$out/tour.txt"
 ls -la "$HOME/Library/Application Support/rymi-blood" | tee -a "$out/tour.txt"
 exit 0

@@ -8,7 +8,11 @@ on:
   push:
     branches: [rymi-blood]
     paths:
-      - "app/**"
+      # What a Mac does differently; for the rest, run it by hand.
+      - "app/desk.blood"
+      - "app/frame.blood"
+      - "app/hotkey.blood"
+      - "app/main.blood"
       - "patches/**"
       - "packaging/**"
       - "scripts/build-app.sh"
@@ -22,7 +26,7 @@ permissions:
 
 concurrency:
   group: mac-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   look:

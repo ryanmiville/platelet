@@ -3,7 +3,8 @@
 # patches/ changes in them; the workspace builds them as its own code. Run it after a clone and
 # when the pin or a patch changes. It leaves at once when pkg/ is up to date.
 #
-# Each patch is one concern and starts with why. To change one: scripts/patch.sh.
+# Each patch is one concern, starts with why, and builds on the ones numbered before it. To change
+# one: commit pkg/ to a scratch repository, edit, and save the diff over the patch.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -31,5 +32,6 @@ rm -rf pkg/abi/export_tests pkg/ui/{android,web,win,terminal,examples,inbox}
 find pkg -name '*_tests.blood' -delete
 find pkg -name package.blood -exec sed -i.bak '/name: "tests"/d' {} +
 find pkg -name '*.bak' -delete
-for patch in patches/*.patch; do patch --quiet --no-backup-if-mismatch --directory pkg --strip 1 < "$patch"; done
+for patch in patches/*.patch; do patch --quiet --directory pkg --strip 1 < "$patch"; done
+find pkg -name "*.orig" -delete
 echo "$stamp" > pkg/.stamp

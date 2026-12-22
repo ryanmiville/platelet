@@ -13,8 +13,10 @@ pub fn App.input(mut a: App, ev: ui.InputEvent) needs { Ground } {
         .Wheel { dy, .. } => {
             if a.switcher.is_open() { a.send_switcher(.Wheel { dy }) } else if a.palette.is_open() { a.send_palette(.Wheel { dy }) } else { a.send(.Wheel { dy }) }
         }
-        .Down { button, clicks } => if button is .Left && ev.y > look.HEADER && ev.y < a.window.h - look.STATUS {
-            a.send(.Press { x: ev.x, y: ev.y - look.HEADER, clicks })
+        .Down { button, clicks } => if button is .Left {
+            if a.grip(ev.x, ev.y) is .Some(part) { Desk.drag(part) } else if ev.y < a.window.h - look.STATUS {
+                a.send(.Press { x: ev.x, y: ev.y - look.HEADER, clicks })
+            }
         }
         .Move => if a.editor.drag.is_some() { a.send(.Drag { x: ev.x, y: ev.y - look.HEADER }) }
         .Up { .. } | .Cancel => a.send(.Release)

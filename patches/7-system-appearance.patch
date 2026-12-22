@@ -1,0 +1,108 @@
+`WindowInfo.system_light`: an app whose theme follows the system couldn't ask what that is, as a
+window's own appearance is its theme's. macOS tells of a change at once.
+Upstream it also needs a stub in the hosts rymi doesn't stage; Linux says dark for now.
+
+--- a/ui/app/runner.blood
++++ b/ui/app/runner.blood
+@@ -706,7 +706,7 @@ priv fn slot_window_info<WinId, Msg>(r: ui.app.Runner<WinId, Msg>, ix: u64) -> u
+     } else {
+         fallback
+     }
+-    ui.WindowInfo { w, h, scale, focused: r.live[ix].focused }
++    ui.WindowInfo { w, h, scale, focused: r.live[ix].focused, system_light: ui.WindowHost.system_light() == 1u64 }
+ }
+ 
+ @budget(max_heap_allocs: 0)
+--- a/ui/host/abi.blood
++++ b/ui/host/abi.blood
+@@ -444,6 +444,9 @@ pub extern service WindowHost {
+     fn set_title(host: u64, title: [u8]) -> u64 = "blood_ui_set_title"
+     /// Updates native window chrome theme (`0` = dark, `1` = light); returns `1` on success, `0` when rejected or unsupported.
+     fn set_theme(host: u64, light: u64) -> u64 = "blood_ui_set_theme"
++    /// Whether the system shows light now, whatever this window's own theme: `1` light, `0` dark or
++    /// unknown. macOS wakes the app when it changes.
++    fn system_light() -> u64 = "blood_ui_system_light"
+     fn set_window_level(host: u64, level: u64) -> u64 = "blood_ui_set_window_level"
+     fn set_logical_size(host: u64, w_pt: u32, h_pt: u32) = "blood_ui_set_logical_size"
+     fn set_min_size(host: u64, min_w_pt: f32, min_h_pt: f32) -> u64 = "blood_ui_set_min_size"
+--- a/ui/linux/shell_linux.c
++++ b/ui/linux/shell_linux.c
+@@ -1271,6 +1271,7 @@ uint64_t blood_ui_set_theme(uint64_t host, uint64_t light) {
+     return s->kind == UI_SURFACE_HEADLESS ? 1u : 0u;
+ }
+ 
++uint64_t blood_ui_system_light(void) { return 0u; }
+ uint64_t blood_ui_set_window_level(uint64_t host, uint64_t level) {
+     BORROW_SHELL(s, host);
+     if (!s || s->dead || level > UI_WINDOW_LEVEL_SCREEN_SAVER) return 0u;
+@@ -1790,6 +1791,7 @@ uint64_t blood_ui_set_title(uint64_t host, const uint8_t *title, uint64_t title_
+ uint64_t blood_ui_set_theme(uint64_t host, uint64_t light) {
+     (void)host; (void)light; errno = ENOSYS; return 0u;
+ }
++uint64_t blood_ui_system_light(void) { return 0u; }
+ uint64_t blood_ui_set_window_level(uint64_t host, uint64_t level) {
+     (void)host; (void)level; errno = ENOSYS; return 0u;
+ }
+--- a/ui/mac/shell_mac.m
++++ b/ui/mac/shell_mac.m
+@@ -1865,6 +1865,18 @@ static bool visit_pick_reopen_shell(void *ptr, void *ctx_ptr) {
+ }
+ 
+ // Process-wide application delegate initialized once across all open shells.
++// Whether the system shows light, kept by UiAppDelegate watching NSApp: a window's own appearance is
++// its theme's, so it says nothing of the system's.
++static atomic_bool g_system_light;
++
++static void read_system_light(void) {
++    NSAppearanceName name = [NSApp.effectiveAppearance
++        bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]];
++    atomic_store(&g_system_light, [name isEqualToString:NSAppearanceNameAqua]);
++}
++
++uint64_t blood_ui_system_light(void) { return atomic_load(&g_system_light) ? 1u : 0u; }
++
+ @interface UiAppDelegate : NSObject <NSApplicationDelegate>
+ - (void)cmdQuit:(id)sender;
+ @end
+@@ -1878,6 +1890,11 @@ static bool visit_pick_reopen_shell(void *ptr, void *ctx_ptr) {
+     uint32_t live = fan_out_quit_app();
+     return live > 0u ? NSTerminateCancel : NSTerminateNow;
+ }
++- (void)observeValueForKeyPath:(NSString *)path ofObject:(id)object change:(NSDictionary *)change context:(void *)ctx {
++    (void)path; (void)object; (void)change; (void)ctx;
++    read_system_light();
++    post_wakeup_event();
++}
+ - (void)cmdQuit:(id)sender {
+     (void)sender;
+     (void)fan_out_quit_app();
+@@ -2218,6 +2235,8 @@ static void ensure_app_initialized(NSString *title) {
+     [NSApp setDelegate:g_app_delegate];
+     build_native_menus(g_app_delegate, title);
+     [NSApp finishLaunching];
++    read_system_light();
++    [NSApp addObserver:g_app_delegate forKeyPath:@"effectiveAppearance" options:0 context:NULL];
+     NSRunningApplication *front = NSWorkspace.sharedWorkspace.frontmostApplication;
+     pid_t self_pid = getpid();
+     if (front && front.processIdentifier > 0 && front.processIdentifier != self_pid &&
+--- a/ui/ui_host_abi_gen.h
++++ b/ui/ui_host_abi_gen.h
+@@ -120,6 +120,7 @@ extern uint64_t blood_ui_adopt(uint64_t host);
+ extern uint64_t blood_ui_set_visible(uint64_t host, uint64_t visible);
+ extern uint64_t blood_ui_set_title(uint64_t host, const uint8_t *title_ptr, uint64_t title_len);
+ extern uint64_t blood_ui_set_theme(uint64_t host, uint64_t light);
++extern uint64_t blood_ui_system_light(void);
+ extern uint64_t blood_ui_set_window_level(uint64_t host, uint64_t level);
+ extern void blood_ui_set_logical_size(uint64_t host, uint32_t w_pt, uint32_t h_pt);
+ extern uint64_t blood_ui_set_min_size(uint64_t host, float min_w_pt, float min_h_pt);
+--- a/ui/window/core.blood
++++ b/ui/window/core.blood
+@@ -549,6 +549,8 @@ pub struct WindowInfo {
+     pub h: f32 = 0.0
+     pub scale: f32 = 1.0
+     pub focused: bool = false
++    /// Whether the system shows light (macOS): what an app that follows it draws in.
++    pub system_light: bool = false
+ }
+ 
+ /// Decodes a host event into window input, reading the window's active preedit or draining its

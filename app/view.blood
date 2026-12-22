@@ -34,7 +34,9 @@ pub fn view(w: Win, a: App, now_ms: u64, mut v: ui.View<Msg>) needs { page.Type,
     v.scope("confirm", { move ev => .Confirm { ev } }) { mut v => confirm.view(a.confirm, over, mut v) }
     a.tip.draw(a.window.w, a.window.h, p, mut v)
     v.end(move g)
-    v.on_input { move ev => .Send(.Input { ev }) }
+    // A press on one of the header's buttons is that button's: the header itself moves the window.
+    let on_button = v.hovered() != root()
+    v.on_input { move ev => if on_button && ev.kind is .Down { .. } && ev.y < look.HEADER { .Pass } else { .Send(.Input { ev }) } }
     v.key(.Hotkey { id: SUMMON }, ui.Mods {}, .Summon)
 }
 

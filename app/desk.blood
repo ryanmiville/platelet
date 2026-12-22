@@ -19,8 +19,14 @@ pub enum Clipped {
 }
 
 pub service Desk {
-    /// Shows the window, in front and with the keyboard, or hides it.
-    fn show(on: bool)
+    /// Brings the window forward, with the keyboard.
+    fn raise()
+    /// Hides the window and gives the app someone came from the keyboard back.
+    fn leave()
+    /// The press just made moves the window, or sizes it by an edge, until it is let go.
+    fn drag(part: ui.WindowDrag)
+    /// Where the window is, if the system says.
+    fn corner() -> Option<ui.app.Point>
     /// Opens a link, a file or a folder with the app its kind opens with.
     fn open(what: str)
     /// The system's own file picker: what was picked, nothing when it was closed.
@@ -31,7 +37,10 @@ pub service Desk {
 
 /// Nothing to ask.
 pub layer Desk.Quiet: Desk {
-    fn show(_on: bool) {}
+    fn raise() {}
+    fn leave() {}
+    fn drag(_part: ui.WindowDrag) {}
+    fn corner() -> Option<ui.app.Point> { .None }
     fn open(_what: str) {}
     fn pick(_what: Picking) -> Vec<str> { [] }
     fn clipped() -> Clipped { .Nothing }
@@ -40,7 +49,13 @@ pub layer Desk.Quiet: Desk {
 /// The real one: `host` is the window. What AppKit has, a Mac's own; elsewhere the desktop's
 /// helper programs, where they are installed.
 pub layer Desk.Window(host: u64): Desk needs { ui.WindowHost, ui.desktop.Host, std.sys.Process, std.Log } {
-    fn show(on: bool) { let _ = ui.WindowHost.set_visible(host, if on { 1 } else { 0 }) }
+    fn raise() { let _ = ui.WindowHost.set_visible(host, 1) }
+    fn leave() { let _ = ui.WindowHost.hide_to_app(host, 0) }
+    fn drag(part: ui.WindowDrag) { let _ = ui.WindowHost.start_drag(host, part.raw()) }
+    fn corner() -> Option<ui.app.Point> {
+        let xy: [f32; 2] = [0.0, 0.0]
+        if ui.WindowHost.panel_origin(host, mut xy) == 1 { .Some(.{ x: xy[0], y: xy[1] }) } else { .None }
+    }
     fn open(what: str) { run([if std.os.target() is .MacOs { "/usr/bin/open" } else { "xdg-open" }, what.clone()]) }
     fn pick(what: Picking) -> Vec<str> {
         let ask: ui.desktop.OpenFileOptions = match what {
@@ -88,7 +103,10 @@ priv fn pictures_in(files: Vec<str>) -> Vec<str> {
 
 /// Runs that only look at the app: what would open is written down in `log` instead.
 pub layer Desk.Headless(log: str): Desk needs { std.sys.Fs } {
-    fn show(_on: bool) {}
+    fn raise() {}
+    fn leave() {}
+    fn drag(_part: ui.WindowDrag) {}
+    fn corner() -> Option<ui.app.Point> { .None }
     fn open(what: str) {
         try {
             let before = std.sys.Fs.read_text(log) ?? ""

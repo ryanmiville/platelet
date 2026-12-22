@@ -69,13 +69,19 @@ priv layer vim.Clipboard.Window(host: u64): vim.Clipboard needs { ui.WindowHost 
 
 priv fn shell(a: App, mut sh: ui.app.Shell<Win, Msg>) {
     sh.window_with(.Notes, "rymi", .{
+        // A Mac's panel takes the keyboard without making rymi the active app, so hiding it leaves
+        // someone where they were.
         kind: .FloatingPanel {
-            size: .{ w: look.WINDOW_W, h: look.WINDOW_H }
+            size: .{ w: a.opened_at.w, h: a.opened_at.h }
+            origin: a.opened_at.corner()
             min: .Some(.{ w: look.WINDOW_MIN_W, h: look.WINDOW_MIN_H })
-            focus: .Activating
+            focus: .NonActivating
+            resizable: true
+            visible: a.shown is .Shown
         }
         theme: if a.dark() { .Dark } else { .Light }
     })
+    sh.on_close(.Button { b: .Hide })
     sh.on_change { info => .Window { win: .Notes, info } }
     if a.settings.is_open() {
         sh.window_with(.Settings, "rymi Settings", .{
@@ -89,6 +95,7 @@ priv fn shell(a: App, mut sh: ui.app.Shell<Win, Msg>) {
         sh.on_close(.Settings { ev: .Close })
         sh.on_change { info => .Window { win: .Settings, info } }
     }
+    sh.on_quit(.Quit)
     for fd in a.sockets { sh.fd(fd, .Socket) }
     // A command that stops halfway is given up on in time.
     if a.reading { sh.every("command", std.time.millis(100), .Socket) }
@@ -145,7 +152,7 @@ priv fn live(l: Launch, move a: App, move server: Option<control.Server>) -> u8 
     let host = r.window_handle(.Notes)
     provide { page.Type.Window(host), vim.Clipboard.Window(host), Desk.Window(host) } {
         a.start(dir)
-        a.resized(r.window(.Notes) ?? ui.WindowInfo { w: look.WINDOW_W, h: look.WINDOW_H })
+        a.resized(r.window(.Notes) ?? ui.WindowInfo { w: a.opened_at.w, h: a.opened_at.h })
         if !l.keys.is_empty() { a.type_keys(l.keys) }
         r.invalidate_all()
         r.set_idle_wait_ms(1000)
@@ -168,6 +175,7 @@ priv fn live(l: Launch, move a: App, move server: Option<control.Server>) -> u8 
                 }
                 .None => while a.life is .Running && turn(mut r, mut a) { a.settle(mut r, ask, done) }
             }
+            a.keep_frame()
             ask.close()
             done.close()
             let _ = worker.join()
@@ -203,6 +211,7 @@ priv fn App.settle(mut a: App, mut r: ui.app.Runner<Win, Msg>, ask: std.sync.Sin
 /// Draws one frame to a file and leaves, with no window.
 priv fn snap(l: Launch) -> u8 needs { std.sys.Host, std.Log, ui.WindowHost } {
     let a = App.load()
+    a.shown = .Shown
     let r = ui.app.Runner.open_headless<Win, Msg>()
     defer r.close()
     let dir = assets()
