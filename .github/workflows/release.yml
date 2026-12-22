@@ -1,0 +1,38 @@
+name: Release Blood
+
+# Manual only: builds `Rymi Blood.app` on Apple Silicon, publishes it as a GitHub release of this
+# repository and puts its cask in ryanmiville/homebrew-tap (scripts/release.sh). The tap push needs
+# the RYMI_TAP_TOKEN secret (Contents read/write on the tap); without it the release is still
+# published and the tap is updated by hand.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-blood
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/rymi-blood'
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/mac/blood
+      - name: Build, publish and update the tap
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RYMI_TAP_TOKEN: ${{ secrets.RYMI_TAP_TOKEN }}
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          if [ -z "$RYMI_TAP_TOKEN" ]; then
+            echo "::warning::No RYMI_TAP_TOKEN secret: publishing the release only; update the tap by hand"
+            export RYMI_SKIP_TAP=1
+          fi
+          scripts/release.sh

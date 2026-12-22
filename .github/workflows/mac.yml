@@ -16,6 +16,7 @@ on:
       - "patches/**"
       - "packaging/**"
       - "scripts/build-app.sh"
+      - "scripts/release.sh"
       - "scripts/smoke-app.sh"
       - "scripts/deps.sh"
       - ".github/mac/**"
@@ -56,9 +57,13 @@ jobs:
           RYMI_CLI_DIR=$PWD/out/bin scripts/build-app.sh --install
           "out/bin/rymi-blood" quit; sleep 1; rm -rf "$HOME/Library/Application Support/rymi-blood"
           .github/mac/tour.sh out/pictures/tour "/Applications/Rymi Blood.app"
-      - name: Zip
+      - name: Package
         if: always()
-        run: ditto -c -k --sequesterRsrc --keepParent "out/Rymi Blood.app" out/rymi-blood.zip
+        run: RYMI_DRY_RUN=1 scripts/release.sh
+      # For who can read a run's log and not its artifacts: .github/mac/pictures.py takes them out.
+      - name: Pictures, in the log
+        if: always()
+        run: .github/mac/pictures.sh out/pictures
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -68,4 +73,6 @@ jobs:
         if: always()
         with:
           name: app
-          path: out/rymi-blood.zip
+          path: |
+            out/rymi-blood.zip
+            out/rymi-blood.rb
