@@ -49,7 +49,7 @@ pub fn list<Msg>(mut v: ui.View<Msg>, all: [Entry], s: Scroller, w: f32, p: Pale
         for i in 0..all.len {
             v.col_at("entry", i, ui.Box { w: .Fill, h: .Fixed { pt: all[i].h() + LIST_GAP }, pad: ui.Insets { left: LIST_PAD, top: 0.0, right: LIST_PAD, bottom: LIST_GAP } }) { mut v =>
                 match all[i] {
-                    .Heading { label } => { let _ = words(mut v, LIST_PAD + 8.0, SECTION - 4.0 - page.leading(BAR_TEXT.size) / 2.0, label, BAR_TEXT, p.secondary) }
+                    .Heading { label } => { let _ = words(mut v, LIST_PAD + 8.0, SECTION - 11.5, label, BAR_TEXT, p.secondary) }
                     .Row { n } => draw(mut v, n)
                     .Empty => {}
                 }

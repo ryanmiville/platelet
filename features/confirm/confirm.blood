@@ -54,7 +54,7 @@ pub fn view(p: Phase, c: look.Palette, mut v: ui.View<Event>) needs { page.Type 
     let (pad, room) = (18.0f32, look.DIALOG - 36.0)
     let head = look.wrap("Delete “$title”?", room, look.PAGE_TITLE)
     let body = look.wrap(WHERE, room, look.BODY)
-    let (tall, line) = (page.leading(15.0), 17.0f32)
+    let (tall, line) = (19.0f32, 17.0f32)
     let words = head.len().to_f32() * tall + 6.0 + body.len().to_f32() * line
     look.over_window(mut v, look.DIALOG, words + look.BAR + 3.0 * pad, true, c, .Cancel) { mut v =>
         v.col("words", ui.Box { w: .Fill, h: .Fixed { pt: words + 2.0 * pad } }) { mut v =>
