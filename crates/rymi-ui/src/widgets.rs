@@ -89,6 +89,20 @@ pub fn hover_buttons(p: &Palette) -> El {
     row().key("buttons").h(metrics::BAR_HEIGHT).px(3.0).gap(2.0).center_y().radius(metrics::PILL_RADIUS).fill(p.raised).border(1.0, p.border).group_opacity(0.0, 1.0)
 }
 
+/// macOS's three window dots at the header's left, showing with [`hover_buttons`]. As in Raycast
+/// Notes only close works: with the pointer on the dots it turns red with its ×; the other two
+/// stay grey (a panel neither minimises nor zooms). `close` makes the first one pressable.
+pub fn window_dots(p: &Palette, close: impl FnOnce(El) -> El) -> El {
+    // Each dot's cell is larger than the dot, so close is easy to hit.
+    let cell = |key: &str, dot: El| row().key(key).size(20.0, 28.0).center().child(dot);
+    let dot = || el().size(12.0, 12.0).radius(6.0).fill(p.window_dot).center();
+    let cross = icons::draw(icons::X, 9.0, p.close_ink).group_opacity(0.0, 1.0);
+    let first = cell("close", dot().group_fill(p.close).child(cross)).help("Hide Window (⌘W)").label("Hide Window").role("button");
+    let dots = row().key("dots").hover_group_pointer().child(close(first)).child(cell("minimize", dot())).child(cell("zoom", dot()));
+    // The dots light on their own hover; they show on the window's.
+    row().key("window-dots").group_opacity(0.0, 1.0).child(dots)
+}
+
 /// The window's surface: Rycast's corners, fill and outline.
 pub fn panel_surface(e: El, p: &Palette) -> El {
     e.radius(metrics::PANEL_RADIUS).clip_rounded(metrics::PANEL_RADIUS).fill(p.background).border(1.0, p.border)
