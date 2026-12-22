@@ -318,7 +318,7 @@ fn print_reply(reply: &Reply, json: bool) -> i32 {
             println!("notes-folder:  {}{}", c.notes_folder, if c.notes_folder_default { " (default)" } else { "" });
         }
         Reply::Keymap(k) => {
-            println!("{}{}", k.file, if k.exists { "" } else { " (not there yet: put `[[keys]]` in it, then lines like `gl = \"$\"`)" });
+            println!("{}{}", k.file, if k.exists { "" } else { " (not there yet: put `[keys]` in it, then lines like `gl = \"$\"`)" });
             let width = k.mappings.iter().map(|m| m.keys.chars().count()).max().unwrap_or(0);
             for m in &k.mappings {
                 println!("  {:width$}  {}  ({})", m.keys, m.does, m.modes);
