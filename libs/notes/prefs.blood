@@ -69,6 +69,13 @@ pub enum Setting {
 /// Every setting's name, for `set`'s help and errors.
 pub const SETTING_KEYS: [str; 6] = ["hotkey", "delete-hotkey", "theme", "text-size", "counts", "notes-folder"]
 
+/// The settings' names, for a sentence.
+pub fn setting_keys() -> str {
+    let all: Vec<str> = []
+    for k in SETTING_KEYS { all.push(k.clone()) }
+    std.text.join(all, ", ")
+}
+
 /// The hotkey a first run gets. rymi's own is ⌥⌘N; this one leaves it alone, so both can run.
 pub const DEFAULT_HOTKEY: str = "cmd+alt+b"
 /// How many outside Markdown files ⌘P remembers.

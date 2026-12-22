@@ -1,0 +1,228 @@
+/// Answers the commands about the notes themselves, with `libs/notes`: the CLI calls this directly
+/// when the app is closed, and the running app calls it for the same commands before it redraws, so
+/// a note changes the same way whoever asks. The commands about the window
+/// ([[Command.needs_app]]) are the app's alone.
+///
+/// `prefs.active` is the note the window shows: [[answer]] moves it as a command needs (a new note
+/// shows, a renamed one keeps showing, a deleted one gives way to the next), and the app follows it.
+namespace control
+
+/// The note open in the window, as typed: a command sees what the person typed even before it is
+/// saved, and its edits are collected here, for the app to make in the editor as edits (the cursor
+/// stays where it was) instead of a new text.
+pub struct Live {
+    /// `None`: no window (the CLI with the app closed).
+    pub id: Option<str> = .None
+    pub text: str = ""
+    pub changes: Vec<Change> = []
+}
+
+/// One command's edits to the open note, and whose they are (`None`: the person's).
+pub struct Change { pub splices: Vec<notes.merge.Splice>, pub by: Option<str> }
+
+/// What a command runs against: the notes, the journal beside them, the prefs, the open note, and
+/// who sent it.
+pub struct Ctx {
+    pub store: notes.Store
+    pub journal: notes.Journal
+    pub prefs: notes.Prefs
+    pub live: Live = Live {}
+    /// The agent sending the command; `None` is the person.
+    pub by: Option<str> = .None
+}
+
+priv fn Ctx.is_open(cx: Ctx, id: str) -> bool { cx.live.id == .Some(id.clone()) }
+
+/// Note `id`'s text as it is now: as typed when it is open.
+priv fn Ctx.text(cx: Ctx, id: str) -> str needs { std.sys.Fs } fails { notes.Error } {
+    if cx.is_open(id) { cx.live.text.clone() } else { cx.store.read(id)? }
+}
+
+/// The note `query` names (the active note for `None`).
+priv fn Ctx.named(cx: Ctx, query: Option<str>) -> str needs { std.sys.Fs } fails { notes.Error } {
+    if query is .Some(q) { return cx.store.resolve(q)? }
+    if cx.prefs.active is .Some(id) && cx.store.exists(id) { return id.clone() }
+    fail .Invalid("no note is open: name one (`$PROGRAM list` shows them)")
+}
+
+/// Makes `splices` to note `id`, whose text is `now`: in the editor when it is open, else in its
+/// file (keeping its line authors). The reply names its new version.
+priv fn Ctx.change(mut cx: Ctx, id: str, now: str, splices: Vec<notes.merge.Splice>, done: str) -> Reply
+    needs { std.sys.Fs, std.sys.Clock, std.Log } fails { notes.Error }
+    requires notes.merge.in_order(splices, now.len()) {
+    let next = notes.merge.apply(now, splices)
+    if !splices.is_empty() {
+        if cx.is_open(id) {
+            cx.live.text = next.clone()
+            cx.live.changes.push(Change { splices: splices.clone(), by: cx.by.clone() })
+        } else {
+            cx.store.write(id, next)?
+            let authors = cx.journal.authors(id, now)
+            authors.follow(now, next, cx.by)
+            cx.journal.set_authors(id, next, authors)
+        }
+        if cx.by is .Some(by) { cx.journal.agent_wrote(id, by, next, notes.wall_ms()) }
+    }
+    let version = cx.journal.remember(next)
+    .Wrote { id: id.clone(), version, message: "$done $id" }
+}
+
+/// `text` at the end of `now`, on a line of its own, ending with a line break.
+fn appended(now: str, text: str) -> Vec<notes.merge.Splice> ensures { r => notes.merge.in_order(r, now.len()) } {
+    let before = if now.is_empty() || now.ends_with("\n") { "" } else { "\n" }
+    let after = if text.ends_with("\n") { "" } else { "\n" }
+    [.{ at: now.len(), del: 0, ins: "$before$text$after" }]
+}
+
+/// The answer to `c`, or `None` for a command only the app (or the CLI) can answer.
+pub fn answer(mut cx: Ctx, c: Command) -> Option<Reply> needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, std.Log } {
+    if c.needs_app() || c is .Mcp { return .None }
+    .Some(try { cx.answered(c)? } catch { e => refused(e) })
+}
+
+priv fn Ctx.answered(mut cx: Ctx, c: Command) -> Reply needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, std.Log } fails { notes.Error } {
+    match c {
+        .List => .Notes { notes: cx.store.list()? }
+        .Search { query } => .Notes { notes: cx.store.search(query)? }
+        .Read { note } => cx.note(cx.named(note)?)?
+        .Watch { note, version } => {
+            let id = cx.named(note)?
+            let now = notes.merge.version(cx.text(id)?)
+            if version.clone() == .Some(now.clone()) { .Unchanged { id, version: now } } else { cx.note(id)? }
+        }
+        .New { title, text, show } => {
+            let id = cx.store.create(title, text)?
+            if cx.by is .Some(by) {
+                cx.journal.set_authors(id, text, notes.Authors.all(text, .Some(by.clone())))
+                cx.journal.agent_wrote(id, by, text, notes.wall_ms())
+            }
+            if show { cx.prefs.active = .Some(id.clone()) }
+            .Wrote { id: id.clone(), version: cx.journal.remember(text), message: "created $id" }
+        }
+        .Write { note, text, base } => {
+            let id = cx.named(note)?
+            let now = cx.text(id)?
+            let .Some(v) = base else { return cx.change(id, now, notes.merge.diff(now, text), "wrote")? }
+            let .Some(then) = cx.journal.recall(v) else { fail .Invalid("no text has version $v: read the note again") }
+            let splices = try { notes.merge.merge(then, now, text)? } catch {
+                _ => return .Error { code: .Conflict, message: "the note changed at the same place since you read it: read it again and redo the edit" }
+            }
+            cx.change(id, now, splices, "wrote")?
+        }
+        .Edit { note, old, new } => {
+            let id = cx.named(note)?
+            let now = cx.text(id)?
+            if old.is_empty() { fail .Invalid("give the text to replace") }
+            let times = now.split(old).len() - 1
+            if times == 0 { return .Error { code: .NotFound, message: "the note doesn't have that text (it may have changed: read it again)" } }
+            if times > 1 { return .Error { code: .Ambiguous, message: "the note has that text $times times: give more of the text around it" } }
+            let at = now.split(old)[0].len()
+            cx.change(id, now, [.{ at, del: old.len(), ins: new.clone() }], "edited")?
+        }
+        .Append { note, text } => {
+            let id = cx.named(note)?
+            let now = cx.text(id)?
+            cx.change(id, now, appended(now, text), "appended to")?
+        }
+        .Attach { note, path } => {
+            let id = cx.named(note)?
+            let rel = cx.store.attach_file(id, path)?
+            let now = cx.text(id)?
+            cx.change(id, now, appended(now, notes.image_line(rel)), "attached $rel to")?
+        }
+        .Changes { note } => cx.changes(note)?
+        .Rename { note, title } => {
+            let id = cx.named(note)?
+            let new = cx.store.rename(id, title)?
+            cx.journal.renamed(id, new)
+            if cx.prefs.active == .Some(id.clone()) { cx.prefs.active = .Some(new.clone()) }
+            .Ok { message: "renamed $id to $new" }
+        }
+        .Delete { note } => {
+            let id = cx.named(note)?
+            cx.store.trash(id)?
+            if cx.prefs.active == .Some(id.clone()) {
+                let left = cx.store.list()?
+                cx.prefs.active = if left.is_empty() { .None } else { .Some(left[0].id.clone()) }
+            }
+            .Ok { message: "moved $id to the trash" }
+        }
+        .Tasks { note } => {
+            let id = cx.named(note)?
+            .Tasks { id: id.clone(), tasks: notes.edit.tasks(cx.text(id)?) }
+        }
+        .Task { note, number } => {
+            let id = cx.named(note)?
+            let now = cx.text(id)?
+            let .Some(s) = notes.edit.toggle_task(now, number) else { return .Error { code: .NotFound, message: "the note has no task $number" } }
+            cx.change(id, now, [s], "changed a task in")?
+        }
+        .Theme { appearance } => .Ok { message: cx.prefs.apply(.Theme(appearance))? }
+        .Set { setting } => .Ok { message: cx.prefs.apply(setting)? }
+        .Config => config(cx.store, cx.prefs, .None)
+        .Keymap => keymap()
+        .Agent => .Ok { message: setup() }
+        _ => .Error { code: .NotRunning, message: "rymi isn't running" }
+    }
+}
+
+priv fn Ctx.note(cx: Ctx, id: str) -> Reply needs { std.sys.Fs, std.Log } fails { notes.Error } {
+    let text = cx.text(id)?
+    .Note { id: id.clone(), title: notes.title.display(id, text), version: cx.journal.remember(text), text }
+}
+
+/// What was written since agents' last edits: to note `query`, or to every note one edited.
+priv fn Ctx.changes(cx: Ctx, query: Option<str>) -> Reply needs { std.sys.Fs } fails { notes.Error } {
+    let edits: Vec<notes.NoteEdit> = if query.is_some() {
+        let id = cx.named(query)?
+        let .Some(edit) = cx.journal.agent_edit(id) else { return .Error { code: .NotFound, message: "no agent has edited $id yet" } }
+        [.{ id, edit }]
+    } else { cx.journal.agent_edits() }
+    let changes: Vec<NoteChanges> = []
+    for e in edits {
+        let now = try { cx.text(e.id)? } catch { _ => continue }
+        let diff = match cx.journal.recall(e.edit.version) {
+            .Some(then) => if then == now { "" } else { unified(then, now, "${e.id} (after ${e.edit.agent})", "${e.id} (now)") }
+            .None => "(the text the agent left is no longer kept)"
+        }
+        if query.is_none() && diff.is_empty() { continue }
+        changes.push(.{ id: e.id.clone(), agent: e.edit.agent.clone(), at_ms: e.edit.at_ms, version: notes.merge.version(now), diff })
+    }
+    .Changes { changes }
+}
+
+priv fn unified(then: str, now: str, from: str, to: str) -> str {
+    let out = diff.format_unified(std.bytes.of_str(then), std.bytes.of_str(now), from, to, 2)
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+/// The user's Vim mappings, read from the file rune-vim shares between apps.
+priv fn keymap() -> Reply needs { std.sys.Env, std.sys.Fs } {
+    let shared = vim.read_shared()
+    let mappings: Vec<Mapping> = []
+    // A space shows as the user writes it.
+    for m in shared.keymap.mappings {
+        mappings.push(.{
+            keys: vim.notation(m.from).replace(" ", "<Space>")
+            does: if m.to.is_empty() { "<Nop>" } else { vim.notation(m.to).replace(" ", "<Space>") }
+            modes: m.modes.names()
+        })
+    }
+    let problems: Vec<str> = []
+    for p in shared.problems { problems.push(p.show()) }
+    .Keymap { file: shared.path.clone() ?? "", exists: shared.exists, mappings, problems }
+}
+
+/// Every setting's value; `hotkey_refused` is the running app's word on the hotkey.
+pub fn config(store: notes.Store, p: notes.Prefs, hotkey_refused: Option<str>) -> Reply {
+    .Config {
+        hotkey: p.hotkey.clone()
+        hotkey_refused: hotkey_refused.clone()
+        delete_hotkey: p.delete_hotkey.clone()
+        theme: p.appearance
+        text_size: p.text_size
+        counts: p.counts
+        notes_folder: store.dir.clone()
+        notes_folder_default: p.notes_folder.is_none()
+    }
+}

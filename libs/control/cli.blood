@@ -1,0 +1,204 @@
+/// `rymi-blood <command>`: sends the command to the running app, and when the app is closed answers
+/// one about the notes itself ([[answer]]), so an agent can do everything from a shell. `--json`
+/// prints the reply as the protocol writes it.
+namespace control
+
+/// The help text.
+pub fn help(version: str) -> str {
+    let width: u64 = 0
+    for r in COMMANDS { width = std.num.max(width, std.text.char_count(r.usage)) }
+    let rows: Vec<str> = []
+    for r in COMMANDS { rows.push("  ${r.usage}${" ".repeat(width - std.text.char_count(r.usage))}  ${r.summary}") }
+    """
+    rymi $version: quick Markdown notes with Vim motions.
+
+    Usage: $PROGRAM [--json] [--as <agent>] <command>   (no command starts the app)
+
+    ${std.text.join(rows, "\n")}
+
+    A note is named by its id (file name), its title, or a search that finds only it; a path to a
+    Markdown file (`~/code/app/README.md`) names that file, edited where it is. `$PROGRAM <file.md>` opens it.
+    Environment: ${notes.HOME_ENV} (all state), ${notes.NOTES_ENV} (the notes folder).
+
+    """
+}
+
+/// `docs/cli.md`, from the table.
+pub fn docs() -> str needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } {
+    let rows: Vec<str> = []
+    for r in COMMANDS {
+        let app = try { parse(split_example(r.example))? is .Some(p) && p.command.needs_app() } catch { _ => false }
+        let agents = match r.agents { .Read => "reads", .Act => "edits", .No => "" }
+        rows.push("| `${cell(r.usage)}` | ${cell(r.summary)} | `${cell(r.example)}` | ${if app { "yes" } else { "no" }} | $agents |")
+    }
+    """
+    # The `$PROGRAM` command line
+
+    Generated from `libs/control/table.blood` by `scripts/docs.sh`. Don't edit by hand.
+
+    Every action in the app is also a command, so anything a person can do an agent can do from a shell. Commands about the window need the app running; commands about the notes run without it, on the same `libs/notes` functions (`libs/control/exec.blood`). `--json` prints the reply as the protocol writes it.
+
+    Agents work with rymi through its MCP server (`$PROGRAM mcp`, set up with `$PROGRAM agent`): the commands marked for agents are its tools, and nothing that drives the window is. `--as <name>` sends a command as an agent, so its edits are marked as that agent's.
+
+    | Command | Does | Example | Needs the app | Agents (MCP) |
+    | --- | --- | --- | --- | --- |
+    ${std.text.join(rows, "\n")}
+
+    """
+}
+
+priv fn cell(s: str) -> str { s.replace("|", "\\|") }
+
+/// Runs the command line. Returns the exit code.
+pub fn run(args: [str], version: str) -> u8 needs { std.sys.Host, std.Log } {
+    let parsed = try { parse(args)? } catch { e => {
+        std.sys.Stdio.eprintln("$PROGRAM: ${e.why}")
+        return 2
+    } }
+    let .Some(p) = parsed else {
+        out(if args[0] == "--version" { "rymi $version\n" } else { help(version) })
+        return 0
+    }
+    let paths = notes.Paths.resolve()
+    let reply = match p.command {
+        .Mcp => return serve(paths, p.by, version)
+        .Watch { note, version } => watch(note, version, p.wait_ms, p.by, paths)
+        c => dispatch(c, p.by, paths)
+    }
+    if p.json {
+        out("${std.json.encode_pretty(reply)}\n")
+        return if reply.is_error() { 1 } else { 0 }
+    }
+    print(reply)
+}
+
+priv fn out(text: str) needs { std.sys.Stdio } { let _ = try std.sys.Stdio.write_out(std.bytes.of_str(text)) }
+
+/// Asks until note `note` isn't version `since` (the version it has now, for `None`) any more, or
+/// `wait_ms` runs out.
+pub fn watch(note: Option<str>, since: Option<str>, wait_ms: u64, by: Option<str>, paths: notes.Paths) -> Reply needs { std.sys.Host, std.Log } {
+    let deadline = std.sys.Clock.now() + wait_ms * 1_000_000
+    let since = since.clone()
+    loop {
+        match dispatch(.Watch { note: note.clone(), version: since.clone() }, by, paths) {
+            .Note { version, .. } if since.is_none() => since = .Some(version.clone())
+            .Unchanged { id, version } => {
+                if std.sys.Clock.now() >= deadline { return .Error { code: .Timeout, message: "$id is still version $version" } }
+                std.sys.Clock.sleep(std.time.millis(250))
+            }
+            other => return other.clone()
+        }
+    }
+}
+
+/// Sends `c` to the app, or answers it here when the app is closed and it can be.
+pub fn dispatch(c: Command, by: Option<str>, paths: notes.Paths) -> Reply needs { std.sys.Host, std.Log } {
+    if c is .Open { note } && notes.is_file_id(note) {
+        // A Markdown file that doesn't exist yet is made, empty, as an editor would make it on
+        // saving (its folder must exist).
+        if touch(note) is .Some(refusal) { return refusal }
+    }
+    let socket = socket_path(paths.data)
+    let reply = send(socket, c, by)
+    if !(reply is .Error { code, .. } && code == .NotRunning) { return reply }
+    match c {
+        .Show | .Toggle => start_app(socket, .Show)
+        .Open { .. } => start_app(socket, c)
+        c => if c.needs_app() { .Error { code: .NotRunning, message: "rymi isn't running: `$PROGRAM show` starts it" } } else { local(c, by, paths) }
+    }
+}
+
+/// Answers a notes command in this process, keeping the shared prefs.
+priv fn local(c: Command, by: Option<str>, paths: notes.Paths) -> Reply needs { std.sys.Host, std.Log } {
+    let prefs = notes.Prefs.load(paths.data)
+    let before = prefs.clone()
+    let store = notes.Store.open(paths.with_folder(prefs.notes_folder).notes)
+    let cx = Ctx { store, journal: notes.Journal.open(paths.data), prefs, by: by.clone() }
+    let reply = answer(mut cx, c) ?? .Error { code: .NotRunning, message: "rymi isn't running" }
+    if cx.prefs != before {
+        try { cx.prefs.save(paths.data)? } catch { e => std.Log.warn(e.message()) }
+    }
+    reply
+}
+
+priv fn touch(path: str) -> Option<Reply> needs { std.sys.Fs } {
+    if std.sys.Fs.exists(path) ?? false { return .None }
+    let dir = std.path.parent(path) ?? "/"
+    if !(std.sys.Fs.exists(dir) ?? false) { return .Some(.Error { code: .NotFound, message: "$path: no such folder" }) }
+    try {
+        std.sys.Fs.write(path, [])?
+        .None
+    } catch { e => .Some(.Error { code: .Failed, message: "can't create $path: ${std.sys.IoKind.message(e.kind)}" }) }
+}
+
+/// Starts the app in the background, then sends it `then` (showing its window) once it listens.
+priv fn start_app(socket: str, then: Command) -> Reply needs { std.sys.Host } {
+    let .Ok(exe) = (try std.sys.Process.self_path()) else { return .Error { code: .Failed, message: "can't find rymi's binary" } }
+    let started: Option<std.sys.Output> = try std.sys.Process.run(std.sys.argv_command(["/bin/sh", "-c", "\"$$0\" </dev/null >/dev/null 2>&1 &", exe]))
+    if started.is_none() { return .Error { code: .Failed, message: "can't start rymi" } }
+    let deadline = std.sys.Clock.now() + REPLY_NS
+    loop {
+        match send(socket, then, .None) {
+            .Error { code, message } => {
+                if code != .NotRunning { return .Error { code, message: message.clone() } }
+                if std.sys.Clock.now() >= deadline { return .Error { code: .Timeout, message: "started rymi, but it isn't answering" } }
+                std.sys.Clock.sleep(std.time.millis(20))
+            }
+            .Ok { message } if then is .Open { .. } => return .Ok { message: "started rymi, $message" }
+            _ => return .Ok { message: "started rymi" }
+        }
+    }
+}
+
+/// Prints a reply for a person. Returns the exit code.
+priv fn print(r: Reply) -> u8 needs { std.sys.Stdio } {
+    let lines: Vec<str> = []
+    match r {
+        .Ok { message } => lines.push(message.clone())
+        .Status { version, visible, note, vim_mode, pending, browsing, palette, deleting, appearance, dark, notes, words, folder } => {
+            lines.push("rymi $version")
+            lines.push("window:     ${if visible { "showing" } else { "hidden" }}")
+            lines.push(if note is .Some(n) { "note:       ${n.title} [${n.id}]" } else { "note:       none" })
+            if vim_mode is .Some(m) { lines.push("vim:        $m${if pending.is_empty() { "" } else { " (pending $pending)" }}") }
+            if browsing is .Some(q) { lines.push("switcher:   open, “$q”") }
+            if palette is .Some(q) { lines.push("palette:    open, “$q”") }
+            if deleting is .Some(n) { lines.push("asking:     delete “$n”?") }
+            lines.push("theme:      ${appearance.word()} (${if dark { "dark" } else { "light" }})")
+            lines.push("notes:      $notes in $folder")
+            lines.push("words:      $words")
+        }
+        .Notes { notes } => for n in notes { lines.push(if n.title == n.id { n.id.clone() } else { "${n.title}  [${n.id}]" }) }
+        .Note { text, .. } => {
+            out(if text.is_empty() || text.ends_with("\n") { text } else { "$text\n" })
+            return 0
+        }
+        .Wrote { message, version, .. } => lines.push("$message (version $version)")
+        .Unchanged { id, version } => lines.push("$id hasn't changed (version $version)")
+        .Changes { changes } => {
+            if changes.is_empty() { lines.push("nothing written since the agents' last edits") }
+            for c in changes { if c.diff.is_empty() { lines.push("${c.id}: nothing written since ${c.agent}'s last edit") } else { lines.push(c.diff.trim_end().clone()) } }
+        }
+        .Tasks { tasks, .. } => for i in 0..tasks.len() { lines.push("${i + 1}. [${if tasks[i].done { "x" } else { " " }}] ${tasks[i].text}") }
+        .Config { hotkey, hotkey_refused, delete_hotkey, theme, text_size, counts, notes_folder, notes_folder_default } => {
+            lines.push("hotkey:        $hotkey${if hotkey_refused is .Some(why) { " (not working: $why)" } else { "" }}")
+            lines.push("delete-hotkey: $delete_hotkey")
+            lines.push("theme:         ${theme.word()}")
+            lines.push("text-size:     ${text_size.word()}")
+            lines.push("counts:        ${if counts { "on" } else { "off" }}")
+            lines.push("notes-folder:  $notes_folder${if notes_folder_default { " (default)" } else { "" }}")
+        }
+        .Keymap { file, exists, mappings, problems } => {
+            lines.push("$file${if exists { "" } else { " (not there yet: put `[keys]` in it, then lines like `gl = \"$$\"`)" }}")
+            let width: u64 = 0
+            for m in mappings { width = std.num.max(width, std.text.char_count(m.keys)) }
+            for m in mappings { lines.push("  ${m.keys}${" ".repeat(width - std.text.char_count(m.keys))}  ${m.does}  (${m.modes})") }
+            for p in problems { std.sys.Stdio.eprintln("$PROGRAM: skipped $p") }
+        }
+        .Error { message, .. } => {
+            std.sys.Stdio.eprintln("$PROGRAM: $message")
+            return 1
+        }
+    }
+    if !lines.is_empty() { out("${std.text.join(lines, "\n")}\n") }
+    0
+}

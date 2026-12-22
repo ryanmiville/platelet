@@ -47,6 +47,24 @@ pub fn short_path(path: str) -> str needs { std.sys.Env } {
     if path.starts_with("$home/") { "~${path[home.len()..]}" } else { path.clone() }
 }
 
+/// `typed` as an absolute path: `~/x` under the home folder, `x` under this process's.
+pub fn absolute(typed: str) -> str needs { std.sys.Env, std.sys.Fs } {
+    let path = if typed == "~" || typed.starts_with("~/") { "${home_dir()}${typed[1..]}" } else { typed.clone() }
+    if std.path.is_abs(path) { return path }
+    let .Ok(here) = (try std.sys.Fs.resolve(".")) else { return "/$path" }
+    std.path.join(here, path)
+}
+
+/// `typed` as the file's real path. A file that isn't there yet goes by its folder's real path.
+pub fn real_path(typed: str) -> str needs { std.sys.Env, std.sys.Fs } {
+    let path = absolute(typed)
+    if (try std.sys.Fs.resolve(path)) is .Ok(real) { return real.clone() }
+    let dir = std.path.parent(path) ?? "/"
+    let name = std.path.file_name(path) ?? return path
+    let .Ok(folder) = (try std.sys.Fs.resolve(dir)) else { return path }
+    std.path.join(folder, name)
+}
+
 /// Milliseconds since the Unix epoch.
 pub fn wall_ms() -> u64 needs { std.sys.Clock } {
     std.num.max(std.sys.Clock.wall().ns, 0).to_u64() / 1_000_000
