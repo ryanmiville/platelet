@@ -97,15 +97,15 @@ fn Plate.paint<Msg>(p: Plate, colors: look.Palette, w: f32, mut v: ui.View<Msg>)
 priv fn Plate.solids<Msg>(p: Plate, c: Coat, colors: look.Palette, dx: f32, mut v: ui.View<Msg>) {
     for i in c.cards {
         let .Card { x, y, w, h, radius, fill, edge } = p.drawing.marks[i] else { continue }
-        let inside = if fill is .Some(ink) { colors.shade(ink, .Fill) } else { ui.Color.clear() }
+        let inside = if fill is .Some(ink) { colors.shade(ink) } else { ui.Color.clear() }
         // The edge is drawn on the outline's middle, and the window draws borders inside.
-        let (out, line): (f32, ui.Color) = if edge is .Some(pen) { (pen.width / 2.0, colors.shade(pen.ink, .Line)) } else { (0.0, ui.Color.clear()) }
+        let (out, line): (f32, ui.Color) = if edge is .Some(pen) { (pen.width / 2.0, colors.shade(pen.ink)) } else { (0.0, ui.Color.clear()) }
         let _ = v.paint_rect(.{ at: ui.Rect.new(x + dx - out, y - out, w + 2.0 * out, h + 2.0 * out), fill: inside, radius: radius + if radius > 0.0 { out } else { 0.0 }, border_w: 2.0 * out, border_color: line })
     }
     let tris: Vec<ui.engine.TriInst> = []
     for i in c.fills {
         let .Fill { points, ink } = p.drawing.marks[i] else { continue }
-        let color = colors.shade(ink, .Fill)
+        let color = colors.shade(ink)
         for k in 0..points.len() / 3 {
             let (a, b, c) = (points[3 * k], points[3 * k + 1], points[3 * k + 2])
             // A side shared with the next triangle is cut sharp, so that no seam shows there.
@@ -148,7 +148,7 @@ priv fn stroke(mut ctx: ui.canvas.Ctx, m: diagram.Mark, colors: look.Palette, dx
 priv fn spot(p: diagram.Pt, dx: f32) -> ui.canvas.Pt { ui.canvas.Pt.new(p.x + dx, p.y) }
 
 priv fn style_of(pen: diagram.Pen, colors: look.Palette) -> ui.canvas.StrokeStyle {
-    let ink = colors.shade(pen.ink, .Line)
+    let ink = colors.shade(pen.ink)
     if pen.dash <= 0.0 { return .{ width: pen.width, ink, caps: if pen.cut { 0 } else { ui.CAP_ROUND } } }
     let period = pen.dash + if pen.gap > 0.0 { pen.gap } else { pen.dash }
     .{ width: pen.width, ink, dash_period: period, dash_duty: pen.dash / period, caps: ui.CAP_DASH }
@@ -157,7 +157,7 @@ priv fn style_of(pen: diagram.Pen, colors: look.Palette) -> ui.canvas.StrokeStyl
 priv fn Plate.labels<Msg>(p: Plate, c: Coat, colors: look.Palette, dx: f32, mut v: ui.View<Msg>) needs { page.Type } {
     for i in c.labels {
         let .Label { text, x, y, w, font, ink } = p.drawing.marks[i] else { continue }
-        look.write(mut v, text, x + dx, y, w, font, colors.shade(ink, .Text))
+        look.write(mut v, text, x + dx, y, w, font, colors.written(ink))
     }
 }
 

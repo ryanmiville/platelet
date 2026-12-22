@@ -138,7 +138,16 @@ pub fn Canvas.path(mut c: Canvas, points: [Pt], closed: bool, pen: Pen) {
     }
 }
 
+/// A cubic curve. One in dashes is a path: the window would start its dashes over within it.
 pub fn Canvas.curve(mut c: Canvas, from: Pt, a: Pt, b: Pt, to: Pt, pen: Pen) {
+    if pen.dash > 0.0 {
+        let k = Cubic { from, a, b, to }
+        let n = k.steps()
+        let points: Vec<Pt> = [from]
+        for i in 1..=n { points.push(k.at(i.to_f32() / n.to_f32())) }
+        c.path(points, false, pen)
+        return
+    }
     let mark: Mark = .Curve { from, a, b, to, pen }
     let e = mark.extent()
     c.reach(e.x0, e.y0, 0.0)
