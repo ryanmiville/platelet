@@ -20,12 +20,17 @@ pub enum Face {
 @derive(Copy, Eq, Show)
 pub struct Font { pub face: Face, pub size: f32 }
 
-/// How far below its line's middle a font's baseline is: its ascent and descent centred in the
-/// line, each in whole pixels of a Retina screen (Inter's own metrics, .96875 and .2412 of its size).
+/// How far below its line's middle a font's baseline is.
 pub fn Font.rise(f: Font) -> f32 {
     if f.face is .Mono { return f.size * 0.3375 }
-    let (line, up, down) = (leading(f.size) * 2.0, std.f32.ceil(f.size * 1.9375), std.f32.ceil(f.size * 0.4824))
-    (std.f32.floor((line - up - down) / 2.0) + up - line / 2.0) / 2.0
+    f.baseline(leading(f.size)) - leading(f.size) / 2.0
+}
+
+/// How far below the top of a line `line` tall Inter's baseline is: its ascent and descent (.96875
+/// and .2412 of its size) centred in the line, each in whole pixels of a Retina screen.
+pub fn Font.baseline(f: Font, line: f32) -> f32 {
+    let (up, down) = (std.f32.ceil(f.size * 1.9375), std.f32.ceil(f.size * 0.4824))
+    (std.f32.floor((line * 2.0 - up - down) / 2.0) + up) / 2.0
 }
 
 pub service Type default Type.Even {

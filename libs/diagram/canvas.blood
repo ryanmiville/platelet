@@ -1,0 +1,260 @@
+/// Where a kind draws: marks in its own points, starting anywhere, which [[Canvas.done]] moves to
+/// the corner, titles and fits to the page.
+namespace diagram
+
+/// The room left and right of a diagram, on the page's own edges: a card's padding in the Rust app.
+pub const PAD: f32 = 16.0
+priv const TITLE_GAP: f32 = 12.0
+
+/// Text cut into lines, as wide as its widest.
+pub struct Words {
+    pub lines: Vec<str> = []
+    /// How wide each line is.
+    pub widths: Vec<f32> = []
+    pub w: f32 = 0.0
+    pub h: f32 = 0.0
+}
+
+pub fn Words.is_empty(m: Words) -> bool { m.lines.is_empty() }
+
+/// A font and the height of its lines.
+@derive(Copy)
+pub struct Type { pub font: page.Font, pub line: f32 }
+
+/// A diagram's type at text size `size`: its labels, the same in bold, a point smaller, and both.
+pub fn plain(size: f32) -> Type { Type { font: .{ face: .Label, size: 14.0 * size }, line: 19.0 * size } }
+pub fn bold(size: f32) -> Type { Type { font: .{ face: .Strong, size: 14.0 * size }, line: 19.0 * size } }
+pub fn small(size: f32) -> Type { Type { font: .{ face: .Label, size: 14.0 * size - 1.0 }, line: 19.0 * size - 2.0 } }
+pub fn small_bold(size: f32) -> Type { Type { font: .{ face: .Strong, size: 14.0 * size - 1.0 }, line: 19.0 * size - 2.0 } }
+
+@derive(Copy, Eq)
+pub enum Align { Left, Middle, Right }
+
+pub struct Canvas {
+    pub marks: Vec<Mark> = []
+    /// How wide a diagram may be before it is scaled down.
+    pub room: f32
+    priv size: f32
+    priv lo: Pt = .{ x: std.f32.MAX, y: std.f32.MAX }
+    priv hi: Pt = .{ x: std.f32.MIN, y: std.f32.MIN }
+}
+
+pub fn Canvas.new(set: Setting) -> Canvas { Canvas { room: set.w - 2.0 * PAD - 2.0, size: set.size } }
+
+pub fn pt(x: f32, y: f32) -> Pt { Pt { x, y } }
+pub fn pen(ink: Ink, width: f32) -> Pen { Pen { ink, width } }
+
+/// Makes room for something that reaches `by` around `x`, `y`.
+pub fn Canvas.reach(mut c: Canvas, x: f32, y: f32, by: f32) {
+    c.lo = pt(std.f32.min(c.lo.x, x - by), std.f32.min(c.lo.y, y - by))
+    c.hi = pt(std.f32.max(c.hi.x, x + by), std.f32.max(c.hi.y, y + by))
+}
+
+pub fn Canvas.card(mut c: Canvas, x: f32, y: f32, w: f32, h: f32, radius: f32, fill: Option<Ink>, edge: Option<Pen>) {
+    let by: f32 = if edge is .Some(e) { e.width / 2.0 } else { 0.0 }
+    c.reach(x, y, by)
+    c.reach(x + w, y + h, by)
+    let r = std.f32.max(0.0, std.f32.min(radius, std.f32.min(w, h) / 2.0))
+    c.marks.push(.Card { x, y, w, h, radius: r, fill, edge })
+}
+
+pub fn Canvas.circle(mut c: Canvas, at: Pt, r: f32, fill: Option<Ink>, edge: Option<Pen>) {
+    c.card(at.x - r, at.y - r, 2.0 * r, 2.0 * r, r, fill, edge)
+}
+
+/// The shape its `rim` goes round, filled from `hub`, which every point of the rim can be seen
+/// from. `closed` joins the last point to the first.
+pub fn Canvas.fan(mut c: Canvas, hub: Pt, rim: [Pt], closed: bool, ink: Ink) {
+    let points: Vec<Pt> = []
+    for i in 0..rim.len {
+        c.reach(rim[i].x, rim[i].y, 0.0)
+        if i + 1 == rim.len && !closed { break }
+        points.push(hub)
+        points.push(rim[i])
+        points.push(rim[(i + 1) % rim.len])
+    }
+    c.reach(hub.x, hub.y, 0.0)
+    c.marks.push(.Fill { points, ink })
+}
+
+/// The band between two lines of as many points.
+pub fn Canvas.band(mut c: Canvas, one: [Pt], other: [Pt], ink: Ink) {
+    let points: Vec<Pt> = []
+    for i in 0..std.num.min(one.len, other.len) {
+        c.reach(one[i].x, one[i].y, 0.0)
+        c.reach(other[i].x, other[i].y, 0.0)
+        if i == 0 { continue }
+        for p in [one[i - 1], other[i - 1], one[i], other[i - 1], one[i], other[i]] { points.push(p) }
+    }
+    c.marks.push(.Fill { points, ink })
+}
+
+/// An arrowhead: its tip at `tip`, pointing along the unit vector `along`.
+pub fn Canvas.arrow(mut c: Canvas, tip: Pt, along: Pt, len: f32, width: f32, ink: Ink) {
+    let base = pt(tip.x - along.x * len, tip.y - along.y * len)
+    let (nx, ny) = (0.0 - along.y * width / 2.0, along.x * width / 2.0)
+    let points: Vec<Pt> = [tip, pt(base.x + nx, base.y + ny), pt(base.x - nx, base.y - ny)]
+    for p in points { c.reach(p.x, p.y, 0.0) }
+    c.marks.push(.Fill { points, ink })
+}
+
+pub fn Canvas.line(mut c: Canvas, from: Pt, to: Pt, pen: Pen) {
+    c.reach(from.x, from.y, pen.width / 2.0)
+    c.reach(to.x, to.y, pen.width / 2.0)
+    c.marks.push(.Line { from, to, pen })
+}
+
+/// The points of an ellipse's arc from `a0` to `a1` degrees, clockwise from three o'clock.
+pub fn arc(c: Pt, rx: f32, ry: f32, a0: f32, a1: f32, steps: u64) -> Vec<Pt> {
+    let out: Vec<Pt> = []
+    for i in 0..steps + 1 {
+        let (sin, cos) = std.f32.sin_cos((a0 + (a1 - a0) * i.to_f32() / steps.to_f32()) * std.f32.PI / 180.0)
+        out.push(pt(c.x + rx * cos, c.y + ry * sin))
+    }
+    out
+}
+
+/// Lines from each point to the next.
+pub fn Canvas.path(mut c: Canvas, points: [Pt], closed: bool, pen: Pen) {
+    for i in 1..points.len { c.line(points[i - 1], points[i], pen) }
+    if closed && points.len > 2 { c.line(points[points.len - 1], points[0], pen) }
+}
+
+pub fn Canvas.curve(mut c: Canvas, from: Pt, a: Pt, b: Pt, to: Pt, pen: Pen) {
+    c.reach(from.x, from.y, pen.width / 2.0)
+    c.reach(to.x, to.y, pen.width / 2.0)
+    c.marks.push(.Curve { from, a, b, to, pen })
+}
+
+/// Puts `m` with its top left corner at `x`, `y`, each line to its side.
+pub fn Canvas.words(mut c: Canvas, m: Words, x: f32, y: f32, of: Type, ink: Ink, align: Align) {
+    if m.lines.is_empty() { return }
+    c.reach(x, y, 0.0)
+    c.reach(x + m.w, y + m.h, 0.0)
+    let base = y + of.font.baseline(of.line)
+    for i in 0..m.lines.len() {
+        let free = m.w - m.widths[i]
+        let x = x + (match align {
+            .Left => 0.0
+            .Middle => free / 2.0
+            .Right => free
+        })
+        if m.widths[i] > 0.0 { c.marks.push(.Label { text: m.lines[i].clone(), x, y: base + i.to_f32() * of.line, w: m.widths[i], font: of.font, ink }) }
+    }
+}
+
+/// Puts `m` around the middle at `x`, `y`.
+pub fn Canvas.words_at(mut c: Canvas, m: Words, x: f32, y: f32, of: Type, ink: Ink) {
+    c.words(m, x - m.w / 2.0, y - m.h / 2.0, of, ink, .Middle)
+}
+
+/// `text` on as many lines as it takes to be no wider than `most`.
+pub fn wrap(text: str, of: Type, most: f32, mut ruler: page.Ruler) -> Words needs { page.Type } {
+    let out = Words {}
+    if text.is_empty() { return out }
+    for line in text.lines() { out.wrap_line(line, of, most, mut ruler) }
+    for w in out.widths { out.w = std.f32.max(out.w, w) }
+    out.h = out.lines.len().to_f32() * of.line
+    out
+}
+
+/// A diagram's usual label: wrapped at 200 points.
+pub fn measure(text: str, of: Type, mut ruler: page.Ruler) -> Words needs { page.Type } { wrap(text, of, 200.0, mut ruler) }
+
+fn Words.wrap_line(mut m: Words, line: str, of: Type, most: f32, mut ruler: page.Ruler) needs { page.Type } {
+    let whole = ruler.width(line, of.font)
+    if whole <= most {
+        m.lines.push(line.clone())
+        m.widths.push(whole)
+        return
+    }
+    let row = ""
+    for word in line.split_whitespace() {
+        let longer = if row.is_empty() { word.clone() } else { "$row $word" }
+        if ruler.width(longer, of.font) <= most {
+            row = longer
+            continue
+        }
+        if !row.is_empty() { m.put(row, ruler.width(row, of.font)) }
+        // A word wider than the room breaks where it must.
+        row = ""
+        let at: u64 = 0
+        while at < word.len() {
+            let next = std.text.next_grapheme(word, at)
+            let more = "$row${word[at..next]}"
+            if !row.is_empty() && ruler.width(more, of.font) > most {
+                m.put(row, ruler.width(row, of.font))
+                row = word[at..next].clone()
+            } else { row = more }
+            at = next
+        }
+    }
+    if !row.is_empty() { m.put(row, ruler.width(row, of.font)) }
+}
+
+priv fn Words.put(mut m: Words, line: str, w: f32) {
+    m.lines.push(line.clone())
+    m.widths.push(w)
+}
+
+/// The drawing, its corner at zero, under its `title`. One wider than its page is scaled down, to
+/// [[LEAST]] and no further. Nothing, when nothing was drawn.
+pub fn Canvas.done(move c: Canvas, title: str, mut ruler: page.Ruler) -> Option<Drawing> needs { page.Type } {
+    if c.marks.is_empty() { return .None }
+    let (w, h) = (c.hi.x - c.lo.x, c.hi.y - c.lo.y)
+    if !std.f32.is_finite(w) || !std.f32.is_finite(h) { return .None }
+    let scale: f32 = if w <= c.room { 1.0 } else { std.f32.max(c.room / w, LEAST) }
+    let out = Drawing { w: w * scale + 2.0, h: h * scale + 2.0 }
+    let of = Type { font: .{ face: .Strong, size: 14.0 * c.size + 1.0 }, line: 19.0 * c.size + 2.0 }
+    let head = if title.trim().is_empty() { Words {} } else { measure(title, of, mut ruler) }
+    let top: f32 = if head.is_empty() { 0.0 } else { head.h + TITLE_GAP }
+    // The title and the drawing are centred on each other.
+    let wide = std.f32.max(out.w, if head.is_empty() { 0.0 } else { head.w + 2.0 })
+    let by = pt((wide - out.w) / 2.0 + 1.0 - c.lo.x * scale, top + 1.0 - c.lo.y * scale)
+    out.w = wide
+    out.h += top
+    if !head.is_empty() {
+        let over = Canvas { room: c.room, size: c.size }
+        over.words(head, (wide - head.w) / 2.0, 0.0, of, .Text, .Middle)
+        out.marks = over.marks
+    }
+    for m in c.marks { out.marks.push(m.placed(scale, by)) }
+    .Some(out)
+}
+
+/// `p` scaled, then moved.
+fn Pt.placed(p: Pt, k: f32, by: Pt) -> Pt { pt(p.x * k + by.x, p.y * k + by.y) }
+
+fn Mark.placed(m: Mark, k: f32, by: Pt) -> Mark {
+    match m {
+        .Card { x, y, w, h, radius, fill, edge } => {
+            let edge: Option<Pen> = if edge is .Some(e) { .Some(e.scaled(k)) } else { .None }
+            .Card { x: x * k + by.x, y: y * k + by.y, w: w * k, h: h * k, radius: radius * k, fill, edge }
+        }
+        .Fill { points, ink } => .Fill { points: [p.placed(k, by) for p in points], ink }
+        .Line { from, to, pen } => .Line { from: from.placed(k, by), to: to.placed(k, by), pen: pen.scaled(k) }
+        .Curve { from, a, b, to, pen } => .Curve { from: from.placed(k, by), a: a.placed(k, by), b: b.placed(k, by), to: to.placed(k, by), pen: pen.scaled(k) }
+        .Label { text, x, y, w, font, ink } => .Label { text: text.clone(), x: x * k + by.x, y: y * k + by.y, w: w * k, font: .{ size: font.size * k, ..font }, ink }
+    }
+}
+
+fn Pen.scaled(p: Pen, k: f32) -> Pen { Pen { width: p.width * k, dash: p.dash * k, gap: p.gap * k, ..p } }
+
+/// Which sides of the `n`th triangle of a fill (first to second point, second to third, third to
+/// first) the triangle before or after it shares: painted without their soft edge, a fan or a
+/// band of triangles is one shape, with no seams.
+pub fn inner_sides(points: [Pt], n: u64) -> [bool; 3] {
+    let count = points.len / 3
+    let out: [bool; 3] = [false, false, false]
+    if count < 2 || n >= count { return out }
+    for k in 0..3 {
+        let (a, b) = (points[3 * n + k], points[3 * n + (k + 1) % 3])
+        for other in [(n + 1) % count, (n + count - 1) % count] {
+            for j in 0..3 {
+                let (p, q) = (points[3 * other + j], points[3 * other + (j + 1) % 3])
+                if (p == a && q == b) || (p == b && q == a) { out[k] = true }
+            }
+        }
+    }
+    out
+}

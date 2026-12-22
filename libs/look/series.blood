@@ -1,0 +1,44 @@
+/// The colours of charts, after Rune's (`rune-mermaid`'s `src/chart/mod.rs`): one hue for each
+/// series, as a solid, as a quiet fill for boxes that hold text, and as the line around one.
+///
+/// The Rust app draws its light theme's quiet fills as dark as the dark theme's, which leaves dark
+/// text on them unreadable; these are the light ones Rune means for it.
+namespace look
+
+/// Spread so neighbours never look alike.
+const HUES: [f32; 12] = [255.0, 25.0, 150.0, 70.0, 305.0, 195.0, 350.0, 110.0, 280.0, 170.0, 45.0, 225.0]
+
+priv fn hue(n: u64) -> f32 { HUES[n % HUES.len()] }
+
+/// A colour by its lightness, chroma and hue in degrees (Oklch).
+priv fn oklch(l: f32, c: f32, h: f32) -> ui.Color {
+    let (sin, cos) = std.f32.sin_cos(h * std.f32.PI / 180.0)
+    let (a, b) = (c * cos, c * sin)
+    let x = l + 0.396_337_78 * a + 0.215_803_76 * b
+    let y = l - 0.105_561_346 * a - 0.063_854_17 * b
+    let z = l - 0.089_484_18 * a - 1.291_485_5 * b
+    let (x, y, z) = (x * x * x, y * y * y, z * z * z)
+    ui.Color {
+        r: ui.clamp01(4.076_741_7 * x - 3.307_711_6 * y + 0.230_969_94 * z)
+        g: ui.clamp01(2.609_757_4 * y - 1.268_438 * x - 0.341_319_4 * z)
+        b: ui.clamp01(1.707_614_7 * z - 0.004_196_086_3 * x - 0.703_418_6 * y)
+        a: 1.0
+    }
+}
+
+pub fn Palette.series(p: Palette, n: u64, alpha: f32) -> ui.Color { p.faint(oklch(0.62, 0.12, hue(n)), alpha) }
+
+pub fn Palette.wash(p: Palette, n: u64, alpha: f32) -> ui.Color { p.faint(if p.dark { oklch(0.38, 0.07, hue(n)) } else { oklch(0.9, 0.05, hue(n)) }, alpha) }
+
+pub fn Palette.rim(p: Palette, n: u64, alpha: f32) -> ui.Color { p.faint(if p.dark { oklch(0.7, 0.12, hue(n)) } else { oklch(0.56, 0.13, hue(n)) }, alpha) }
+
+/// Text on a [[Palette.series]] colour.
+pub fn Palette.on_series(p: Palette, alpha: f32) -> ui.Color { p.faint(oklch(0.22, 0.01, 260.0), alpha) }
+
+/// A journey's face at `score`: green for 5, down to red for 1.
+pub fn Palette.mood(_p: Palette, score: f32) -> ui.Color { oklch(0.7, 0.14, 25.0 + (score - 1.0) / 4.0 * 125.0) }
+
+/// Its outline, eyes and mouth.
+pub fn Palette.features(p: Palette, alpha: f32) -> ui.Color { p.faint(oklch(0.25, 0.02, 60.0), alpha) }
+
+priv fn Palette.faint(p: Palette, c: ui.Color, alpha: f32) -> ui.Color { if alpha >= 1.0 { c } else { p.tint(c, alpha) } }

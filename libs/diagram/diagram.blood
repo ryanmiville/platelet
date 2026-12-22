@@ -21,9 +21,18 @@ pub enum Ink {
     Note
     /// The window's own colour, solid: a chip that hides the line under a label.
     Page
-    /// The `n`th colour of a chart (a pie's slices, a mindmap's branches), and its faint fill.
-    Series { n: u64 }
-    Wash { n: u64 }
+    /// The `n`th colour of a chart (a pie's slices, a mindmap's branches), its quiet fill, for
+    /// boxes that hold text, and the line around one.
+    Series { n: u64, alpha: f32 = 1.0 }
+    Wash { n: u64, alpha: f32 = 1.0 }
+    Rim { n: u64, alpha: f32 = 1.0 }
+    /// Text on a `Series` colour.
+    OnSeries { alpha: f32 = 1.0 }
+    /// The text's colour, faint: grid lines and shaded days.
+    Faint { alpha: f32 }
+    /// A journey's face, from 1 (red) to 5 (green), and its eyes and mouth.
+    Mood { score: f32 }
+    Features { alpha: f32 = 1.0 }
     /// A colour the diagram's author gave, `0xrrggbbaa`.
     Given { rgba: u32 }
 }
@@ -35,15 +44,18 @@ pub struct Pt { pub x: f32 = 0.0, pub y: f32 = 0.0 }
 pub struct Pen {
     pub ink: Ink = .Muted
     pub width: f32 = 1.5
-    /// One dash and its gap, in points; 0 is a solid line.
+    /// How long one dash is, in points; 0 is a solid line. Dashes have square ends.
     pub dash: f32 = 0.0
+    /// The gap after a dash, when it isn't as long.
+    pub gap: f32 = 0.0
 }
 
 /// One mark. They are painted in order, later ones over earlier ones.
 pub enum Mark {
     /// A rounded rectangle (a circle, when `radius` is half its side).
     Card { x: f32, y: f32, w: f32, h: f32, radius: f32, fill: Option<Ink>, edge: Option<Pen> }
-    /// A filled shape: every three points are a triangle.
+    /// A filled shape: every three points are a triangle, each beside the one before it
+    /// ([[inner_sides]]).
     Fill { points: Vec<Pt>, ink: Ink }
     Line { from: Pt, to: Pt, pen: Pen }
     /// A cubic curve.
@@ -72,6 +84,9 @@ pub const LEAST: f32 = 0.7
 /// Draws the source inside a ```` ```mermaid ```` fence, or nothing when it is of a kind that isn't
 /// known here or nothing of it reads: the editor then shows the source.
 pub fn draw(source: str, set: Setting, mut ruler: page.Ruler) -> Option<Drawing> needs { page.Type } {
-    let _ = source.len() + ruler.width(" ", .{ face: .Label, size: 14.0 * set.size }).to_u64()
-    .None
+    let s = diagram.source.read(source)
+    match s.kind {
+        "pie" => pie.draw(s, set, mut ruler)
+        _ => .None
+    }
 }
