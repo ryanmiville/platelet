@@ -41,8 +41,8 @@ impl EditorHost for App {
 /// The most pictures held between frames.
 const HELD_LIMIT: usize = 64;
 
-/// The file an image line's source names: a path from the notes folder (or absolute, or
-/// `file://`). URLs aren't fetched.
+/// The file an image line's source names: a path from the note's folder (the notes folder, or a
+/// Markdown file's own), or absolute, or `file://`. URLs aren't fetched.
 fn picture_path(s: &App, src: &str) -> Option<PathBuf> {
     let src = src.strip_prefix("file://").unwrap_or(src);
     if src.contains("://") {
@@ -50,16 +50,18 @@ fn picture_path(s: &App, src: &str) -> Option<PathBuf> {
     }
     let src = src.replace("%20", " ");
     let path = PathBuf::from(&src);
-    let path = if path.is_absolute() { path } else { s.core.store.dir().join(path) };
+    let folder = s.editor.doc().map_or_else(|| s.core.store.dir().to_path_buf(), |d| s.core.store.folder(&d.id));
+    let path = if path.is_absolute() { path } else { folder.join(path) };
     attach::image_ext(&path).map(|_| path)
 }
 
-/// Saves pasted pictures into the notes folder's `attachments/`: their paths from the folder.
+/// Saves pasted pictures into `attachments/` beside the open note: their paths from its folder.
 fn attach(s: &App, pasted: Pasted) -> Vec<String> {
     let store = &s.core.store;
+    let id = s.editor.doc().map(|d| d.id.clone()).unwrap_or_default();
     let saved = match pasted {
-        Pasted::Png(png) => vec![store.attach(&attach::pasted_name(rymi_platform::wall_ms(), "png"), &png)],
-        Pasted::Files(files) => files.iter().map(|f| store.attach_file(f)).collect(),
+        Pasted::Png(png) => vec![store.attach(&id, &attach::pasted_name(rymi_platform::wall_ms(), "png"), &png)],
+        Pasted::Files(files) => files.iter().map(|f| store.attach_file(&id, f)).collect(),
     };
     saved.into_iter().filter_map(|r| r.map_err(|e| eprintln!("rymi: {e}")).ok()).collect()
 }

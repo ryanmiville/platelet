@@ -42,7 +42,7 @@ pub fn send(s: &mut App, ev: Event, tx: &mut Tx) {
         for fx in queue {
             match fx {
                 Effect::Search(q) => {
-                    let found = s.core.store.search(&q).unwrap_or_default();
+                    let found = search(s, &q);
                     next.extend(step(&mut s.switcher, Event::Results(found)));
                 }
                 Effect::Open(id) => notes::open(s, &id, tx),
@@ -60,8 +60,15 @@ pub fn send(s: &mut App, ev: Event, tx: &mut Tx) {
 pub fn run_headless(s: &mut App, fx: Vec<Effect>) {
     for f in fx {
         if let Effect::Search(q) = f {
-            let found = s.core.store.search(&q).unwrap_or_default();
+            let found = search(s, &q);
             step(&mut s.switcher, Event::Results(found));
         }
     }
+}
+
+/// The notes matching `q`, then the recent Markdown files from outside the notes folder that do.
+fn search(s: &App, q: &str) -> Vec<rymi_notes::Summary> {
+    let mut found = s.core.store.search(q).unwrap_or_default();
+    found.extend(rymi_notes::store::files(&s.core.prefs.recent_files, q));
+    found
 }

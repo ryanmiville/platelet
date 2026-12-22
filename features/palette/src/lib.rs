@@ -79,6 +79,8 @@ pub enum Folder {
 pub struct Showing {
     /// The open note's title.
     pub note: Option<String>,
+    /// The open note is a Markdown file outside the notes folder: rymi doesn't rename or delete it.
+    pub file: bool,
     pub on_line: Option<OnLine>,
     pub theme: Appearance,
     pub text_size: TextSize,
@@ -128,13 +130,17 @@ pub fn actions(now: &Showing) -> Vec<Item> {
     out.push(item("Notes", Action::New, "New Note", icons::PLUS, Keys::Fixed("⌘N"), "create add"));
     out.push(item("Notes", Action::Find, "Find Note…", icons::SEARCH, Keys::Fixed("⌘P"), "search open switch browse list"));
     if now.note.is_some() {
-        out.push(item("Notes", Action::Rename, "Rename Note…", icons::PENCIL, Keys::None, "title name"));
+        if !now.file {
+            out.push(item("Notes", Action::Rename, "Rename Note…", icons::PENCIL, Keys::None, "title name"));
+        }
         out.push(item("Notes", Action::FindInNote, "Find in Note", icons::FIND_TEXT, Keys::Fixed("/"), "search text"));
         out.push(item("Notes", Action::Copy, "Copy Note as Markdown", icons::COPY, Keys::None, "clipboard export share"));
         out.push(item("Notes", Action::Attach, "Add Image…", icons::IMAGE, Keys::None, "attach insert picture photo screenshot file"));
         out.push(item("Notes", Action::Undo, "Undo", icons::UNDO, Keys::Fixed("u"), "revert back"));
         out.push(item("Notes", Action::Redo, "Redo", icons::REDO, Keys::Fixed("⌃r"), "again"));
-        out.push(item("Notes", Action::Delete, "Delete Note…", icons::TRASH, Keys::Accelerator(now.delete_hotkey.clone()), "remove trash"));
+        if !now.file {
+            out.push(item("Notes", Action::Delete, "Delete Note…", icons::TRASH, Keys::Accelerator(now.delete_hotkey.clone()), "remove trash"));
+        }
     }
     out.push(item("Notes Folder", Action::ShowFolder, "Show Notes Folder", icons::FOLDER, Keys::None, "finder files reveal markdown open"));
     if now.folder != Folder::Fixed {

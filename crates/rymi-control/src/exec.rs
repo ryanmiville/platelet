@@ -153,7 +153,7 @@ pub fn answer(cx: &mut Ctx, prefs: &mut Prefs, command: &Command) -> Option<Repl
         }),
         Command::Append { note, text } => with_change(cx, active, note.as_deref(), "appended to", |_, now| Ok(appended(now, text))),
         Command::Attach { note, path } => match with_note(store, active, note.as_deref(), |id| Ok(Reply::ok(id))) {
-            Reply::Ok { message: id } => match store.attach_file(std::path::Path::new(path)) {
+            Reply::Ok { message: id } => match store.attach_file(&id, std::path::Path::new(path)) {
                 Ok(rel) => with_change(cx, active, Some(&id), &format!("attached {rel} to"), |_, now| Ok(appended(now, &rymi_notes::attach::line(&rel)))),
                 Err(e) => e.into(),
             },

@@ -204,9 +204,41 @@ pub fn parse(args: &[String]) -> Result<Option<Parsed>, String> {
         },
         "config" => Command::Config,
         "set" => Command::Set { setting: setting(&words)? },
+        // `rymi ~/code/app/README.md`: open a Markdown file where it is.
+        file if rymi_notes::store::looks_like_file(file) && words.is_empty() => Command::Open { note: file.to_owned() },
         other => return Err(format!("unknown command “{other}”: `rymi help` lists them")),
     };
+    let mut command = command;
+    absolute_files(&mut command);
     Ok(Some(Parsed { command, json, by, wait }))
+}
+
+/// A note typed as a path to a Markdown file (`~/x.md`, `./plan.md`) becomes its absolute path,
+/// which is how the app and `exec` name a file outside the notes folder.
+fn absolute_files(command: &mut Command) {
+    let note = match command {
+        Command::Open { note } => Some(note),
+        Command::Read { note }
+        | Command::Write { note, .. }
+        | Command::Edit { note, .. }
+        | Command::Changes { note }
+        | Command::Watch { note, .. }
+        | Command::Append { note, .. }
+        | Command::Attach { note, .. }
+        | Command::Rename { note, .. }
+        | Command::Delete { note }
+        | Command::Tasks { note }
+        | Command::Task { note, .. } => note.as_mut(),
+        _ => None,
+    };
+    if let Some(note) = note
+        && rymi_notes::store::looks_like_file(note)
+    {
+        let path = rymi_platform::expand_path(note.trim());
+        // One file, one id: `./a.md`, `../x/a.md` and a symlinked folder all name the same.
+        let real = path.canonicalize().ok().or_else(|| Some(path.parent()?.canonicalize().ok()?.join(path.file_name()?)));
+        *note = real.unwrap_or(path).display().to_string();
+    }
 }
 
 /// `rymi set <setting> <value…>`'s words as a [`Setting`].
@@ -233,7 +265,7 @@ pub fn help(version: &str) -> String {
     for r in COMMANDS {
         out.push_str(&format!("  {:width$}  {}\n", r.usage, r.summary));
     }
-    out.push_str("\nA note is named by its id (file name), its title, or a search that finds only it.\nEnvironment: RYMI_HOME (all state), RYMI_NOTES_DIR (the notes folder).\n");
+    out.push_str("\nA note is named by its id (file name), its title, or a search that finds only it; a path to a\nMarkdown file (`~/code/app/README.md`) names that file, edited where it is. `rymi <file.md>` opens it.\nEnvironment: RYMI_HOME (all state), RYMI_NOTES_DIR (the notes folder).\n");
     out
 }
 
@@ -299,13 +331,20 @@ pub fn watch(note: Option<String>, since: Option<String>, wait: std::time::Durat
 /// Sends `command` to the app, or answers it here when the app is closed and it can be.
 pub fn dispatch(command: Command, by: Option<&str>, paths: &Paths) -> Reply {
     let socket = transport::socket_path(&paths.data);
+    if let Command::Open { note } = &command
+        && rymi_notes::store::is_file_id(note)
+        && let Err(e) = touch(note)
+    {
+        return e;
+    }
     let reply = transport::send_as(&socket, command.clone(), by.map(str::to_owned));
     match reply {
         Reply::Error { code: ErrorCode::NotRunning, .. } => {}
         other => return other,
     }
     match command {
-        Command::Show | Command::Toggle => return start_app(&socket),
+        Command::Show | Command::Toggle => return start_app(&socket, Command::Show),
+        Command::Open { .. } => return start_app(&socket, command),
         ref c if c.needs_app() => return Reply::error(ErrorCode::NotRunning, "rymi isn't running: `rymi show` starts it"),
         _ => {}
     }
@@ -329,9 +368,22 @@ fn local(command: &Command, by: Option<&str>, paths: &Paths) -> Reply {
     reply
 }
 
-/// Starts the app in the background, then asks it to show its window once it listens: on macOS it
-/// starts hidden, waiting for the hotkey.
-fn start_app(socket: &std::path::Path) -> Reply {
+/// A Markdown file named to open that doesn't exist yet is made, empty, as an editor would make
+/// it on saving (its folder must exist).
+fn touch(path: &str) -> Result<(), Reply> {
+    let p = std::path::Path::new(path);
+    if p.exists() {
+        return Ok(());
+    }
+    match p.parent() {
+        Some(dir) if dir.is_dir() => std::fs::write(p, "").map_err(|e| Reply::error(ErrorCode::Failed, format!("can't create {path}: {e}"))),
+        _ => Err(Reply::error(ErrorCode::NotFound, format!("{path}: no such folder"))),
+    }
+}
+
+/// Starts the app in the background, then sends it `then` (showing its window) once it listens:
+/// on macOS it starts hidden, waiting for the hotkey.
+fn start_app(socket: &std::path::Path, then: Command) -> Reply {
     let exe = match std::env::current_exe() {
         Ok(e) => e,
         Err(e) => return Reply::error(ErrorCode::Failed, format!("can't find rymi's binary: {e}")),
@@ -342,10 +394,11 @@ fn start_app(socket: &std::path::Path) -> Reply {
     }
     let deadline = std::time::Instant::now() + transport::REPLY_TIMEOUT;
     loop {
-        match transport::send(socket, Command::Show) {
+        match transport::send(socket, then.clone()) {
             Reply::Error { code: ErrorCode::NotRunning, .. } if std::time::Instant::now() < deadline => std::thread::sleep(std::time::Duration::from_millis(20)),
             Reply::Error { code: ErrorCode::NotRunning, .. } => return Reply::error(ErrorCode::Timeout, "started rymi, but it isn't answering"),
             reply if reply.is_error() => return reply,
+            Reply::Ok { message } if matches!(then, Command::Open { .. }) => return Reply::ok(format!("started rymi, {message}")),
             _ => return Reply::ok("started rymi"),
         }
     }

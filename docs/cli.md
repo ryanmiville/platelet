@@ -25,7 +25,7 @@ Agents work with rymi through its MCP server (`rymi mcp`, set up with `rymi agen
 | `rymi watch [--note <note>] [--since <version>] [--timeout <seconds>]` | Waits until a note changes from a version (the one it has now by default), then prints it. Exits 1 when the time runs out (60 s by default). | `rymi watch --note Groceries --timeout 30` | no | reads |
 | `rymi agent` | How to connect an AI agent: the MCP server's setup for Claude Code, OpenCode and other MCP clients. | `rymi agent` | no |  |
 | `rymi mcp [--as <name>]` | The MCP server for agents, on stdin and stdout: reading, searching, creating and editing notes alongside you. It never drives the window. `--as` names the agent (else the client's own name). | `rymi mcp` | no |  |
-| `rymi open <note…>` | Shows a note in the window. | `rymi open Groceries` | yes |  |
+| `rymi open <note…\|file.md>` | Shows a note in the window, starting rymi if it isn't running. A Markdown file anywhere (`rymi ~/code/app/README.md` for short) opens where it is: saved in place, not added to your notes, never renamed or deleted by rymi, its pictures in `attachments/` beside it. A file that doesn't exist yet is made. | `rymi open ~/code/app/PLAN.md` | yes |  |
 | `rymi rename [--note <note>] <title…>` | Renames a note (its file). | `rymi rename --note Untitled "Weekend plans"` | no |  |
 | `rymi delete [note…]` | Moves a note to the trash (the notes folder's .trash/). Doesn't ask first, as the window does. | `rymi delete Groceries` | no |  |
 | `rymi tasks [note…]` | Lists a note's task items, numbered. | `rymi tasks Groceries` | no | reads |

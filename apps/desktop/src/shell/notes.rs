@@ -23,7 +23,7 @@ const WELCOME_PICTURE: &[u8] = include_bytes!("welcome.svg");
 pub fn start(s: &mut App) {
     if !s.core.store.dir().exists() {
         // The picture first: the note is drawn as soon as it exists.
-        if let Err(e) = s.core.store.attach("welcome.svg", WELCOME_PICTURE) {
+        if let Err(e) = s.core.store.attach("", "welcome.svg", WELCOME_PICTURE) {
             eprintln!("rymi: {e}");
         }
         match s.core.store.create(Some("Welcome to rymi"), WELCOME) {
@@ -75,7 +75,7 @@ pub fn refresh(s: &mut App, tx: Option<&mut Tx>) {
 /// Shows the note `id`.
 pub fn open(s: &mut App, id: &str, tx: &mut Tx) {
     let mut p = s.core.prefs.clone();
-    p.active = Some(id.to_owned());
+    p.show(id);
     s.core.set_prefs(p);
     refresh(s, Some(tx));
 }
@@ -131,7 +131,8 @@ pub fn outside(s: &mut App, id: &str, text: String, tx: &mut Tx) {
     match merge::merge(&doc.saved, s.editor.text(), &text) {
         Ok(splices) => editor::send(s, Event::Outside { splices, by: None }, Some(tx)),
         Err(merge::Clash) => {
-            let kept = s.core.store.dir().join(".trash").join(format!("{id} (changed outside, {}).md", rymi_platform::wall_ms()));
+            let name = rymi_notes::title::display(id, "").replace('/', " ");
+            let kept = s.core.store.dir().join(".trash").join(format!("{name} (changed outside, {}).md", rymi_platform::wall_ms()));
             if std::fs::create_dir_all(kept.parent().unwrap_or(s.core.store.dir())).and_then(|()| std::fs::write(&kept, &text)).is_err() {
                 eprintln!("rymi: can't keep the outside change to {id}");
             }
@@ -163,5 +164,9 @@ pub fn ask_delete(s: &mut App, tx: &mut Tx) {
     }
     crate::surfaces::palette::send(s, rymi_feature_palette::Event::Close, tx);
     let Some((id, title)) = s.editor.doc().map(|d| (d.id.clone(), d.title.clone())) else { return };
+    // A Markdown file from outside the notes folder isn't rymi's to delete.
+    if rymi_notes::store::is_file_id(&id) {
+        return;
+    }
     crate::surfaces::confirm::send(s, rymi_feature_confirm::Event::Ask { id, title }, tx);
 }

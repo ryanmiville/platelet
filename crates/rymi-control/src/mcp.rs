@@ -57,7 +57,7 @@ struct Tool {
 }
 
 fn note_arg() -> Value {
-    json!({"type": "string", "description": "The note: its id, title, or a search that finds only it. Leave out for the note open in the user's window."})
+    json!({"type": "string", "description": "The note: its id, title, or a search that finds only it; or the absolute path of a Markdown file anywhere, to work on that file in place. Leave out for the note open in the user's window."})
 }
 
 fn schema(props: Value, required: &[&str]) -> Value {

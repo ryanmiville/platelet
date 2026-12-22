@@ -108,7 +108,7 @@ pub enum Command {
     /// Copies an image file into the notes folder's `attachments/` and adds its image line at
     /// the end of a note. `path` is absolute (the CLI makes it so).
     Attach { note: Option<String>, path: String },
-    /// Shows a note in the window.
+    /// Shows a note in the window: a note, or a Markdown file's absolute path (the CLI makes it so).
     Open { note: String },
     Rename { note: Option<String>, title: String },
     /// Moves a note to the trash (the notes folder's `.trash/`).

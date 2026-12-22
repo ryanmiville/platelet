@@ -126,7 +126,12 @@ pub struct Prefs {
     pub text_size: TextSize,
     /// Where the notes are, when not the default `<data>/notes` (`RYMI_NOTES_DIR` still wins).
     pub notes_folder: Option<PathBuf>,
+    /// Markdown files opened from outside the notes folder, most recent first (⌘P's Recent Files).
+    pub recent_files: Vec<NoteId>,
 }
+
+/// How many outside Markdown files ⌘P remembers.
+const RECENT_FILES: usize = 12;
 
 /// The hotkey a first run gets.
 pub const DEFAULT_HOTKEY: &str = "cmd+alt+n";
@@ -148,11 +153,21 @@ fn chord(typed: &str) -> Result<String, String> {
 
 impl Default for Prefs {
     fn default() -> Self {
-        Prefs { active: None, appearance: Appearance::System, hotkey: DEFAULT_HOTKEY.to_owned(), delete_hotkey: DEFAULT_DELETE_HOTKEY.to_owned(), text_size: TextSize::Default, notes_folder: None }
+        Prefs { active: None, appearance: Appearance::System, hotkey: DEFAULT_HOTKEY.to_owned(), delete_hotkey: DEFAULT_DELETE_HOTKEY.to_owned(), text_size: TextSize::Default, notes_folder: None, recent_files: Vec::new() }
     }
 }
 
 impl Prefs {
+    /// Shows `id`; a Markdown file outside the notes folder goes to the top of the recent files.
+    pub fn show(&mut self, id: &str) {
+        self.active = Some(id.to_owned());
+        if crate::store::is_file_id(id) {
+            self.recent_files.retain(|f| f != id);
+            self.recent_files.insert(0, id.to_owned());
+            self.recent_files.truncate(RECENT_FILES);
+        }
+    }
+
     /// Changes one setting; the words say what it is now. Only the shape is checked here (no
     /// Rune): the app says when the OS refuses a hotkey.
     pub fn apply(&mut self, setting: Setting) -> Result<String, String> {
