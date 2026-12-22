@@ -24,7 +24,7 @@ write. Built in Rust on [Rune](https://github.com/anomalyco/rune), in the same l
 | --- | --- |
 | `⌥⌘N` | Show or hide rymi from anywhere (`hotkey` in `prefs.json`) |
 | `↵` | On a task: check or uncheck it. On a link: open it (Normal mode) |
-| `⌘K` | Command palette: every action, by fuzzy search, with its shortcut |
+| `⌘K` | Command palette: every action (rename, copy, add an image, themes, settings, quit…), by fuzzy search, with its shortcut |
 | `⌘P` | Find a note (↑↓ ↵) |
 | `⌘N` | New note |
 | `⇧⌘⌫` | Delete the open note, or the one picked in `⌘P` (asks first; it goes to the notes folder's `.trash/`). Change it in Settings, or with `rymi set delete-hotkey` |

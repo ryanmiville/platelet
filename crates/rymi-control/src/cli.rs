@@ -115,6 +115,7 @@ pub fn parse(args: &[String]) -> Result<Option<Parsed>, String> {
         "show" => Command::Show,
         "hide" => Command::Hide,
         "toggle" => Command::Toggle,
+        "quit" => Command::Quit,
         "list" | "ls" => Command::List,
         "search" => Command::Search { query: rest(&words).ok_or("search for what?")? },
         "read" | "cat" => Command::Read { note: rest(&words) },

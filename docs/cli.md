@@ -10,6 +10,7 @@ Every action in the app is also a command, so anything a person can do an agent 
 | `rymi show` | Shows the notes window (starting rymi if it isn't running). | `rymi show` | yes |
 | `rymi hide` | Hides the window. | `rymi hide` | yes |
 | `rymi toggle` | Shows the window, or hides it if it shows: what the global hotkey does. Starts rymi if needed. | `rymi toggle` | yes |
+| `rymi quit` | Quits rymi (hiding it keeps the global hotkey working). | `rymi quit` | yes |
 | `rymi list` | Every note, most recently changed first. | `rymi list` | no |
 | `rymi search <query…>` | Notes whose title fuzzily matches, then notes whose text contains the query. | `rymi search groceries` | no |
 | `rymi read [note…]` | Prints a note's Markdown (the open note by default). | `rymi read Groceries` | no |

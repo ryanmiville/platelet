@@ -50,6 +50,10 @@ pub enum Event {
     Keys(Vec<Key>),
     /// Start typing at the cursor (a new note), whatever `i` is mapped to.
     Insert,
+    /// The note's file was renamed: the same text, cursor and undo history under a new name.
+    Renamed { id: NoteId },
+    /// A command from the palette, whatever its keys are mapped to.
+    Command(Command),
     /// ↵ in Normal mode on a task or a link ([`Editor::target`]): check the box, or open it.
     Activate,
     /// Input reached the editor (the frame's poll): save what changed.
@@ -61,6 +65,25 @@ pub enum Event {
     /// The pasted pictures are saved, at these paths from the notes folder: their image lines go
     /// under the cursor's line.
     Attached(Vec<String>),
+}
+
+/// What the palette runs in the editor: Vim's own keys, from any mode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Command {
+    /// `/`: search the note.
+    Find,
+    Undo,
+    Redo,
+}
+
+impl Command {
+    fn keys(self) -> &'static str {
+        match self {
+            Command::Find => "<Esc>/",
+            Command::Undo => "<Esc>u",
+            Command::Redo => "<Esc><C-r>",
+        }
+    }
 }
 
 /// Pictures from the clipboard.
@@ -158,7 +181,19 @@ pub fn step(e: &mut Editor, ev: Event) -> Vec<Effect> {
             e.field.set_text("");
             (Phase::Empty, vec![Effect::Blur])
         }
-        (Phase::Empty, Event::Summoned | Event::Keys(_) | Event::Insert | Event::Activate | Event::Typed | Event::Paste(_) | Event::Attached(_)) => (Phase::Empty, vec![]),
+        (Phase::Empty, Event::Summoned | Event::Renamed { .. } | Event::Command(_) | Event::Keys(_) | Event::Insert | Event::Activate | Event::Typed | Event::Paste(_) | Event::Attached(_)) => (Phase::Empty, vec![]),
+        (Phase::Open(mut doc), Event::Renamed { id }) => {
+            doc.title = title::display(&id, &doc.saved);
+            doc.id = id;
+            (Phase::Open(doc), vec![])
+        }
+        (Phase::Open(doc), Event::Command(c)) => {
+            for k in Key::parse(c.keys()) {
+                e.field.vim_mut().feed_builtin(k);
+            }
+            // No more keys: the feed draws the change and scrolls to the cursor.
+            (Phase::Open(doc), vec![Effect::Feed(vec![]), Effect::Focus(FIELD_KEY)])
+        }
         (Phase::Open(doc), Event::Summoned) => (Phase::Open(doc), vec![Effect::Focus(FIELD_KEY)]),
         (Phase::Open(doc), Event::Paste(p)) => (Phase::Open(doc), vec![Effect::Attach(p)]),
         (Phase::Open(doc), Event::Attached(paths)) => {

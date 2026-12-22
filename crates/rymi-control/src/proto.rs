@@ -64,6 +64,8 @@ pub enum Command {
     Hide,
     /// Shows the window, or hides it if it shows (the global hotkey).
     Toggle,
+    /// Closes the app.
+    Quit,
     /// Every note, most recently changed first.
     List,
     Search { query: String },
@@ -111,7 +113,7 @@ pub enum Command {
 impl Command {
     /// Whether only the running app can answer (it is about the window).
     pub fn needs_app(&self) -> bool {
-        matches!(self, Command::Status | Command::Show | Command::Hide | Command::Toggle | Command::Open { .. } | Command::Keys { .. } | Command::Browse { .. } | Command::CloseBrowser | Command::Palette { .. } | Command::ClosePalette | Command::Settings { .. })
+        matches!(self, Command::Status | Command::Show | Command::Hide | Command::Quit | Command::Toggle | Command::Open { .. } | Command::Keys { .. } | Command::Browse { .. } | Command::CloseBrowser | Command::Palette { .. } | Command::ClosePalette | Command::Settings { .. })
     }
 
     pub fn timeout(&self) -> Duration {

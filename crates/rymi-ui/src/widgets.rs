@@ -150,14 +150,19 @@ pub fn under_header(key: &str, veil: El, pop: El) -> El {
     el().key(key).pin(edge, edge, edge, edge).child(veil).child(row().w_full().pt(metrics::HEADER_HEIGHT + 8.0).justify_center().items_start().child(pop))
 }
 
-/// A popover's search field with its magnifier.
-pub fn search_bar(field: El, p: &Palette) -> El {
-    row().h(50.0).px(14.0).gap(10.0).center_y().child(icons::draw(icons::SEARCH, 18.0, p.secondary_text)).child(field)
+/// A popover's field with its icon.
+pub fn field_bar(icon: &'static rune::Icon, field: El, p: &Palette) -> El {
+    row().h(50.0).px(14.0).gap(10.0).center_y().child(icons::draw(icon, 18.0, p.secondary_text)).child(field)
 }
 
 /// A popover's scrolling rows.
 pub fn popover_list(list: El) -> El {
     col().w_full().max_h(metrics::SWITCHER_LIST_MAX).clip_rounded(0.0).scroll(rune::ScrollSpec::default()).child(list)
+}
+
+/// A popover's foot, for its [`foot_hint`]s.
+pub fn popover_foot() -> El {
+    row().w_full().h(36.0).px(8.0).gap(6.0).center_y()
 }
 
 /// A hint at a popover's foot: what a key does there, clickable like the action bar's.

@@ -31,6 +31,10 @@ const SCENES: &[Scene] = &[
         s.core.prefs.appearance = rymi_notes::Appearance::Light;
         crate::surfaces::palette::preview(s, "");
     }),
+    ("rename", |s| {
+        let ev = rymi_feature_palette::Event::Rename { id: "Welcome to rymi".into(), title: "Welcome to rymi".into() };
+        rymi_feature_palette::step(&mut s.palette, ev);
+    }),
     // The question before a note is deleted.
     ("delete", |s| s.confirm = rymi_feature_confirm::Phase::Asking { id: "Welcome to rymi".into(), title: "Welcome to rymi".into() }),
     ("light", |s| s.core.prefs.appearance = rymi_notes::Appearance::Light),

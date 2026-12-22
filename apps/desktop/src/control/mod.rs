@@ -168,6 +168,10 @@ pub fn answer(s: &mut App, command: Command, tx: &mut Tx) -> Reply {
             palette::send(s, rymi_feature_palette::Event::Close, tx);
             Reply::ok("closed")
         }
+        Command::Quit => {
+            tx.quit();
+            Reply::ok("quitting")
+        }
         Command::Settings { tab } => {
             let tab = tab.map(|t| match t {
                 SettingsTab::General => rymi_feature_settings::Tab::General,

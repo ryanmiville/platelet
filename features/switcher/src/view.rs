@@ -1,6 +1,6 @@
 //! The switcher's popover: the search field, then the notes as Rycast's rows.
 
-use rune::{El, Key, KeyEvent, Tx, col, row, spacer, text_input};
+use rune::{El, Key, KeyEvent, Tx, col, spacer, text_input};
 use rymi_ui::{form, icons, metrics, type_, widgets};
 
 use crate::{Event, Phase, QUERY_KEY, SwitcherHost, ago, row_key};
@@ -34,15 +34,10 @@ pub fn view<S: SwitcherHost + 'static>(s: &S) -> Option<El> {
             list = list.child(r);
         }
     }
-    let mut pop = widgets::popover("switcher", metrics::SWITCHER_WIDTH, &p).child(widgets::search_bar(field, &p)).child(widgets::rule(&p)).child(widgets::popover_list(list));
+    let mut pop = widgets::popover("switcher", metrics::SWITCHER_WIDTH, &p).child(widgets::field_bar(icons::SEARCH, field, &p)).child(widgets::rule(&p)).child(widgets::popover_list(list));
     if !results.is_empty() {
-        let hints = row()
+        let hints = widgets::popover_foot()
             .key("switcher-foot")
-            .w_full()
-            .h(36.0)
-            .px(8.0)
-            .gap(6.0)
-            .center_y()
             .child(spacer())
             .child(widgets::foot_hint("switcher-open", "Open", widgets::keys("↵", &p), &p).on_press(|s: &mut S, tx: &mut Tx| s.send_switcher(Event::Submit, tx)))
             .child(widgets::foot_hint("switcher-delete", "Delete", form::accelerator_keys(s.delete_hotkey(), &p), &p).on_press(|s: &mut S, tx: &mut Tx| s.send_switcher(Event::Delete, tx)));

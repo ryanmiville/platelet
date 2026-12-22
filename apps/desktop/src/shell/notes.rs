@@ -61,7 +61,11 @@ pub fn refresh(s: &mut App, tx: Option<&mut Tx>) {
         }
     };
     let same = s.editor.doc().is_some_and(|d| d.id == id && d.saved == text);
-    if !same {
+    // The open note's file was renamed: keep the cursor and the undo history.
+    let renamed = s.editor.doc().is_some_and(|d| d.id != id && d.saved == text && !s.core.store.exists(&d.id));
+    if renamed {
+        editor::send(s, Event::Renamed { id }, tx);
+    } else if !same {
         editor::send(s, Event::Load { id, text }, tx);
     }
 }
