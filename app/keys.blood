@@ -86,7 +86,7 @@ priv fn App.chord(mut a: App, key: ui.KeyIn, m: ui.Mods) -> bool needs { Ground 
         // Off a Mac ⌘ is Ctrl, and Ctrl-W deletes a word in Vim's Insert mode: there it's Vim's.
         'w' if mac || !a.editor.vim.engine.mode.is_typing() => a.summon(.Hide)
         // A Mac's text chords, in the note: off it Ctrl is Vim's.
-        'v' if mac && !popover => if vim.Clipboard.read() is .Some(text) { a.send(.Paste { text }) }
+        'v' if (mac || a.editor.vim.engine.mode.is_typing()) && !popover => a.paste()
         'c' if mac && !popover => a.copy_selection()
         'x' if mac && !popover => {
             a.copy_selection()
@@ -97,6 +97,16 @@ priv fn App.chord(mut a: App, key: ui.KeyIn, m: ui.Mods) -> bool needs { Ground 
         _ => return false
     }
     true
+}
+
+/// Pictures on the clipboard are saved beside the note and shown under the cursor; text goes in as
+/// it is.
+priv fn App.paste(mut a: App) needs { Ground } {
+    match Desk.clipped() {
+        .Files { paths } => a.attach_files(paths)
+        .Png { bytes } => a.paste_picture(bytes)
+        .Nothing => if vim.Clipboard.read() is .Some(text) { a.send(.Paste { text }) }
+    }
 }
 
 priv fn bare(m: ui.Mods) -> bool { !m.cmd && !m.opt && !m.ctrl && !m.shift }

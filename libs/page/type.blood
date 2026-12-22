@@ -5,7 +5,17 @@
 namespace page
 
 @derive(Copy, Eq, Show)
-pub enum Face { Text, Label, Strong, Slant, StrongSlant, Mono }
+pub enum Face {
+    Text
+    Label
+    Strong
+    Slant
+    StrongSlant
+    Mono
+    /// The text's, its digits all one width, so numbers line up down a table's column.
+    Figures
+    StrongFigures
+}
 
 @derive(Copy, Eq, Show)
 pub struct Font { pub face: Face, pub size: f32 }

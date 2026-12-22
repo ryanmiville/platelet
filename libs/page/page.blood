@@ -253,7 +253,7 @@ priv fn Set.styled(s: Set, at: notes.Span, kind: notes.live.Line, live: notes.li
         i += 1
     }
     if kind is .Code && s.ink < inks.len && inks[s.ink].at.contains(at.from) { ink = .Token { kind: inks[s.ink].token } }
-    let face: Face = if pill || kind is .Code { .Mono } else if bold && italic { .StrongSlant } else if bold { .Strong } else if italic { .Slant } else { .Text }
+    let face: Face = if pill || kind is .Code { .Mono } else if bold && italic { .StrongSlant } else if bold { if s.cell { .StrongFigures } else { .Strong } } else if italic { .Slant } else if s.cell { .Figures } else { .Text }
     Run { at, font: Font { face, size: if pill && s.cell { size * 0.9 } else { size } }, ink, strike, pill, pad: if pill && s.cell { PILL_PAD } else { 0.0 } }
 }
 

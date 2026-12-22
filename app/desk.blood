@@ -9,6 +9,15 @@ pub enum Picking {
     Folder { from: str }
 }
 
+/// Pictures on the clipboard.
+pub enum Clipped {
+    /// None there: whatever else is pastes as text.
+    Nothing
+    /// Image files copied in a file manager.
+    Files { paths: Vec<str> }
+    Png { bytes: Vec<u8> }
+}
+
 pub service Desk {
     /// Shows the window, in front and with the keyboard, or hides it.
     fn show(on: bool)
@@ -16,6 +25,8 @@ pub service Desk {
     fn open(what: str)
     /// The system's own file picker: what was picked, nothing when it was closed.
     fn pick(what: Picking) -> Vec<str>
+    /// The pictures on the clipboard.
+    fn clipped() -> Clipped
 }
 
 /// Nothing to ask.
@@ -23,28 +34,56 @@ pub layer Desk.Quiet: Desk {
     fn show(_on: bool) {}
     fn open(_what: str) {}
     fn pick(_what: Picking) -> Vec<str> { [] }
+    fn clipped() -> Clipped { .Nothing }
 }
 
-/// The real one: `host` is the window.
-pub layer Desk.Window(host: u64): Desk needs { ui.WindowHost, std.sys.Process, std.Log } {
+/// The real one: `host` is the window. What AppKit has, a Mac's own; elsewhere the desktop's
+/// helper programs, where they are installed.
+pub layer Desk.Window(host: u64): Desk needs { ui.WindowHost, ui.desktop.Host, std.sys.Process, std.Log } {
     fn show(on: bool) { let _ = ui.WindowHost.set_visible(host, if on { 1 } else { 0 }) }
-    fn open(what: str) {
-        let opener = if std.os.target() is .MacOs { "/usr/bin/open" } else { "xdg-open" }
-        try { let _ = std.sys.Process.run(std.sys.argv_command([opener, what.clone()]))? } catch { _ => std.Log.warn("can't open $what") }
-    }
+    fn open(what: str) { run([if std.os.target() is .MacOs { "/usr/bin/open" } else { "xdg-open" }, what.clone()]) }
     fn pick(what: Picking) -> Vec<str> {
-        // Off a Mac, the desktop's own picker where there is one.
-        let ask: Vec<str> = match what {
-            .Images => ["zenity", "--file-selection", "--multiple", "--separator=\n", "--title=Add Images", "--file-filter=Images | *.png *.jpg *.jpeg *.gif *.webp *.svg"]
-            .Folder { from } => ["zenity", "--file-selection", "--directory", "--title=Choose a Notes Folder", "--filename=$from/"]
+        let ask: ui.desktop.OpenFileOptions = match what {
+            .Images => .{ title: .Some("Add Images"), prompt: .Some("Add"), allows_multiple: true, allowed_extensions: ["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"] }
+            .Folder { from } => .{ title: .Some("Choose a Notes Folder"), prompt: .Some("Choose"), directory: .Some(from.clone()), can_choose_files: false, can_choose_directories: true }
         }
-        let out: Vec<str> = []
-        try {
-            let ran = std.sys.Process.run(std.sys.argv_command(ask))?
-            for l in std.text.from_utf8_lossy(ran.stdout).split("\n") { if !l.is_empty() { out.push(l.clone()) } }
-        } catch { _ => std.Log.warn("no file picker here: use `${control.PROGRAM} attach` or `${control.PROGRAM} set notes-folder`") }
-        out
+        try { ui.desktop.open_files(ask)? ?? [] } catch { _ => zenity(what) }
     }
+    fn clipped() -> Clipped {
+        let files = try { pictures_in(ui.desktop.clipboard_read_files()?) } catch { _ => [] }
+        if !files.is_empty() { return .Files { paths: files } }
+        let png: Option<Vec<u8>> = try { ui.desktop.clipboard_read_png()? } catch { _ => xclip() }
+        if move png is .Some(bytes) { .Png { bytes } } else { .Nothing }
+    }
+}
+
+priv fn zenity(what: Picking) -> Vec<str> needs { std.sys.Process, std.Log } {
+    let ask: Vec<str> = match what {
+        .Images => ["zenity", "--file-selection", "--multiple", "--separator=\n", "--title=Add Images", "--file-filter=Images | *.png *.jpg *.jpeg *.gif *.webp *.svg"]
+        .Folder { from } => ["zenity", "--file-selection", "--directory", "--title=Choose a Notes Folder", "--filename=$from/"]
+    }
+    let out: Vec<str> = []
+    try {
+        let ran = std.sys.Process.run(std.sys.argv_command(ask))?
+        for l in std.text.from_utf8_lossy(ran.stdout).split("\n") { if !l.is_empty() { out.push(l.clone()) } }
+    } catch { _ => std.Log.warn("no file picker here: use `${control.PROGRAM} attach` or `${control.PROGRAM} set notes-folder`") }
+    out
+}
+
+/// The picture an X11 clipboard holds.
+priv fn xclip() -> Option<Vec<u8>> needs { std.sys.Process } {
+    let ran = try { std.sys.run_bytes(std.sys.argv_command(["xclip", "-selection", "clipboard", "-t", "image/png", "-o"]), 64_000_000)? } catch { _ => return .None }
+    if ran.stdout.is_empty() { .None } else { .Some(ran.stdout) }
+}
+
+priv fn run(command: Vec<str>) needs { std.sys.Process, std.Log } {
+    try { let _ = std.sys.Process.run(std.sys.argv_command(command))? } catch { _ => std.Log.warn("can't open ${command[command.len() - 1]}") }
+}
+
+priv fn pictures_in(files: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    for f in files { if notes.image_ext(f).is_some() { out.push(f.clone()) } }
+    out
 }
 
 /// Runs that only look at the app: what would open is written down in `log` instead.
@@ -57,6 +96,7 @@ pub layer Desk.Headless(log: str): Desk needs { std.sys.Fs } {
         } catch { _ => {} }
     }
     fn pick(_what: Picking) -> Vec<str> { [] }
+    fn clipped() -> Clipped { .Nothing }
 }
 
 /// Opens `url`, if it is one a browser or a mail app takes.

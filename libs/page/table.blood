@@ -12,7 +12,7 @@ const LEAST: f32 = 120.0
 
 @derive(Eq, Show)
 pub struct Table {
-    /// Each column's left edge, then the last one's right.
+    /// Each column's left edge, then the last one's right, inside the frame's own hairline.
     pub edges: Vec<f32>
     pub rows: Vec<TableRow>
     pub h: f32
@@ -47,10 +47,10 @@ pub fn lay_table(text: str, at: notes.Span, s: Setting, mut ruler: Ruler) -> Tab
             least[c] = std.f32.max(least[c], std.f32.min(word + 0.01, LEAST) + 2.0 * CELL_X)
         }
     }
-    let edges: Vec<f32> = [0.0]
-    for w in share(natural, least, s.w) { edges.push(edges[edges.len() - 1] + w) }
+    let edges: Vec<f32> = [RULE]
+    for w in share(natural, least, s.w - 2.0 * RULE) { edges.push(edges[edges.len() - 1] + w) }
     let out = Table { edges, rows: [], h: 0.0 }
-    let y: f32 = 0.0
+    let y: f32 = RULE
     for r in 0..written.len() {
         if r > 0 { y += RULE }
         let row = TableRow { y, h: leading(s.size) + 2.0 * CELL_Y, cells: [] }
@@ -65,7 +65,7 @@ pub fn lay_table(text: str, at: notes.Span, s: Setting, mut ruler: Ruler) -> Tab
         y += row.h
         out.rows.push(row)
     }
-    out.h = y
+    out.h = y + RULE
     out
 }
 

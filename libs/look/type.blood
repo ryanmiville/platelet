@@ -8,9 +8,13 @@ pub const STRONG: u8 = 18
 pub const SLANT: u8 = 19
 pub const STRONG_SLANT: u8 = 20
 pub const ICONS: u8 = 21
+/// [[TEXT]] and [[STRONG]] with digits of one width.
+pub const FIGURES: u8 = 22
+pub const STRONG_FIGURES: u8 = 23
 
 /// The files in `assets/fonts` for [[TEXT]] and on, in order.
-pub const FILES: [str; 6] = ["Inter-Regular.ttf", "Inter-Medium.ttf", "Inter-SemiBold.ttf", "Inter-RegularOblique.ttf", "Inter-SemiBoldOblique.ttf", "rymi-icons.ttf"]
+pub const FILES: [str; 8] = ["Inter-Regular.ttf", "Inter-Medium.ttf", "Inter-SemiBold.ttf", "Inter-RegularOblique.ttf", "Inter-SemiBoldOblique.ttf", "rymi-icons.ttf",
+    "Figures-Regular.ttf", "Figures-SemiBold.ttf"]
 
 pub fn face(f: page.Face) -> u8 {
     match f {
@@ -20,6 +24,8 @@ pub fn face(f: page.Face) -> u8 {
         .Slant => SLANT
         .StrongSlant => STRONG_SLANT
         .Mono => ui.FACE_MONO
+        .Figures => FIGURES
+        .StrongFigures => STRONG_FIGURES
     }
 }
 

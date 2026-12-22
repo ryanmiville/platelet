@@ -85,8 +85,8 @@ fn Brush.place<Msg>(b: Brush, mut v: ui.View<Msg>, ix: u64, at: ui.Rect, body: |
 /// A table in a hairline frame, its header tinted (Rycast's Markdown table).
 priv fn Brush.table<Msg>(b: Brush, mut v: ui.View<Msg>, text: str, t: page.Table, y: f32) needs { page.Type } {
     if t.rows.is_empty() { return }
-    let w = t.edges[t.edges.len() - 1]
-    let head = t.rows[0].h
+    let w = t.edges[t.edges.len() - 1] + page.RULE
+    let head = t.rows[0].y + t.rows[0].h
     // Solid, so that its two shapes make one.
     let tint = b.p.solid(b.p.control)
     b.fill(mut v, ui.Rect.new(0.0, y, w, head), tint, TABLE_RADIUS)
