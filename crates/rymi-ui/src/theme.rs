@@ -34,6 +34,8 @@ pub struct Palette {
     pub green: Color,
     pub orange: Color,
     pub purple: Color,
+    /// The flash over yanked text: gold (rymi's own; Rycast has no editor).
+    pub flash: Color,
 }
 
 fn c(s: &str) -> Color {
@@ -68,6 +70,7 @@ impl Palette {
                 green,
                 orange,
                 purple,
+                flash: rune::oklch(0.82, 0.14, 85.0),
             }
         } else {
             Palette {
@@ -90,6 +93,7 @@ impl Palette {
                 green,
                 orange,
                 purple,
+                flash: rune::oklch(0.80, 0.16, 85.0),
             }
         }
     }

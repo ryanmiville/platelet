@@ -201,7 +201,7 @@ pub fn setup(s: &mut App, waker: Waker) {
 
 /// The frame clock: drains the inbox, saves what was typed, and keeps the editor's colours with
 /// the appearance. Returns whether to redraw.
-pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
+pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     let mut redraw = hotkey::poll(s);
     for msg in s.core.inbox.take() {
         redraw = true;
@@ -213,6 +213,10 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
         }
     }
     crate::surfaces::editor::send(s, rymi_feature_editor::Event::Typed, Some(tx));
+    // The yank flash: redraw while it shows, and once more to clear it.
+    redraw |= s.editor.flash.is_lit();
+    crate::surfaces::editor::send(s, rymi_feature_editor::Event::Frame(now), Some(tx));
+    redraw |= s.editor.flash.is_lit();
     crate::surfaces::switcher::send(s, rymi_feature_switcher::Event::Typed, tx);
     crate::surfaces::palette::send(s, rymi_feature_palette::Event::Typed, tx);
     // A picture decoded off-thread woke the clock: draw it.

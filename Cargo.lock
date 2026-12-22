@@ -668,7 +668,7 @@ dependencies = [
 [[package]]
 name = "rune-vim"
 version = "0.0.1"
-source = "git+https://github.com/ryanmiville/rune-vim?rev=ced78a598c8a11ef2b00488f72f6129df6ecccbe#ced78a598c8a11ef2b00488f72f6129df6ecccbe"
+source = "git+https://github.com/ryanmiville/rune-vim?rev=b743908998cb941623b1f9e35934115c5be0a8eb#b743908998cb941623b1f9e35934115c5be0a8eb"
 dependencies = [
  "rune",
  "toml",
