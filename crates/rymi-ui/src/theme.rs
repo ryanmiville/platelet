@@ -36,6 +36,10 @@ pub struct Palette {
     pub purple: Color,
     /// The flash over yanked text: gold (rymi's own; Rycast has no editor).
     pub flash: Color,
+    /// A window dot at rest, and macOS's red close dot with its × (rymi's own, as in macOS).
+    pub window_dot: Color,
+    pub close: Color,
+    pub close_ink: Color,
 }
 
 fn c(s: &str) -> Color {
@@ -71,6 +75,9 @@ impl Palette {
                 orange,
                 purple,
                 flash: rune::oklch(0.82, 0.14, 85.0),
+                window_dot: c("#ffffff2e"),
+                close: c("#ff5f57"),
+                close_ink: c("#4d0000"),
             }
         } else {
             Palette {
@@ -94,6 +101,9 @@ impl Palette {
                 orange,
                 purple,
                 flash: rune::oklch(0.80, 0.16, 85.0),
+                window_dot: c("#00000026"),
+                close: c("#ff5f57"),
+                close_ink: c("#4d0000"),
             }
         }
     }

@@ -66,7 +66,7 @@ there first, then here. Features draw with `rymi_ui`, never literal colours or s
 
 The notes window is minimal, after Raycast Notes: at rest only the note, a dim title and the
 status line. Buttons are icons with tooltips that show while the pointer is over the window
-(`widgets::hover_buttons`); a new action goes in the palette, not on the window. See them headless
+(`widgets::hover_buttons`, and `widgets::window_dots`, where only close works); a new action goes in the palette, not on the window. See them headless
 with a `--script` of `[{"t":0.1,"type":"move","x":550,"y":23}]`.
 
 ## Reference apps
