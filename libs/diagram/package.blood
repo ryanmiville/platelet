@@ -1,0 +1,5 @@
+Package {
+    name: "diagram"
+    deps: [Dep { name: "page" }]
+    test_deps: [Dep { name: "verify", source: .Blood }]
+}

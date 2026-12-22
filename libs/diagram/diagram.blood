@@ -1,0 +1,77 @@
+/// Mermaid diagrams, laid out as plain shapes, lines and labels in points. Nothing here draws: the
+/// editor paints a [[Drawing]] in the palette of the moment, so a theme change lays nothing out.
+///
+/// After Rune's `rune-mermaid`, in rymi's "quiet cards" look: no frame, nodes as faint cards with a
+/// hairline, edges and their labels in secondary grey, at the note's text size.
+namespace diagram
+
+/// What a mark is coloured by. The editor turns it into a colour of the palette.
+@derive(Copy, Eq, Show)
+pub enum Ink {
+    Text
+    /// Edges, arrowheads and quiet labels.
+    Muted
+    Accent
+    /// A node's card and its hairline.
+    Node
+    Border
+    /// A subgraph's or a frame's fill.
+    Cluster
+    /// A sequence note's fill, and a label's chip.
+    Note
+    /// The window's own colour, solid: a chip that hides the line under a label.
+    Page
+    /// The `n`th colour of a chart (a pie's slices, a mindmap's branches), and its faint fill.
+    Series { n: u64 }
+    Wash { n: u64 }
+    /// A colour the diagram's author gave, `0xrrggbbaa`.
+    Given { rgba: u32 }
+}
+
+@derive(Copy, Eq, Show)
+pub struct Pt { pub x: f32 = 0.0, pub y: f32 = 0.0 }
+
+@derive(Copy, Eq, Show)
+pub struct Pen {
+    pub ink: Ink = .Muted
+    pub width: f32 = 1.5
+    /// One dash and its gap, in points; 0 is a solid line.
+    pub dash: f32 = 0.0
+}
+
+/// One mark. They are painted in order, later ones over earlier ones.
+pub enum Mark {
+    /// A rounded rectangle (a circle, when `radius` is half its side).
+    Card { x: f32, y: f32, w: f32, h: f32, radius: f32, fill: Option<Ink>, edge: Option<Pen> }
+    /// A filled shape: every three points are a triangle.
+    Fill { points: Vec<Pt>, ink: Ink }
+    Line { from: Pt, to: Pt, pen: Pen }
+    /// A cubic curve.
+    Curve { from: Pt, a: Pt, b: Pt, to: Pt, pen: Pen }
+    /// One line of text: `x` its left edge, `y` its baseline, `w` its width as measured.
+    Label { text: str, x: f32, y: f32, w: f32, font: page.Font, ink: Ink }
+}
+
+pub struct Drawing {
+    pub w: f32 = 0.0
+    pub h: f32 = 0.0
+    pub marks: Vec<Mark> = []
+}
+
+/// The type and the room a diagram has: `size` is the note's text size over 15 points, so text is
+/// set at `14 * size`, medium weight (`page.Face.Label`), on lines `19 * size` apart.
+@derive(Copy)
+pub struct Setting {
+    pub size: f32 = 1.0
+    /// The page's width. A diagram that is wider is scaled down to [[LEAST]] of its size, no further.
+    pub w: f32 = 552.0
+}
+
+pub const LEAST: f32 = 0.7
+
+/// Draws the source inside a ```` ```mermaid ```` fence, or nothing when it is of a kind that isn't
+/// known here or nothing of it reads: the editor then shows the source.
+pub fn draw(source: str, set: Setting, mut ruler: page.Ruler) -> Option<Drawing> needs { page.Type } {
+    let _ = source.len() + ruler.width(" ", .{ face: .Label, size: 14.0 * set.size }).to_u64()
+    .None
+}

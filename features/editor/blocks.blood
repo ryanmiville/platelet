@@ -8,6 +8,8 @@ pub enum Drawn {
     Picture { image: ui.ImageId, w: f32, h: f32 }
     /// A picture on its way, or one that can't be shown: its caption, or its source.
     NoPicture { label: str, broken: bool }
+    /// A diagram that can't be drawn: its source, as code.
+    Source { text: str, page: page.Page }
 }
 
 priv fn Drawn.tall(d: Drawn) -> f32 {
@@ -15,6 +17,7 @@ priv fn Drawn.tall(d: Drawn) -> f32 {
         .Table { table } => table.h
         .Picture { h, .. } => h + 2.0 * look.PICTURE_GAP
         .NoPicture { .. } => 17.0 + 2.0 * look.PICTURE_GAP
+        .Source { page, .. } => page.h + 2.0 * DIAGRAM_GAP
     }
 }
 
@@ -33,7 +36,12 @@ fn Sheet.make_blocks(mut s: Sheet, text: str, w: f32) needs { page.Type } {
                 }
                 shot => .NoPicture { label: if alt.is_empty() { src.clone() } else { alt.clone() }, broken: shot is .Broken }
             })
-            _ => s.drawn.push(.Table { table: page.Table { edges: [], rows: [], h: 40.0 } })
+            .Diagram { source, .. } => {
+                let code = text[source.from..source.to].clone()
+                let live = notes.live.Live { lines: Vec.filled<notes.live.Line>(code.split("\n").len(), .Code) }
+                let page = page.lay(code, live, [], [], set, mut s.ruler)
+                s.drawn.push(.Source { text: code, page })
+            }
         }
     }
 }
@@ -55,6 +63,13 @@ fn Sheet.shapes<Msg>(s: Sheet, b: Brush, ix: u64, y: f32, text: str, mut v: ui.V
             look.icon(mut v, .Image, b.x, mid, 16.0, ink)
             let words = look.cut(if broken { "Can't show $label" } else { label.clone() }, s.page.w - 22.0, look.BAR_TEXT)
             let _ = look.words(mut v, b.x + 22.0, mid, words, look.BAR_TEXT, ink)
+        }
+        .Source { text, page } => {
+            let y = y + DIAGRAM_GAP
+            b.fill(mut v, ui.Rect.new(0.0, y, page.w, page.h), b.p.control, 6.0)
+            for row in page.rows {
+                if row.holds is .Text { runs } { for r in runs { b.run(mut v, text, r, y + row.baseline) } }
+            }
         }
         .Picture { .. } => {}
     }
@@ -110,4 +125,6 @@ priv fn Brush.table<Msg>(b: Brush, mut v: ui.View<Msg>, text: str, t: page.Table
     }
 }
 
+/// Room above and below a diagram.
+const DIAGRAM_GAP: f32 = 6.0
 const TABLE_RADIUS: f32 = 6.0
