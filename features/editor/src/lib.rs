@@ -10,6 +10,7 @@
 
 #![forbid(unsafe_code)]
 
+mod flash;
 mod view;
 
 use rune::{Block, Mark, MarkRange, TextEdit};
@@ -18,6 +19,7 @@ use rymi_notes::live::{self, Line, Style};
 use rymi_notes::{NoteId, edit, title};
 use rymi_ui::Palette;
 
+pub use flash::Flash;
 pub use view::{body, status};
 
 /// The note showing, as last saved.
@@ -58,6 +60,8 @@ pub enum Event {
     Activate,
     /// Input reached the editor (the frame's poll): save what changed.
     Typed,
+    /// A frame at this time on the app's clock: flash a new yank, or step the flash showing.
+    Frame(f64),
     /// The palette changed: the cursor, selection and dimmed syntax follow it.
     Restyle(Box<Palette>),
     /// ⌘V with pictures on the clipboard (an image, or image files): save them beside the note.
@@ -104,6 +108,8 @@ pub enum Effect {
     /// Move keyboard focus to the element with this key.
     Focus(&'static str),
     Blur,
+    /// Send [`Event::Frame`] on the next frame (the flash is showing).
+    Animate,
     OpenLink(String),
     /// Save the pictures into the notes folder, then send [`Event::Attached`].
     Attach(Pasted),
@@ -126,11 +132,13 @@ pub struct Editor {
     pub phase: Phase,
     /// The buffer, its cursor, mode, registers and undo history.
     pub field: VimField,
+    /// The flash over what was just yanked.
+    pub flash: Flash,
 }
 
 impl Default for Editor {
     fn default() -> Self {
-        Editor { phase: Phase::Empty, field: field(&Palette::base(true)) }
+        Editor { phase: Phase::Empty, field: field(&Palette::base(true)), flash: Flash::default() }
     }
 }
 
@@ -230,6 +238,10 @@ pub fn step(e: &mut Editor, ev: Event) -> Vec<Effect> {
         (Phase::Open(doc), Event::Typed) => {
             let (doc, fx) = saved(e, doc);
             (Phase::Open(doc), fx)
+        }
+        (phase, Event::Frame(now)) => {
+            flash::step(&mut e.flash, e.field.vim().yanked(), now);
+            (phase, if e.flash.is_lit() { vec![Effect::Animate] } else { vec![] })
         }
         (phase, Event::Restyle(p)) => {
             let old = std::mem::replace(&mut e.field, VimField::new(""));

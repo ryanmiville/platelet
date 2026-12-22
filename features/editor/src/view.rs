@@ -38,6 +38,7 @@ pub fn body<S: EditorHost + 'static>(s: &S) -> El {
             let field = highlighted(field, vim.text(), &l.code, &p);
             let field = diagrams(tables(field, vim.text(), l.tables, &p), vim.text(), l.diagrams, &p);
             let field = pictures(s, field, l.images, &p);
+            let field = crate::flash::paint(field, vim.text(), &e.flash, &p);
             page(PAGE_KEY, field)
         }
     }

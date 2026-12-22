@@ -100,6 +100,11 @@ pub fn send(s: &mut App, ev: Event, mut tx: Option<&mut Tx>) {
                 let paths = attach(s, pasted);
                 send(s, Event::Attached(paths), tx.as_deref_mut());
             }
+            Effect::Animate => {
+                if let Some(tx) = tx.as_deref_mut() {
+                    tx.wake_after(std::time::Duration::ZERO);
+                }
+            }
             Effect::Blur => {
                 if let Some(tx) = tx.as_deref_mut() {
                     tx.blur();
