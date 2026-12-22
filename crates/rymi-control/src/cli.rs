@@ -16,14 +16,21 @@ use crate::transport;
 pub struct Parsed {
     pub command: Command,
     pub json: bool,
+    /// `--as <name>`: the agent sending it.
+    pub by: Option<String>,
+    /// `rymi watch --timeout`: how long to wait.
+    pub wait: std::time::Duration,
 }
+
+/// How long `rymi watch` waits by default.
+pub const WATCH_DEFAULT: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// Whether `args` ask for the CLI rather than the app: any first word that isn't a flag, or
 /// `--help` / `--version`. The app's own flags (Rune's `--snap`, `--script`) start the app.
 pub fn is_command(args: &[String]) -> bool {
     match args.first().map(String::as_str) {
         None => false,
-        Some("--help" | "-h" | "--version" | "--json") => true,
+        Some("--help" | "-h" | "--version" | "--json" | "--as") => true,
         Some(a) => !a.starts_with('-'),
     }
 }
@@ -92,6 +99,13 @@ fn take_flag(words: &mut Vec<String>, flag: &str) -> Result<Option<String>, Stri
     Ok(Some(v))
 }
 
+/// Takes `--flag` out of `words`: whether it was there.
+fn take_switch(words: &mut Vec<String>, flag: &str) -> bool {
+    let Some(i) = words.iter().position(|w| w == flag) else { return false };
+    words.remove(i);
+    true
+}
+
 fn rest(words: &[String]) -> Option<String> {
     (!words.is_empty()).then(|| words.join(" "))
 }
@@ -105,6 +119,8 @@ pub fn parse(args: &[String]) -> Result<Option<Parsed>, String> {
     } else {
         false
     };
+    let by = take_flag(&mut words, "--as")?;
+    let mut wait = WATCH_DEFAULT;
     if words.is_empty() {
         return Err("no command: `rymi help` lists them".into());
     }
@@ -121,12 +137,34 @@ pub fn parse(args: &[String]) -> Result<Option<Parsed>, String> {
         "read" | "cat" => Command::Read { note: rest(&words) },
         "new" => {
             let title = take_flag(&mut words, "--title")?;
-            Command::New { title, text: text_or_stdin(&words, true)? }
+            let show = !take_switch(&mut words, "--hidden");
+            Command::New { title, text: text_or_stdin(&words, true)?, show }
         }
         "write" => {
             let note = take_flag(&mut words, "--note")?;
-            Command::Write { note, text: text_or_stdin(&words, false)? }
+            let base = take_flag(&mut words, "--base")?;
+            Command::Write { note, text: text_or_stdin(&words, false)?, base }
         }
+        "edit" => {
+            let note = take_flag(&mut words, "--note")?;
+            let old = take_flag(&mut words, "--replace")?.ok_or("replace what? `--replace <old> --with <new>`")?;
+            let new = take_flag(&mut words, "--with")?.ok_or("replace it with what? `--with <new>` (\"\" deletes it)")?;
+            if !words.is_empty() {
+                return Err(format!("“{}” isn't part of `rymi edit`: quote the text", words.join(" ")));
+            }
+            Command::Edit { note, old: unescape(&old), new: unescape(&new) }
+        }
+        "changes" => Command::Changes { note: rest(&words) },
+        "watch" => {
+            let note = take_flag(&mut words, "--note")?;
+            let version = take_flag(&mut words, "--since")?;
+            if let Some(t) = take_flag(&mut words, "--timeout")? {
+                wait = std::time::Duration::from_secs_f64(t.trim().parse::<f64>().map_err(|_| format!("“{t}” isn't a number of seconds"))?.max(0.0));
+            }
+            Command::Watch { note: note.or_else(|| rest(&words)), version }
+        }
+        "agent" | "agents" => Command::Agent,
+        "mcp" => Command::Mcp,
         "append" => {
             let note = take_flag(&mut words, "--note")?;
             Command::Append { note, text: text_or_stdin(&words, false)? }
@@ -168,7 +206,7 @@ pub fn parse(args: &[String]) -> Result<Option<Parsed>, String> {
         "set" => Command::Set { setting: setting(&words)? },
         other => return Err(format!("unknown command “{other}”: `rymi help` lists them")),
     };
-    Ok(Some(Parsed { command, json }))
+    Ok(Some(Parsed { command, json, by, wait }))
 }
 
 /// `rymi set <setting> <value…>`'s words as a [`Setting`].
@@ -190,7 +228,7 @@ fn setting(words: &[String]) -> Result<Setting, String> {
 
 /// The help text.
 pub fn help(version: &str) -> String {
-    let mut out = format!("rymi {version}: quick Markdown notes with Vim motions.\n\nUsage: rymi [--json] <command>   (no command starts the app)\n\n");
+    let mut out = format!("rymi {version}: quick Markdown notes with Vim motions.\n\nUsage: rymi [--json] [--as <agent>] <command>   (no command starts the app)\n\n");
     let width = COMMANDS.iter().map(|r| r.usage.chars().count()).max().unwrap_or(0);
     for r in COMMANDS {
         out.push_str(&format!("  {:width$}  {}\n", r.usage, r.summary));
@@ -201,10 +239,15 @@ pub fn help(version: &str) -> String {
 
 /// `docs/cli.md`, from the table.
 pub fn docs() -> String {
-    let mut out = String::from("# The `rymi` command line\n\nGenerated from `crates/rymi-control/src/table.rs` by `cargo run -p rymi-control -- --write`. Don't edit by hand.\n\nEvery action in the app is also a command, so anything a person can do an agent can do from a shell. Commands about the window need the app running; commands about the notes run without it, on the same `rymi-notes` functions (`crates/rymi-control/src/exec.rs`). `--json` prints the reply as the protocol writes it.\n\n| Command | Does | Example | Needs the app |\n| --- | --- | --- | --- |\n");
+    let mut out = String::from("# The `rymi` command line\n\nGenerated from `crates/rymi-control/src/table.rs` by `cargo run -p rymi-control -- --write`. Don't edit by hand.\n\nEvery action in the app is also a command, so anything a person can do an agent can do from a shell. Commands about the window need the app running; commands about the notes run without it, on the same `rymi-notes` functions (`crates/rymi-control/src/exec.rs`). `--json` prints the reply as the protocol writes it.\n\nAgents work with rymi through its MCP server (`rymi mcp`, set up with `rymi agent`): the commands marked for agents are its tools, and nothing that drives the window is. `--as <name>` sends a command as an agent, so its edits are marked as that agent's.\n\n| Command | Does | Example | Needs the app | Agents (MCP) |\n| --- | --- | --- | --- | --- |\n");
     for r in COMMANDS {
         let needs = crate::cli::parse(&split_example(r.example)).ok().flatten().is_some_and(|p| p.command.needs_app());
-        out.push_str(&format!("| `{}` | {} | `{}` | {} |\n", r.usage.replace('|', "\\|"), r.summary.replace('|', "\\|"), r.example.replace('|', "\\|"), if needs { "yes" } else { "no" }));
+        let agents = match r.agents {
+            crate::table::Agents::Read => "reads",
+            crate::table::Agents::Act => "edits",
+            crate::table::Agents::No => "",
+        };
+        out.push_str(&format!("| `{}` | {} | `{}` | {} | {agents} |\n", r.usage.replace('|', "\\|"), r.summary.replace('|', "\\|"), r.example.replace('|', "\\|"), if needs { "yes" } else { "no" }));
     }
     out
 }
@@ -226,14 +269,37 @@ pub fn run(args: &[String], version: &str, paths: &Paths) -> i32 {
             return 2;
         }
     };
-    let reply = dispatch(parsed.command, paths);
+    let reply = match parsed.command {
+        Command::Mcp => return crate::mcp::serve(paths, parsed.by),
+        Command::Watch { note, version } => watch(note, version, parsed.wait, parsed.by.as_deref(), paths),
+        command => dispatch(command, parsed.by.as_deref(), paths),
+    };
     print_reply(&reply, parsed.json)
 }
 
+/// `rymi watch`: asks until note `note` isn't version `since` (the version it has now, for
+/// `None`) any more, or `wait` runs out.
+pub fn watch(note: Option<String>, since: Option<String>, wait: std::time::Duration, by: Option<&str>, paths: &Paths) -> Reply {
+    let deadline = std::time::Instant::now() + wait;
+    let mut since = since;
+    loop {
+        match dispatch(Command::Watch { note: note.clone(), version: since.clone() }, by, paths) {
+            Reply::Note { version, .. } if since.is_none() => since = Some(version),
+            Reply::Unchanged { id, version } => {
+                if std::time::Instant::now() >= deadline {
+                    return Reply::error(ErrorCode::Timeout, format!("{id} is still version {version}"));
+                }
+                std::thread::sleep(std::time::Duration::from_millis(250));
+            }
+            other => return other,
+        }
+    }
+}
+
 /// Sends `command` to the app, or answers it here when the app is closed and it can be.
-pub fn dispatch(command: Command, paths: &Paths) -> Reply {
+pub fn dispatch(command: Command, by: Option<&str>, paths: &Paths) -> Reply {
     let socket = transport::socket_path(&paths.data);
-    let reply = transport::send(&socket, command.clone());
+    let reply = transport::send_as(&socket, command.clone(), by.map(str::to_owned));
     match reply {
         Reply::Error { code: ErrorCode::NotRunning, .. } => {}
         other => return other,
@@ -243,16 +309,18 @@ pub fn dispatch(command: Command, paths: &Paths) -> Reply {
         ref c if c.needs_app() => return Reply::error(ErrorCode::NotRunning, "rymi isn't running: `rymi show` starts it"),
         _ => {}
     }
-    local(&command, paths)
+    local(&command, by, paths)
 }
 
 /// Answers a notes command in this process, keeping the shared prefs.
-fn local(command: &Command, paths: &Paths) -> Reply {
+fn local(command: &Command, by: Option<&str>, paths: &Paths) -> Reply {
     let mut prefs = Prefs::load(&paths.data);
     let paths = paths.clone().with_notes_folder(prefs.notes_folder.as_deref());
     let store = Store::open(&paths.notes);
+    let journal = rymi_notes::journal::Journal::open(&paths.data);
     let before = prefs.clone();
-    let reply = crate::exec::answer(&store, &mut prefs, command).unwrap_or_else(|| Reply::error(ErrorCode::NotRunning, "rymi isn't running"));
+    let mut cx = crate::exec::Ctx { store: &store, journal: &journal, live: &mut crate::exec::Closed, by };
+    let reply = crate::exec::answer(&mut cx, &mut prefs, command).unwrap_or_else(|| Reply::error(ErrorCode::NotRunning, "rymi isn't running"));
     if prefs != before
         && let Err(e) = prefs.save(&paths.data)
     {
@@ -323,6 +391,20 @@ fn print_reply(reply: &Reply, json: bool) -> i32 {
             }
         }
         Reply::Note { text, .. } => print!("{text}{}", if text.ends_with('\n') || text.is_empty() { "" } else { "\n" }),
+        Reply::Wrote { message, version, .. } => println!("{message} (version {version})"),
+        Reply::Unchanged { id, version } => println!("{id} hasn't changed (version {version})"),
+        Reply::Changes { changes } => {
+            if changes.is_empty() {
+                println!("nothing written since the agents' last edits");
+            }
+            for c in changes {
+                if c.diff.is_empty() {
+                    println!("{}: nothing written since {}'s last edit", c.id, c.agent);
+                } else {
+                    print!("{}", c.diff);
+                }
+            }
+        }
         Reply::Tasks { tasks, .. } => {
             for (i, t) in tasks.iter().enumerate() {
                 println!("{}. [{}] {}", i + 1, if t.done { "x" } else { " " }, t.text);
@@ -358,5 +440,7 @@ fn print_reply(reply: &Reply, json: bool) -> i32 {
 
 /// Problems with the CLI spelling (run by `--check`).
 pub fn check() -> Vec<String> {
-    crate::table::check()
+    let mut problems = crate::table::check();
+    problems.extend(crate::mcp::check());
+    problems
 }

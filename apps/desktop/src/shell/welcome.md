@@ -40,7 +40,7 @@ sequenceDiagram
   participant rymi
   participant Agent
   You->>rymi: write a note
-  Agent->>rymi: rymi append
+  Agent->>rymi: append a line
   rymi-->>You: shows the new line
 ```
 
@@ -74,6 +74,10 @@ console.log(`${notes.length} notes`);
 | `u` `<C-r>` | undo and redo | edit |
 
 Add your own keys in `~/.config/rune-vim/config.toml`.
+
+## With an agent
+
+Connect Claude Code, OpenCode or any MCP client with **Copy Agent Setup** in `⌘K`. Agents read, search and edit your notes while you type: their edits merge into yours, their name shows beside the lines they wrote, and each of their changes is one step for `u`. They never move your cursor or switch your note.
 
 ## From the terminal
 

@@ -70,7 +70,7 @@ pub fn send(s: &mut App, ev: Event, tx: &mut Tx) {
             Effect::Closed => crate::shell::focus(s, tx),
             Effect::Run(action) => run(s, action, tx),
             Effect::Rename { id, title } => {
-                let reply = notes::exec(s, &Command::Rename { note: Some(id), title }, tx);
+                let reply = notes::exec(s, &Command::Rename { note: Some(id), title }, None, tx);
                 let next = match reply {
                     Reply::Error { message, .. } => Event::Refused(message),
                     _ => Event::Close,
@@ -94,6 +94,7 @@ fn run(s: &mut App, action: Action, tx: &mut Tx) {
         Action::Undo => return command(s, EditorCommand::Undo, tx),
         Action::Redo => return command(s, EditorCommand::Redo, tx),
         Action::Copy => return tx.copy(s.editor.text()),
+        Action::AgentSetup => return tx.copy(rymi_control::mcp::setup()),
         Action::Attach => return pick_images(tx),
         Action::Delete => return notes::ask_delete(s, tx),
         Action::ShowFolder => {

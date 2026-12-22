@@ -58,7 +58,7 @@ impl Responder {
 
 /// What the app passes the server: run on whichever thread serves the connection, so it must
 /// only queue the command (the app answers on its UI thread).
-pub type Submit = Arc<dyn Fn(Command, Responder) + Send + Sync>;
+pub type Submit = Arc<dyn Fn(Command, Option<String>, Responder) + Send + Sync>;
 
 /// A bound, locked socket, not yet serving.
 pub struct Listener {
@@ -171,7 +171,7 @@ fn handle(mut stream: UnixStream, submit: &Submit) {
         Ok(req) => {
             let (tx, rx) = channel();
             let timeout = req.command.timeout();
-            submit(req.command, Responder::channel_of(tx));
+            submit(req.command, req.by, Responder::channel_of(tx));
             rx.recv_timeout(timeout)
                 .unwrap_or_else(|_| Reply::error(ErrorCode::Timeout, "rymi didn't answer in time"))
         }
@@ -196,6 +196,11 @@ fn write_reply(stream: &mut UnixStream, reply: &Reply) {
 
 /// Sends one command to the running app and waits for its reply. Never starts rymi.
 pub fn send(socket: &Path, command: Command) -> Reply {
+    send_as(socket, command, None)
+}
+
+/// [`send`], from the agent `by`.
+pub fn send_as(socket: &Path, command: Command, by: Option<String>) -> Reply {
     let mut stream = match UnixStream::connect(socket) {
         Ok(s) => s,
         Err(_) => return Reply::error(ErrorCode::NotRunning, "rymi isn't running"),
@@ -203,7 +208,7 @@ pub fn send(socket: &Path, command: Command) -> Reply {
     let timeout = command.timeout() + CLIENT_GRACE;
     stream.set_read_timeout(Some(timeout)).ok();
     stream.set_write_timeout(Some(timeout)).ok();
-    let mut line = match serde_json::to_vec(&Request::new(command)) {
+    let mut line = match serde_json::to_vec(&Request::new(command, by)) {
         Ok(l) => l,
         Err(e) => return Reply::error(ErrorCode::Failed, e.to_string()),
     };

@@ -2,6 +2,7 @@
 //! state), the frame clock's [`setup`] and [`poll`], and the palette drawing now.
 
 pub mod config;
+pub mod disk;
 pub mod hotkey;
 pub mod keys;
 pub mod notes;
@@ -17,6 +18,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use rune::{Image, ImageCache, Tx, Waker};
 use rymi_control::transport::Responder;
 use rymi_control::Command;
+use rymi_notes::journal::Journal;
 use rymi_notes::{Appearance, Prefs, Store};
 use rymi_platform::Paths;
 use rymi_ui::Palette;
@@ -25,8 +27,10 @@ use crate::App;
 
 /// What background threads hand the UI thread.
 pub enum Msg {
-    /// A `rymi <command>` from the control socket.
-    Control(Command, Responder),
+    /// A `rymi <command>` from the control socket, from the agent named (`None`: the person).
+    Control(Command, Option<String>, Responder),
+    /// The open note's file changed on disk: its text now.
+    Disk { id: String, text: String },
 }
 
 /// A mailbox the UI thread drains on its frame clock; senders wake the window.
@@ -57,6 +61,10 @@ impl Inbox {
 pub struct Core {
     pub paths: Paths,
     pub store: Store,
+    /// What rymi keeps beside the notes: texts by version, line authors, agents' last edits.
+    pub journal: Journal,
+    /// The file the disk watcher follows (the open note's).
+    pub watching: disk::Watching,
     /// The note showing and the appearance (`<data>/prefs.json`).
     pub prefs: Prefs,
     pub inbox: Inbox,
@@ -74,7 +82,8 @@ impl Core {
         let prefs = Prefs::load(&paths.data);
         let paths = paths.with_notes_folder(prefs.notes_folder.as_deref());
         let store = Store::open(&paths.notes);
-        Core { paths, store, prefs, inbox: Inbox::default(), images: None, held: RefCell::default() }
+        let journal = Journal::open(&paths.data);
+        Core { paths, store, journal, watching: disk::Watching::default(), prefs, inbox: Inbox::default(), images: None, held: RefCell::default() }
     }
 
     /// Saves the prefs if they changed.
@@ -138,6 +147,8 @@ pub struct Shell {
     pub styled_dark: Cell<bool>,
     /// The global hotkey's registration.
     pub hotkey: hotkey::Hotkey,
+    /// The text the margin's names were last placed for, and how many more frames to place them.
+    pub names_placed: (String, u8),
     /// Why the last change in Settings failed, shown on its page.
     pub settings_error: Option<String>,
 }
@@ -196,6 +207,7 @@ pub fn window(s: &mut App, ev: WindowEvent, tx: &mut Tx) {
 pub fn setup(s: &mut App, waker: Waker) {
     s.core.inbox.set_waker(waker.clone());
     s.core.images = Some(ImageCache::new(waker));
+    disk::start(&s.core.watching, &s.core.inbox);
     crate::control::window_ready(&s.core.inbox);
 }
 
@@ -206,13 +218,16 @@ pub fn poll(s: &mut App, now: f64, tx: &mut Tx) -> bool {
     for msg in s.core.inbox.take() {
         redraw = true;
         match msg {
-            Msg::Control(command, responder) => {
-                let reply = crate::control::answer(s, command, tx);
+            Msg::Control(command, by, responder) => {
+                let reply = crate::control::answer(s, command, by.as_deref(), tx);
                 responder.respond(reply);
             }
+            Msg::Disk { id, text } => notes::outside(s, &id, text, tx),
         }
     }
     crate::surfaces::editor::send(s, rymi_feature_editor::Event::Typed, Some(tx));
+    disk::follow(s);
+    crate::surfaces::editor::place_names(s, tx);
     // The yank flash: redraw while it shows, and once more to clear it.
     redraw |= s.editor.flash.is_lit();
     crate::surfaces::editor::send(s, rymi_feature_editor::Event::Frame(now), Some(tx));

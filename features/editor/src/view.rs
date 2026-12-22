@@ -1,7 +1,7 @@
 //! The note's body (the live-preview Vim editor) and its status pill (the Vim mode, the cursor's
 //! line and column, half-typed keys, the word count).
 
-use rune::{El, ScrollSpec, col, row, text};
+use rune::{El, LineFill, ScrollSpec, col, row, text};
 use rune_kit::Markdown;
 use rune_kit::syntax::Highlighter;
 use rune_vim::{Mode, notation};
@@ -39,7 +39,8 @@ pub fn body<S: EditorHost + 'static>(s: &S) -> El {
             let field = diagrams(tables(field, vim.text(), l.tables, &p), vim.text(), l.diagrams, &p);
             let field = pictures(s, field, l.images, &p);
             let field = crate::flash::paint(field, vim.text(), &e.flash, &p);
-            page(PAGE_KEY, field)
+            let field = bars(field, vim.text(), &e.names, &p);
+            page(PAGE_KEY, with_names(field, &e.names, &p), !e.names.is_empty())
         }
     }
 }
@@ -116,11 +117,39 @@ fn pictures<S: EditorHost + 'static>(s: &S, mut field: El, images: Vec<rymi_note
     field
 }
 
+/// Extra room at the page's left while agents' names show there.
+pub(crate) const GUTTER: f32 = 52.0;
+
+/// A thin muted bar beside each run of lines an agent wrote, in the margin.
+fn bars(mut field: El, text: &str, names: &[crate::Name], p: &Palette) -> El {
+    for n in names {
+        let starts: Vec<usize> = std::iter::once(0).chain(text.match_indices('\n').map(|(i, _)| i + 1)).collect();
+        let (Some(&a), end) = (starts.get(n.lines.start), starts.get(n.lines.end).map_or(text.len(), |&e| e.saturating_sub(1))) else { continue };
+        field = field.line_fill(LineFill::new(a, end.max(a + 1).min(text.len().max(a))).left_bar(2.0, p.tertiary_text.alpha(0.45)).outset_x(12.0));
+    }
+    field
+}
+
+/// The field with each agent's name, muted, in the margin at the first line of the run it wrote
+/// (once that line is laid out), as grim's line authors (`anomalyco/grim` `native/crates/app/src/authors.rs`).
+fn with_names(field: El, names: &[crate::Name], p: &Palette) -> El {
+    if names.is_empty() {
+        return field;
+    }
+    let width = GUTTER + metrics::PAGE_PADDING - 28.0;
+    let labels = names.iter().enumerate().filter_map(|(i, n)| {
+        let y = n.y?;
+        Some(text(n.name.clone()).key(format!("author-{i}")).font(type_::CAPTION).color(p.tertiary_text).w(width).truncate().absolute(-(GUTTER + metrics::PAGE_PADDING) + 10.0, y + 2.0))
+    });
+    col().w_full().child(field).children(labels)
+}
+
 /// How far the page's edges fade, which the cursor's row keeps clear of.
 pub(crate) const EDGE: f32 = 16.0;
 
-/// A scrolling page with the note's margins, leaving room for the action bar at its foot.
-fn page(key: &str, content: El) -> El {
+/// A scrolling page with the note's margins (wider at the left while agents' names show there),
+/// leaving room for the action bar at its foot.
+fn page(key: &str, content: El, gutter: bool) -> El {
     col()
         .key(key)
         .w_full()
@@ -129,7 +158,7 @@ fn page(key: &str, content: El) -> El {
         .clip_rounded(0.0)
         .scroll(ScrollSpec::default())
         .scroll_edge_fade(EDGE)
-        .child(col().w_full().min_w(0.0).px(metrics::PAGE_PADDING).pt(18.0).pb(metrics::FOOT_HEIGHT + 12.0).child(content))
+        .child(col().w_full().min_w(0.0).px(metrics::PAGE_PADDING).pl(metrics::PAGE_PADDING + if gutter { GUTTER } else { 0.0 }).pt(18.0).pb(metrics::FOOT_HEIGHT + 12.0).child(content))
 }
 
 fn mode_tint(m: Mode, p: &Palette) -> rune::Color {

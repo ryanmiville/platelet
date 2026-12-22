@@ -13,6 +13,7 @@ rymi-notes = { path = "../rymi-notes" }
 rymi-platform = { path = "../rymi-platform" }
 serde.workspace = true
 serde_json.workspace = true
+similar.workspace = true
 
 [lints]
 workspace = true
