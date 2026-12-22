@@ -223,7 +223,7 @@ priv fn known_keys(s: str) -> Vec<Key> fails { Unusable } {
         while end < s.len() && s.byte(end) != '>' && s.byte(end) != '<' && !std.text.is_ascii_space(s.byte(end)) { end += 1 }
         if end < s.len() && s.byte(end) == '>' && end > at + 1 && std.text.is_ascii_alpha(s.byte(at + 1)) {
             let name: view str = s[at..end + 1]
-            if parse_keys(name).len() != 1 { fail Unusable { why: "$name isn't a key rymi's Vim knows" } }
+            if parse_keys(name).len() != 1 { fail Unusable { why: "$name isn't a key this Vim knows" } }
         }
         at = std.text.find_byte_in(s, at + 1, s.len(), '<')
     }

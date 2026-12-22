@@ -40,6 +40,7 @@ pub enum ViewRequest {
 pub struct ViewRow {
     /// Where the row the cursor was on starts.
     pub from: u64
-    /// The row asked for: up to the next row's start, or to the end of its line.
+    /// The row asked for: up to the next row's start, or to the end of its line. Empty only when
+    /// the line is.
     pub row: vim.text.Range
 }

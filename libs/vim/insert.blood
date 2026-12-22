@@ -15,14 +15,6 @@ fn Engine.insert_key(mut v: Engine, key: Key) -> bool {
 /// Where typing began.
 priv fn Engine.typed_from(v: Engine) -> u64 { if v.insert is .Some(s) { s.start } else { 0 } }
 
-/// Typing now begins no later than `at`.
-priv fn Engine.pull_start(mut v: Engine, at: u64) {
-    if v.insert.take() is .Some(s) {
-        s.start = std.num.min(s.start, at)
-        v.insert = .Some(s)
-    }
-}
-
 priv fn Engine.set_auto_indent(mut v: Engine, at: Option<u64>) {
     if v.insert.take() is .Some(s) {
         s.auto_indent = at
@@ -80,10 +72,6 @@ priv fn Engine.insert_key_once(mut v: Engine, key: Key) -> bool {
             let p = if typed > start && typed < v.cursor { typed } else if body < v.cursor { body } else { start }
             v.replace(p, v.cursor, "")
             v.cursor = p
-            if v.insert.take() is .Some(s) {
-                s.start = p
-                v.insert = .Some(s)
-            }
         }
         .Left => if v.cursor > v.line_start() { v.cursor = vim.text.prev_char(v.text, v.cursor) }
         .Right => if v.cursor < v.line_end() { v.cursor = vim.text.next_char(v.text, v.cursor) }
@@ -165,7 +153,6 @@ priv fn Engine.backspace(mut v: Engine, replacing: bool) {
     if !replacing {
         v.replace(p, v.cursor, "")
         v.cursor = p
-        v.pull_start(p)
         return
     }
     let s = v.insert.take() ?? { return }
@@ -188,7 +175,6 @@ priv fn Engine.delete_back_to(mut v: Engine, to: u64, replacing: bool) {
     if to >= v.cursor { return }
     v.replace(to, v.cursor, "")
     v.cursor = to
-    v.pull_start(to)
 }
 
 priv fn Engine.finish_insert(mut v: Engine) {

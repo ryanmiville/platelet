@@ -81,7 +81,9 @@ pub fn first_non_blank(s: str, start: u64) -> u64 {
 
 /// The last character of the line holding `pos`, or the line's start when it's empty: the
 /// furthest right Normal mode's cursor may sit.
-pub fn last_char(s: str, pos: u64) -> u64 {
+pub fn last_char(s: str, pos: u64) -> u64
+    ensures { r => s.is_char_boundary(r) }
+{
     let start = line_start(s, pos)
     let end = line_end(s, pos)
     if start == end { start } else { prev_char(s, end) }
@@ -91,7 +93,11 @@ pub fn last_char(s: str, pos: u64) -> u64 {
 pub fn clamp_normal(s: str, pos: u64) -> u64 { std.num.min(pos, last_char(s, std.num.min(pos, s.len()))) }
 
 /// The nearest character boundary at or before `pos`.
-pub fn on_boundary(s: str, pos: u64) -> u64 { s.floor_char_boundary(std.num.min(pos, s.len())) }
+pub fn on_boundary(s: str, pos: u64) -> u64
+    ensures { r => r <= pos && s.is_char_boundary(r) }
+{
+    s.floor_char_boundary(std.num.min(pos, s.len()))
+}
 
 pub fn is_blank(c: std.text.Char) -> bool { c == ' ' || c == '\t' }
 pub fn is_blank_byte(b: u8) -> bool { b == ' ' || b == '\t' }
@@ -125,7 +131,9 @@ pub fn class_at(s: str, pos: u64, big: bool) -> Class {
 }
 
 /// Display column of `pos` within its line, with tabs expanded to `tabstop`.
-pub fn display_col(s: str, pos: u64, tabstop: u64) -> u64 {
+pub fn display_col(s: str, pos: u64, tabstop: u64) -> u64
+    requires tabstop > 0
+{
     let col: u64 = 0
     let p = line_start(s, pos)
     while p < pos {
@@ -141,7 +149,9 @@ priv fn advance(col: u64, first: u8, tabstop: u64) -> u64 {
 
 /// The character of the line starting at `start` that covers display column `want`, or its last
 /// one when the line is shorter. With `past_end`, the line's end is allowed (Insert mode).
-pub fn pos_at_col(s: str, start: u64, want: u64, tabstop: u64, past_end: bool) -> u64 {
+pub fn pos_at_col(s: str, start: u64, want: u64, tabstop: u64, past_end: bool) -> u64
+    requires tabstop > 0
+{
     let end = line_end(s, start)
     let col: u64 = 0
     let p = start
@@ -179,7 +189,7 @@ pub fn mac_word_fwd(s: str, pos: u64) -> u64 {
 
 /// `s` with `[from, to)` replaced by `with`.
 pub fn spliced(s: str, from: u64, to: u64, with: str) -> str
-    requires from <= to && to <= s.len()
+    requires from <= to && to <= s.len() && s.is_char_boundary(from) && s.is_char_boundary(to)
 {
     let out = std.text.Builder.with_capacity(s.len() - (to - from) + with.len())
     out.push_str_range(s, 0, from)
@@ -217,4 +227,13 @@ test "columns" {
     assert pos_at_col(s, 0, 3, 8, false) == 0
     assert pos_at_col(s, 0, 9, 8, false) == 2
     assert pos_at_col(s, 0, 99, 8, true) == 3
+}
+
+test "what differs is between the shared ends" {
+    verify.property(seed: 3, trials: 500) { mut t =>
+        let a = t.utf8(12)
+        let b = if t.bool() { t.utf8(12) } else { "${a[..a.floor_char_boundary(t.pick(a.len() + 1))]}é$a" }
+        let (head, tail) = shared_ends(a, b)
+        head + tail <= std.num.min(a.len(), b.len()) && spliced(a, head, a.len() - tail, b[head..b.len() - tail]) == b
+    }
 }

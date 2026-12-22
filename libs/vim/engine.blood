@@ -12,6 +12,7 @@ pub fn Mode.is_typing(m: Mode) -> bool { m is .Insert | .Replace }
 /// Settings with the same meaning as Vim's options of the same name.
 @derive(Copy, Eq)
 pub struct Options {
+    /// At least 1.
     pub tabstop: u64 = 4
     pub shiftwidth: u64 = 4
     pub expandtab: bool = true
@@ -167,6 +168,8 @@ pub fn Engine.set_text(mut v: Engine, move text: str) {
     if text == v.text { return }
     v.yanked = .None
     v.marks.retext(v.text, text)
+    let (head, tail) = vim.text.shared_ends(v.text, text)
+    v.move_session(.{ from: head, to: v.text.len() - tail }, text.len() - tail - head)
     // A row the view is finding would be in the old text.
     v.waiting = .None
     let typing = v.change.is_some()
@@ -300,5 +303,11 @@ fn Engine.replace(mut v: Engine, from: u64, to: u64, with: str) {
     v.change = .Some(change)
     v.yanked = .None
     v.marks.shift(.{ from, to }, with.len())
+    v.move_session(.{ from, to }, with.len())
+    // Typing before where it began (after `<Left>`, `<Home>`) begins it anew, as in Neovim.
+    if v.insert.take() is .Some(s) {
+        s.start = std.num.min(s.start, from)
+        v.insert = .Some(s)
+    }
     v.text = vim.text.spliced(v.text, from, to, with)
 }

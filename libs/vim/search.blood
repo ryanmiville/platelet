@@ -22,7 +22,7 @@ priv fn match_end(s: str, at: u64, text: str, fold: bool) -> Option<u64> {
 }
 
 priv fn keyword(c: Option<std.text.Char>) -> bool {
-    if c is .Some(c) { vim.text.class(c, false) is .Keyword } else { false }
+    if c is .Some(x) { vim.text.class(x, false) is .Keyword } else { false }
 }
 
 /// Where the `n`th match from `cur` starts, wrapping around the text.

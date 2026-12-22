@@ -18,11 +18,20 @@ pub fn fits(edits: [Edit], text: str) -> bool {
     true
 }
 
-/// Where `pos` lands after `e`. A position at an insertion stays before it: the user's caret
-/// keeps its place, and what they type next goes before the new text.
-priv fn moved(pos: u64, e: Edit) -> u64 {
-    if e.del == 0 && pos == e.at || pos <= e.at { return pos }
-    if pos >= e.at + e.del { pos - e.del + e.ins.len() } else { e.at }
+/// Where `pos` lands once `r` is replaced by `len` bytes. A position at an insertion stays before
+/// it: the user's caret keeps its place, and what they type next goes before the new text.
+priv fn moved(pos: u64, r: vim.text.Range, len: u64) -> u64 {
+    if pos <= r.from { return pos }
+    if pos >= r.to { pos - r.len() + len } else { r.from }
+}
+
+/// Keeps the places an Insert session remembers on the same text, once `r` is replaced by `len`
+/// bytes.
+fn Engine.move_session(mut v: Engine, r: vim.text.Range, len: u64) {
+    let s = v.insert.take() ?? { return }
+    s.start = moved(s.start, r, len)
+    s.auto_indent = if s.auto_indent is .Some(p) { .Some(moved(p, r, len)) } else { .None }
+    v.insert = .Some(s)
 }
 
 /// Applies `edits` (of the current text) from outside. The cursor, the Visual area, marks and an
@@ -53,18 +62,15 @@ pub fn Engine.apply_outside(mut v: Engine, edits: [Edit])
     let i = edits.len()
     while i > 0 {
         i -= 1
-        let e: view Edit = edits[i]
-        v.cursor = moved(v.cursor, e)
-        v.anchor = moved(v.anchor, e)
-        if v.insert.take() is .Some(s) {
-            s.start = moved(s.start, e)
-            s.auto_indent = if s.auto_indent is .Some(p) { .Some(moved(p, e)) } else { .None }
-            v.insert = .Some(s)
-        }
+        let r: vim.text.Range = .{ from: edits[i].at, to: edits[i].at + edits[i].del }
+        let len = edits[i].ins.len()
+        v.cursor = moved(v.cursor, r, len)
+        v.anchor = moved(v.anchor, r, len)
+        v.move_session(r, len)
         if v.last_visual is .Some(l) {
-            v.last_visual = .Some(.{ anchor: moved(l.anchor, e), cursor: moved(l.cursor, e), mode: l.mode })
+            v.last_visual = .Some(.{ anchor: moved(l.anchor, r, len), cursor: moved(l.cursor, r, len), mode: l.mode })
         }
-        v.marks.shift(.{ from: e.at, to: e.at + e.del }, e.ins.len())
+        v.marks.shift(r, len)
     }
     v.push_undo(next, .Some(cursor), .Some(top))
     v.text = next

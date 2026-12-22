@@ -241,7 +241,9 @@ pub fn land(s: str, cur: u64, m: vim.parse.Motion, count: Option<u64>, cx: Conte
 priv fn searched(s: str, from: u64, fwd: bool, n: u64, cx: Context) -> Option<Landing> {
     let q = cx.search ?? { return .None }
     let p = vim.search.find(s, from, q, fwd, n, cx.fold) ?? { return .None }
-    at_col(s, cx, p, .Exclusive)
+    // Text searched for from Visual mode can start with a line break, where Normal mode's cursor
+    // can't sit.
+    at_col(s, cx, if cx.for_op || cx.visual { p } else { vim.text.clamp_normal(s, p) }, .Exclusive)
 }
 
 /// Onto the previous line's last character (or the empty line); for an operator, just past it,

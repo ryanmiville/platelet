@@ -75,7 +75,7 @@ fn Engine.operate(mut v: Engine, op: vim.parse.Operator, target: vim.parse.Targe
         if r.is_empty() && start == end { return }
     }
     let cursor = v.cursor
-    v.apply(op, r, a.linewise, reg, 1, false)
+    v.apply(op, r, a.linewise, reg, 1)
     // `yy`, and a linewise yank downwards, keep the cursor where it was.
     let stays = target is .Lines || a.linewise && target is .Motion(.Down) | .Motion(.GotoLine)
     if op is .Yank && stays { v.cursor = cursor }
@@ -83,7 +83,7 @@ fn Engine.operate(mut v: Engine, op: vim.parse.Operator, target: vim.parse.Targe
 
 /// Runs `op` over `r` (whole lines when `linewise`). `shifts` is how many times `>` and `<`
 /// indent (Visual mode's count).
-fn Engine.apply(mut v: Engine, op: vim.parse.Operator, r: vim.text.Range, linewise: bool, reg: Option<u32>, shifts: u64, visual: bool)
+fn Engine.apply(mut v: Engine, op: vim.parse.Operator, r: vim.text.Range, linewise: bool, reg: Option<u32>, shifts: u64)
     needs { Clipboard }
 {
     let first = vim.text.line_of(v.text, r.from)
@@ -140,7 +140,7 @@ fn Engine.apply(mut v: Engine, op: vim.parse.Operator, r: vim.text.Range, linewi
             let old: view str = v.text[took.from..took.to]
             let new = match op {
                 .Lower => std.text.lower(old)
-                .Upper => std.text.upper(old)
+                .Upper => upper_case(old)
                 _ => toggle_case(old)
             }
             v.replace(took.from, took.to, new)
@@ -155,10 +155,13 @@ fn toggle_case(s: str) -> str {
     let out = ""
     for c in s.chars() {
         let low = std.text.lower_char(c)
-        std.text.push_char(mut out, if low != c { low } else { std.text.upper_char(c) })
+        if low != c { std.text.push_char(mut out, low) } else { out.push(upper_case(std.text.from_scalar(c))) }
     }
     out
 }
+
+/// `s` in capitals. A German sharp s becomes two letters, as in Vim.
+priv fn upper_case(s: str) -> str { std.text.upper(s).replace("ß", "SS") }
 
 priv fn Engine.shift_line(mut v: Engine, line: u64, right: bool, times: u64) {
     let r = vim.text.line_range(v.text, line)

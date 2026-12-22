@@ -148,7 +148,7 @@ priv fn Engine.visual_op(mut v: Engine, op: vim.parse.Operator, r: vim.text.Rang
 {
     v.leave_visual()
     v.begin_change()
-    v.apply(op, r, linewise, reg, shifts, true)
+    v.apply(op, r, linewise, reg, shifts)
     if !v.mode.is_typing() { v.end_change() }
 }
 
