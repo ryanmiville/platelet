@@ -13,7 +13,8 @@ pub const PROGRAM: str = "rymi-blood"
 /// What goes with a command.
 @derive(std.Json)
 pub struct Envelope {
-    pub version: u64
+    /// [[VERSION]] (`watch` has a `version` of its own).
+    pub protocol: u64
     /// The agent sending it (`--as <name>`, or the MCP client): its edits are its own, by name, in
     /// the note's line authors and `changes`. `None` is the person.
     pub by: Option<str> = .None
@@ -217,7 +218,7 @@ pub fn refused(e: notes.Error) -> Reply {
 
 /// The line for a command: the command's own fields, and the envelope's beside them.
 pub fn encode_request(c: Command, by: Option<str>) -> str {
-    let head = std.json.encode(Envelope { version: VERSION, by: by.clone() })
+    let head = std.json.encode(Envelope { protocol: VERSION, by: by.clone() })
     let body = std.json.encode(c)
     "${head[..head.len() - 1]},${body[1..]}"
 }
@@ -225,6 +226,6 @@ pub fn encode_request(c: Command, by: Option<str>) -> str {
 pub fn decode_request(line: [u8]) -> Request fails { std.json.Bad } {
     let envelope = std.json.decode_bytes<Envelope>(line)?
     // Another version's commands may not read: the version is what matters then.
-    if envelope.version != VERSION { return Request { envelope, command: .Status } }
+    if envelope.protocol != VERSION { return Request { envelope, command: .Status } }
     Request { envelope, command: std.json.decode_bytes<Command>(line)? }
 }

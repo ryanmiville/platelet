@@ -5,14 +5,14 @@ namespace app
 
 /// At launch: the note last shown, else the most recent. The very first run (no notes folder yet)
 /// starts with a welcome note.
-pub fn App.start(mut a: App, assets: str) needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.Log } {
+pub fn App.start(mut a: App, assets: str) needs { Ground } {
     if !(std.sys.Fs.exists(a.store.dir) ?? true) { a.welcome(assets) }
     a.refresh()
 }
 
 /// What the first run shows: a tour of everything a note can hold and how to drive rymi. A new kind
 /// of rendering or a new key belongs in it.
-priv fn App.welcome(mut a: App, assets: str) needs { std.sys.Fs, std.Log } {
+priv fn App.welcome(mut a: App, assets: str) needs { Ground } {
     // The picture first: the note is drawn as soon as it exists.
     try {
         let _ = a.store.attach("", "welcome.svg", std.sys.Fs.read(std.path.join(assets, "welcome.svg"))?)?
@@ -21,13 +21,13 @@ priv fn App.welcome(mut a: App, assets: str) needs { std.sys.Fs, std.Log } {
     a.save_prefs()
 }
 
-pub fn App.save_prefs(a: App) needs { std.sys.Fs, std.Log } {
+pub fn App.save_prefs(a: App) needs { Ground } {
     try { a.prefs.save(a.paths.data)? } catch { e => std.Log.warn(e.message()) }
 }
 
 /// Brings the window up to the folder: the active note (or the most recent, if it's gone) and its
 /// text, keeping what the editor shows when nothing changed.
-pub fn App.refresh(mut a: App) needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.Log } {
+pub fn App.refresh(mut a: App) needs { Ground } {
     let active = a.active()
     if active != a.prefs.active {
         a.prefs.active = active.clone()
@@ -61,7 +61,7 @@ priv fn App.active(a: App) -> Option<str> needs { std.sys.Fs } {
 }
 
 /// Steps the editor and runs its effects.
-pub fn App.send(mut a: App, move ev: editor.Event) needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.Log } {
+pub fn App.send(mut a: App, move ev: editor.Event) needs { Ground } {
     for fx in editor.step(mut a.editor, ev) {
         match fx {
             .Save { id, text } => {
@@ -74,7 +74,7 @@ pub fn App.send(mut a: App, move ev: editor.Event) needs { page.Type, vim.Clipbo
 }
 
 /// Shows the note `id`.
-pub fn App.open(mut a: App, id: str) needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.Log } {
+pub fn App.open(mut a: App, id: str) needs { Ground } {
     a.prefs.show(id)
     a.save_prefs()
     a.refresh()
@@ -82,27 +82,13 @@ pub fn App.open(mut a: App, id: str) needs { page.Type, vim.Clipboard, Desk, std
 
 /// ⌘N: a new, empty note, in the editor in Insert mode. The switcher and the palette close, so
 /// typing goes to it.
-pub fn App.new_note(mut a: App) needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.Log } {
+pub fn App.new_note(mut a: App) needs { Ground } {
     a.switcher = .Closed
     a.palette = .Closed
-    let id = try { a.store.create(.None, "")? } catch { e => {
-        std.Log.warn(e.message())
+    let reply = a.exec(.New { title: .None, text: "", show: true }, .None)
+    if reply is .Error { message, .. } {
+        std.Log.warn(message)
         return
-    } }
-    a.open(id)
+    }
     a.send(.StartTyping)
-}
-
-/// Why it couldn't be renamed, if it couldn't.
-fn App.rename(mut a: App, id: str, title: str) -> Option<str> needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.Log } {
-    let to = try { a.store.rename(id, title)? } catch { e => return .Some(e.message()) }
-    if a.prefs.active == .Some(id.clone()) { a.prefs.active = .Some(to) }
-    a.save_prefs()
-    a.refresh()
-    .None
-}
-
-fn App.delete(mut a: App, id: str) needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.Log } {
-    try { a.store.trash(id)? } catch { e => std.Log.warn(e.message()) }
-    a.refresh()
 }

@@ -1,0 +1,151 @@
+/// Drives the running rymi from outside (`rymi-blood <command>`, `libs/control`): a command arrives
+/// on the socket between two turns of the event loop and is answered here with the same functions a
+/// key or a button calls, so the command line and the window can't drift apart.
+namespace app
+
+pub fn App.answer(mut a: App, r: control.Request) -> control.Reply needs { Ground } {
+    match r.command {
+        .Status => a.status()
+        .Show => {
+            a.summon(.Show)
+            said("shown")
+        }
+        .Hide => {
+            a.summon(.Hide)
+            said("hidden")
+        }
+        .Toggle => {
+            a.summon(.Toggle)
+            said(if a.shown is .Shown { "shown" } else { "hidden" })
+        }
+        .Open { note } => {
+            let id = try { a.store.resolve(note)? } catch { e => return control.refused(e) }
+            a.open(id)
+            a.summon(.Show)
+            said("showing $id")
+        }
+        .Keys { keys } => {
+            if !a.editor.is_open() { return .Error { code: .NotFound, message: "no note is open" } }
+            let parsed = vim.parse_keys(keys)
+            if parsed.is_empty() { return .Error { code: .Invalid, message: "“$keys” has no keys" } }
+            a.send(.Keys { keys: parsed, now: 0 })
+            let v = a.editor.vim.engine
+            let (line, col) = v.line_col()
+            said("${editor.mode_name(v.mode)} ${line + 1}:${col + 1}")
+        }
+        .Browse { query } => {
+            a.summon(.Show)
+            a.open_switcher(query ?? "")
+            let n = a.switcher.found_count()
+            said("$n note${if n == 1 { "" } else { "s" }} found")
+        }
+        .CloseBrowser => {
+            a.send_switcher(.Close)
+            said("closed")
+        }
+        .Palette { query } => {
+            a.summon(.Show)
+            a.open_palette(query ?? "")
+            let found = a.palette.titles()
+            said(if found.is_empty() { "no commands found" } else { std.text.join(found, "\n") })
+        }
+        .ClosePalette => {
+            a.send_palette(.Close)
+            said("closed")
+        }
+        .Quit => {
+            a.life = .Leaving
+            said("quitting")
+        }
+        .Settings { .. } => said("settings open")
+        .Set { setting } => a.set(setting)
+        .Theme { appearance } => a.set(.Theme(appearance))
+        .Config => control.config(a.store, a.prefs, a.hotkey.refused())
+        // A new note shows, as ⌘N's does (unless it's an agent's, which never changes what shows).
+        .New { show, .. } => {
+            let reply = a.exec(r.command, r.envelope.by)
+            if show { a.summon(.Show) }
+            reply
+        }
+        c => a.exec(c, r.envelope.by)
+    }
+}
+
+priv fn said(message: str) -> control.Reply { .Ok { message: message.clone() } }
+
+/// Runs a notes command with the command line's own code, from the agent `by` (`None`: the
+/// person), then follows what it changed: a change to the open note lands in the editor as an edit
+/// to the note as typed.
+pub fn App.exec(mut a: App, c: control.Command, by: Option<str>) -> control.Reply needs { Ground } {
+    let open: Option<str> = if a.editor.doc() is .Some(d) { .Some(d.id) } else { .None }
+    let cx = control.Ctx {
+        store: a.store.clone()
+        journal: a.journal.clone()
+        prefs: a.prefs.clone()
+        live: control.Live { id: open, text: a.editor.vim.engine.text.clone() }
+        by: by.clone()
+    }
+    let reply = control.answer(mut cx, c) ?? .Error { code: .Invalid, message: "not a notes command" }
+    for change in cx.live.changes { a.send(.Outside { splices: change.splices.clone(), by: change.by.clone() }) }
+    a.keep(cx.prefs)
+    a.refresh()
+    reply
+}
+
+/// Changes one setting (the Settings window, the palette, `set` and `theme`), with the code the
+/// command line runs with the app closed, and follows it: the hotkey registers again, a new notes
+/// folder opens, the text is set at its new size.
+pub fn App.set(mut a: App, setting: notes.Setting) -> control.Reply needs { Ground } {
+    // Only the app can check that a key exists.
+    if setting is .DeleteHotkey(typed) && !(look.Chord.parse(typed) is .Some(c) && c.is_modified()) {
+        return .Error { code: .Invalid, message: "“$typed” isn't a hotkey: modifiers and a key, like cmd+alt+n" }
+    }
+    let prefs = a.prefs.clone()
+    let words = try { prefs.apply(setting)? } catch { e => return control.refused(e) }
+    let was = a.prefs.clone()
+    a.keep(prefs)
+    if was.hotkey != prefs.hotkey { a.hotkey = .Pending }
+    if was.text_size != prefs.text_size {
+        let info = a.window
+        a.resized(info)
+    }
+    if was.notes_folder != prefs.notes_folder {
+        a.paths = a.paths.with_folder(prefs.notes_folder)
+        a.store = notes.Store.open(a.paths.notes)
+        a.refresh()
+    }
+    said(words)
+}
+
+/// Saves the prefs if they changed.
+fn App.keep(mut a: App, prefs: notes.Prefs) needs { Ground } {
+    if prefs == a.prefs { return }
+    a.prefs = prefs.clone()
+    a.save_prefs()
+}
+
+priv fn App.status(a: App) -> control.Reply needs { Ground } {
+    let list: Vec<notes.Summary> = try { a.store.list()? } catch { _ => [] }
+    let v = a.editor.vim.engine
+    let doc = a.editor.doc()
+    let note: Option<notes.Summary> = .None
+    if doc is .Some(d) {
+        for n in list { if n.id == d.id { note = .Some(n.clone()) } }
+        if note.is_none() { for n in notes.files([d.id.clone()], "") { note = .Some(n.clone()) } }
+    }
+    .Status {
+        version: VERSION
+        visible: a.shown is .Shown
+        note
+        vim_mode: if doc.is_some() { .Some(editor.mode_name(v.mode)) } else { .None }
+        pending: if doc.is_some() { vim.notation(v.pending) } else { "" }
+        browsing: a.switcher.query()
+        palette: a.palette.query()
+        deleting: if a.confirm is .Asking { title, .. } { .Some(title.clone()) } else { .None }
+        appearance: a.prefs.appearance
+        dark: a.dark()
+        notes: list.len()
+        words: if doc.is_some() { notes.edit.word_count(v.text) } else { 0 }
+        folder: a.store.dir.clone()
+    }
+}

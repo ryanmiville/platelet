@@ -169,14 +169,14 @@ pub fn parse(args: [str]) -> Option<Parsed> needs { std.sys.Stdio, std.sys.Env, 
         }
         "settings" | "preferences" => {
             let tab: Option<SettingsTab> = .None
-            if w.rest() is .Some(t) { tab = .Some(SettingsTab.parse(t.trim()) ?? fail Usage { why: "“$t” isn't general or appearance" }) }
+            if w.rest() is .Some(t) { tab = .Some(SettingsTab.parse(t.trim()) ?? fail Usage { why: "“$t” isn't a settings page: general or appearance" }) }
             .Settings { tab }
         }
         "config" => .Config
         "set" => .Set { setting: w.setting()? }
         // `rymi-blood ~/code/app/README.md`: a Markdown file, opened where it is.
         other => {
-            if !notes.looks_like_file(other) { fail Usage { why: "“$other” isn't a command: `$PROGRAM help` lists them" } }
+            if !notes.looks_like_file(other) { fail Usage { why: "unknown command “$other”: `$PROGRAM help` lists them" } }
             let _ = try w.left.insert(0, other.clone())
             .Open { note: w.need("")? }
         }

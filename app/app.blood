@@ -15,6 +15,14 @@ pub enum Msg {
     Switcher { ev: switcher.Event }
     Palette { ev: palette.Event }
     Confirm { ev: confirm.Event }
+    /// The global hotkey.
+    Summon
+    /// A command may have come: the event loop looks.
+    Socket
+    /// Time to look at the files others may write.
+    Disk
+    /// A frame of something moving.
+    Tick
 }
 
 /// The header's buttons.
@@ -24,6 +32,10 @@ pub enum Button { Commands, Browse, New, Hide }
 /// The window: hidden until summoned, or showing. An explicit state machine: [[Shown.step]].
 @derive(Copy, Eq, Show)
 pub enum Shown { Shown, Hidden }
+
+/// Whether the event loop goes on.
+@derive(Copy, Eq, Show)
+pub enum Life { Running, Leaving }
 
 @derive(Copy, Eq, Show)
 pub enum Summon { Show, Hide, Toggle }
@@ -40,6 +52,13 @@ pub struct App {
     pub shown: Shown = .Shown
     pub window: ui.WindowInfo = ui.WindowInfo {}
     pub system_dark: bool = true
+    pub life: Life = .Running
+    pub hotkey: Hotkey = .Pending
+    pub watch: Watch = .Idle
+    keymap_seen: Stamp = Stamp {}
+    /// The control socket's descriptors to wake for, and whether a command is half read.
+    pub sockets: Vec<i32> = []
+    pub reading: bool = false
 }
 
 pub fn App.load() -> App needs { std.sys.Env, std.sys.Fs } {
@@ -66,7 +85,7 @@ pub fn App.dark(a: App) -> bool {
 
 pub fn App.palette_now(a: App) -> look.Palette { look.palette(a.dark()) }
 
-pub fn App.update(mut a: App, move m: Msg) needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.sys.Clock, std.Log } {
+pub fn App.update(mut a: App, move m: Msg) needs { Ground } {
     match move m {
         .Window { info } => a.resized(info)
         .Input { ev } => a.input(ev)
@@ -79,10 +98,14 @@ pub fn App.update(mut a: App, move m: Msg) needs { page.Type, vim.Clipboard, Des
         .Switcher { ev } => a.send_switcher(move ev)
         .Palette { ev } => a.send_palette(move ev)
         .Confirm { ev } => a.send_confirm(move ev)
+        .Summon => a.summon(.Toggle)
+        .Disk => { let _ = a.look_at_disk() }
+        .Tick => a.send(.Frame { now: std.sys.Clock.now() })
+        .Socket => {}
     }
 }
 
-pub fn App.resized(mut a: App, info: ui.WindowInfo) needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.Log } {
+pub fn App.resized(mut a: App, info: ui.WindowInfo) needs { Ground } {
     a.window = info
     let size: f32 = 15.0 * a.prefs.text_size.scale().to_f32()
     a.send(.Resize { w: info.w, h: info.h - look.HEADER - look.STATUS, size })
@@ -101,9 +124,12 @@ pub fn Shown.step(mut s: Shown, ev: Summon) -> bool {
 }
 
 /// Shows, hides or toggles the window.
-pub fn App.summon(mut a: App, ev: Summon) needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.Log } {
+pub fn App.summon(mut a: App, ev: Summon) needs { Ground } {
     if !a.shown.step(ev) { return }
     // A fresh look at the folder: another editor may have changed the note.
-    if a.shown is .Shown { a.refresh() }
+    if a.shown is .Shown {
+        let _ = a.look_at_disk()
+        a.refresh()
+    }
     Desk.show(a.shown is .Shown)
 }

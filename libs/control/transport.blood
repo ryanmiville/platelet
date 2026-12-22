@@ -32,11 +32,11 @@ pub linear struct Server {
 }
 
 /// What came of [[bind]].
-pub linear enum Bind {
+pub enum Bind {
     Bound { server: Server }
     /// Another rymi holds the lock: talk to it instead.
     Running
-    Failed { why: str }
+    Unbound { why: str }
 }
 
 /// Takes the lock and binds the socket. Cheap: runs before the first frame.
@@ -46,7 +46,7 @@ pub fn bind(data: str) -> Bind needs { std.sys.Fs, std.sys.Unix, std.sys.Net } {
         std.sys.Fs.make_dir_all(data)?
         keep_private(data)
         std.sys.Fs.open(std.path.join(data, "control.lock"), .ReadWriteCreate)?
-    } catch { e => return .Failed { why: "can't open the control lock: ${std.sys.IoKind.message(e.kind)}" } }
+    } catch { e => return .Unbound { why: "can't open the control lock: ${std.sys.IoKind.message(e.kind)}" } }
     if (try std.sys.Fs.lock(lock, .ExclusiveNonBlocking)).is_err() {
         std.sys.Fs.close_quiet(move lock)
         return .Running
@@ -60,7 +60,7 @@ pub fn bind(data: str) -> Bind needs { std.sys.Fs, std.sys.Unix, std.sys.Net } {
         }
         .Err(e) => {
             std.sys.Fs.close_quiet(move lock)
-            .Failed { why: "can't bind $path: ${std.sys.IoKind.message(e.kind)}" }
+            .Unbound { why: "can't bind $path: ${std.sys.IoKind.message(e.kind)}" }
         }
     }
 }
@@ -107,8 +107,8 @@ pub fn Server.turn(mut s: Server, answer: |Request| -> Reply) -> bool needs { st
             .Whole => {
                 let reply: Reply = try {
                     let r = decode_request(c.line.view_of())?
-                    if r.envelope.version == VERSION { answer(r) } else {
-                        .Error { code: .Outdated, message: "this rymi speaks control protocol $VERSION, the command sent ${r.envelope.version}" }
+                    if r.envelope.protocol == VERSION { answer(r) } else {
+                        .Error { code: .Outdated, message: "this rymi speaks control protocol $VERSION, the command sent ${r.envelope.protocol}" }
                     }
                 } catch { _ => .Error { code: .Invalid, message: "not a control request" } }
                 answered = true

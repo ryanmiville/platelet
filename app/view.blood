@@ -24,6 +24,7 @@ pub fn view(_w: Win, a: App, now_ms: u64, mut v: ui.View<Msg>) needs { page.Type
     v.scope("confirm", { move ev => .Confirm { ev } }) { mut v => confirm.view(a.confirm, p, mut v) }
     v.end(move g)
     v.on_input { move ev => .Send(.Input { ev }) }
+    v.key(.Hotkey { id: SUMMON }, ui.Mods {}, .Summon)
 }
 
 /// The side of the header each group of buttons has, as wide on both, so the title sits in the

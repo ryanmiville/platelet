@@ -1,3 +1,3 @@
 Workspace {
-    members: ["libs/*", "features/*", "app"]
+    members: ["libs/*", "features/*", "app", "tools/*"]
 }

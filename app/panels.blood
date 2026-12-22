@@ -3,12 +3,12 @@
 namespace app
 
 /// ⌘P and `rymi-blood browse`: the switcher on `query`, in place of the palette.
-pub fn App.open_switcher(mut a: App, query: str) needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.sys.Clock, std.Log } {
+pub fn App.open_switcher(mut a: App, query: str) needs { Ground } {
     a.palette = .Closed
     a.send_switcher(.Open { query: query.clone() })
 }
 
-pub fn App.send_switcher(mut a: App, move ev: switcher.Event) needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.sys.Clock, std.Log } {
+pub fn App.send_switcher(mut a: App, move ev: switcher.Event) needs { Ground } {
     let fx = switcher.step(mut a.switcher, move ev)
     for f in fx {
         match f {
@@ -28,7 +28,7 @@ fn App.search(a: App, q: str) -> Vec<notes.Summary> needs { std.sys.Fs } {
 }
 
 /// ⌘K and `rymi-blood palette`: the palette on `query`, in place of the switcher.
-pub fn App.open_palette(mut a: App, query: str) needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.sys.Clock, std.Log } {
+pub fn App.open_palette(mut a: App, query: str) needs { Ground } {
     a.switcher = .Closed
     a.send_palette(.Open { items: palette.actions(a.showing()), query: query.clone() })
 }
@@ -49,14 +49,14 @@ priv fn App.showing(a: App) -> palette.Showing {
     }
 }
 
-pub fn App.send_palette(mut a: App, move ev: palette.Event) needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.sys.Clock, std.Log } {
+pub fn App.send_palette(mut a: App, move ev: palette.Event) needs { Ground } {
     let fx = palette.step(mut a.palette, move ev)
     for f in fx {
         match f {
             .Run { action } => a.run(action)
             .Rename { id, title } => {
-                let refused = a.rename(id, title)
-                a.send_palette(if refused is .Some(why) { .Refused { why } } else { .Close })
+                let reply = a.exec(.Rename { note: .Some(id.clone()), title: title.clone() }, .None)
+                a.send_palette(if reply is .Error { message, .. } { .Refused { why: message.clone() } } else { .Close })
             }
             .Clip { copy } => if copy is .Some(text) { vim.Clipboard.write(text) } else if vim.Clipboard.read() is .Some(text) { a.send_palette(.Pasted { text }) }
         }
@@ -64,7 +64,7 @@ pub fn App.send_palette(mut a: App, move ev: palette.Event) needs { page.Type, v
 }
 
 /// The picked action, with the function its key or command calls.
-priv fn App.run(mut a: App, action: palette.Action) needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.sys.Clock, std.Log } {
+priv fn App.run(mut a: App, action: palette.Action) needs { Ground } {
     match action {
         .Activate => a.send(.Activate)
         .New => a.new_note()
@@ -77,14 +77,49 @@ priv fn App.run(mut a: App, action: palette.Action) needs { page.Type, vim.Clipb
         .Delete => a.ask_delete()
         .ShowFolder => Desk.open(a.store.dir)
         .Hide => a.summon(.Hide)
-        .Quit => Desk.quit()
+        .Quit => a.life = .Leaving
+        .AgentSetup => vim.Clipboard.write(control.setup())
+        .VimKeys => a.vim_keys()
+        .Theme { to } => a.change(.Theme(to))
+        .TextSize { to } => a.change(.TextSize(to))
+        .Counts { shown } => a.change(.Counts(shown))
+        .DefaultFolder => a.change(.NotesFolder(.None))
         _ => {}
     }
 }
 
+/// Changes a setting from the palette.
+priv fn App.change(mut a: App, setting: notes.Setting) needs { Ground } {
+    let reply = a.set(setting)
+    if reply is .Error { message, .. } { std.Log.warn(message) }
+}
+
+/// What a new Vim keys file starts with.
+const VIM_KEYS: str = r#"# Your own Vim keys, in every app built on rune-vim. Saved changes work at once.
+# https://github.com/ryanmiville/rune-vim#your-own-keys
+
+[keys]
+# gl = "$"
+"#
+
+/// Edit Vim Keys…: opens the file `rymi-blood keymap` names, starting it if there is none.
+priv fn App.vim_keys(_a: App) needs { Ground } {
+    let .Some(path) = vim.config_path() else { return }
+    if !(std.sys.Fs.exists(path) ?? false) {
+        try {
+            std.sys.Fs.make_dir_all(std.path.parent(path) ?? "/")?
+            std.sys.Fs.write(path, std.bytes.of_str(VIM_KEYS))?
+        } catch { e => {
+            std.Log.warn("can't write $path: ${std.sys.IoKind.message(e.kind)}")
+            return
+        } }
+    }
+    Desk.open(path)
+}
+
 /// The delete shortcut, and the palette's Delete Note…: asks to delete the note picked in the
 /// switcher while it's open, else the open note.
-pub fn App.ask_delete(mut a: App) needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.sys.Clock, std.Log } {
+pub fn App.ask_delete(mut a: App) needs { Ground } {
     if a.switcher.is_open() {
         a.send_switcher(.Delete)
         return
@@ -95,11 +130,12 @@ pub fn App.ask_delete(mut a: App) needs { page.Type, vim.Clipboard, Desk, std.sy
     if !notes.is_file_id(d.id) { a.send_confirm(.Ask { id: d.id, title: d.title }) }
 }
 
-pub fn App.send_confirm(mut a: App, move ev: confirm.Event) needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.sys.Clock, std.Log } {
+pub fn App.send_confirm(mut a: App, move ev: confirm.Event) needs { Ground } {
     for f in confirm.step(mut a.confirm, move ev) {
         match f {
             .Delete { id } => {
-                a.delete(id)
+                let reply = a.exec(.Delete { note: .Some(id.clone()) }, .None)
+                if reply is .Error { message, .. } { std.Log.warn(message) }
                 // The switcher, if it's open behind, lists what's left.
                 a.send_switcher(.Refresh)
             }

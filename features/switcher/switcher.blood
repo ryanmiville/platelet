@@ -139,3 +139,6 @@ pub fn ago(now_ms: u64, then_ms: u64) -> str {
     let s = if now_ms > then_ms { (now_ms - then_ms) / 1000 } else { 0 }
     if s < 60 { "now" } else if s < 3600 { "${s / 60}m ago" } else if s < 86_400 { "${s / 3600}h ago" } else if s < 1_209_600 { "${s / 86_400}d ago" } else { "${s / 604_800}w ago" }
 }
+
+/// How many notes it lists.
+pub fn Phase.found_count(p: Phase) -> u64 { if p is .Open(o) { o.results.len() } else { 0 } }

@@ -1,10 +1,15 @@
 /// `rymi-blood`: the notes window and its command line in one.
 namespace app
 
+pub const VERSION: str = "0.1.0"
+
 pub fn main() -> u8 {
     provide { std.sys.Host, std.Log = std.Log.Words, ui.WindowHost } {
+        let args: Vec<str> = []
+        while std.sys.Env.arg(args.len()) is .Some(a) { args.push(a) }
+        if control.is_command(args) { return control.run(args, VERSION) }
         let l = parse_launch()
-        run(l)
+        if l.snap.is_some() { snap(l) } else { serve(l) }
     }
 }
 
@@ -62,7 +67,7 @@ priv layer vim.Clipboard.Window(host: u64): vim.Clipboard needs { ui.WindowHost 
     fn write(text: str) { let _ = ui.WindowHost.clipboard_write(host, std.bytes.of_str(text)) }
 }
 
-priv fn shell(_a: App, mut sh: ui.app.Shell<Win, Msg>) {
+priv fn shell(a: App, mut sh: ui.app.Shell<Win, Msg>) {
     sh.window_with(.Notes, "rymi", .{
         kind: .FloatingPanel {
             size: .{ w: look.WINDOW_W, h: look.WINDOW_H }
@@ -71,10 +76,15 @@ priv fn shell(_a: App, mut sh: ui.app.Shell<Win, Msg>) {
         }
     })
     sh.on_change { info => .Window { info } }
+    for fd in a.sockets { sh.fd(fd, .Socket) }
+    // A command that stops halfway is given up on in time.
+    if a.reading { sh.every("command", std.time.millis(100), .Socket) }
+    if a.shown is .Shown { sh.every("disk", std.time.millis(LOOK_MS), .Disk) }
+    if a.editor.flash.is_lit() { sh.frame() }
 }
 
 /// One turn of the event loop: draws what changed, then hands on what happened. False: time to go.
-priv fn turn(mut r: ui.app.Runner<Win, Msg>, mut a: App) -> bool needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.sys.Clock, std.Log, ui.WindowHost } {
+priv fn turn(mut r: ui.app.Runner<Win, Msg>, mut a: App) -> bool needs { Ground, ui.WindowHost } {
     let now = notes.wall_ms()
     r.next(mut a, shell, { w, a, v => view(w, a, now, mut v) }) { a, move m, c =>
         let own = m is .Input { .. }
@@ -84,31 +94,83 @@ priv fn turn(mut r: ui.app.Runner<Win, Msg>, mut a: App) -> bool needs { page.Ty
     }
 }
 
-priv fn run(l: Launch) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.Log, ui.WindowHost } {
-    let r = if l.snap.is_some() { ui.app.Runner.open_headless<Win, Msg>() } else { ui.app.Runner.open<Win, Msg>() }
+/// The window as it first draws, with its fonts: what the page measures with.
+priv fn open_window(mut r: ui.app.Runner<Win, Msg>, mut a: App, assets: str) needs { std.sys.Host, std.Log, ui.WindowHost } {
+    for i in 0..look.FILES.len { r.font(look.TEXT + i.to_u8(), std.path.join(assets, "fonts/${look.FILES[i]}")) }
+    r.set_idle_wait_ms(0)
+    provide { page.Type = page.Type.Even, vim.Clipboard = vim.Clipboard.None, Desk = Desk.Quiet } { let _ = turn(mut r, mut a) }
+}
+
+/// The app itself: this run is the one rymi of its data folder, or it asks the one that is to show
+/// its window and leaves.
+priv fn serve(l: Launch) -> u8 needs { std.sys.Host, std.Log, ui.WindowHost } {
+    let a = App.load()
+    match control.bind(a.paths.data) {
+        .Running => {
+            let reply = control.send(control.socket_path(a.paths.data), .Show, .None)
+            if reply is .Error { message, .. } {
+                std.Log.warn("another rymi is running but didn't answer: $message")
+                return 1
+            }
+            0
+        }
+        .Unbound { why } => {
+            std.Log.warn("no command line this run: $why")
+            live(l, move a, .None)
+        }
+        .Bound { server } => live(l, move a, .Some(move server))
+    }
+}
+
+priv fn live(l: Launch, move a: App, move server: Option<control.Server>) -> u8 needs { std.sys.Host, std.Log, ui.WindowHost } {
+    let a = a
+    let r = ui.app.Runner.open<Win, Msg>()
     defer r.close()
     let dir = assets()
-    for i in 0..look.FILES.len { r.font(look.TEXT + i.to_u8(), std.path.join(dir, "fonts/${look.FILES[i]}")) }
-    let a = App.load()
-    // The window opens first: what the page measures with is its fonts.
-    r.set_idle_wait_ms(0)
-    provide { page.Type = page.Type.Even, vim.Clipboard = vim.Clipboard.None, Desk = Desk.Headless(.None) } { let _ = turn(mut r, mut a) }
+    open_window(mut r, mut a, dir)
     let host = r.window_handle(.Notes)
     provide { page.Type.Window(host), vim.Clipboard.Window(host), Desk.Window(host) } {
+        a.start(dir)
+        a.resized(r.window(.Notes) ?? ui.WindowInfo { w: look.WINDOW_W, h: look.WINDOW_H })
+        if !l.keys.is_empty() { a.type_keys(l.keys) }
+        r.invalidate_all()
+        r.set_idle_wait_ms(1000)
+        match move server {
+            .Some(s) => {
+                let s = s
+                a.sockets = s.fds()
+                while a.life is .Running && turn(mut r, mut a) {
+                    a.register(mut r)
+                    if s.turn({ req => a.answer(req) }) { r.invalidate_all() }
+                    a.sockets = s.fds()
+                    a.reading = s.is_reading()
+                }
+                s.close()
+            }
+            .None => while a.life is .Running && turn(mut r, mut a) { a.register(mut r) }
+        }
+    }
+    0
+}
+
+/// Draws one frame to a file and leaves, with no window.
+priv fn snap(l: Launch) -> u8 needs { std.sys.Host, std.Log, ui.WindowHost } {
+    let a = App.load()
+    let r = ui.app.Runner.open_headless<Win, Msg>()
+    defer r.close()
+    let dir = assets()
+    open_window(mut r, mut a, dir)
+    let host = r.window_handle(.Notes)
+    provide { page.Type.Window(host), vim.Clipboard.Window(host), Desk.Headless(std.path.join(a.paths.data, "opened.txt")) } {
         a.start(dir)
         a.scene(l.scene)
         if !l.keys.is_empty() { a.type_keys(l.keys) }
         a.resized(r.window(.Notes) ?? ui.WindowInfo { w: look.WINDOW_W, h: look.WINDOW_H })
         if l.focused { a.window.focused = true }
         r.invalidate_all()
-        if l.snap is .Some(path) {
-            for _ in 0..3 { let _ = turn(mut r, mut a) }
-            let ok = false
-            let _ = r.with_window(.Notes) { sh => ok = sh.screenshot(path) }
-            return if ok { 0 } else { 1 }
-        }
-        r.set_idle_wait_ms(1000)
-        while turn(mut r, mut a) {}
+        for _ in 0..3 { let _ = turn(mut r, mut a) }
+        let ok = false
+        if l.snap is .Some(path) { let _ = r.with_window(.Notes) { sh => ok = sh.screenshot(path) } }
+        if ok { 0 } else { 1 }
     }
-    0
 }

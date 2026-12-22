@@ -6,7 +6,7 @@
 namespace app
 
 /// Everything the pointer and the keyboard do on the window itself.
-pub fn App.input(mut a: App, ev: ui.InputEvent) needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.sys.Clock, std.Log } {
+pub fn App.input(mut a: App, ev: ui.InputEvent) needs { Ground } {
     match ev.kind {
         .Key { key, repeat } => a.key(key, repeat, ev)
         .Text { text } => a.text(text, ev)
@@ -22,7 +22,7 @@ pub fn App.input(mut a: App, ev: ui.InputEvent) needs { page.Type, vim.Clipboard
     }
 }
 
-priv fn App.text(mut a: App, text: str, ev: ui.InputEvent) needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.sys.Clock, std.Log } {
+priv fn App.text(mut a: App, text: str, ev: ui.InputEvent) needs { Ground } {
     if a.confirm is .Asking { .. } { return }
     if a.switcher.is_open() { a.send_switcher(.Typed { ev: ev.clone() }) } else if a.palette.is_open() { a.send_palette(.Typed { ev: ev.clone() }) } else {
         let keys: Vec<vim.Key> = []
@@ -31,7 +31,7 @@ priv fn App.text(mut a: App, text: str, ev: ui.InputEvent) needs { page.Type, vi
     }
 }
 
-priv fn App.key(mut a: App, key: ui.KeyIn, repeat: bool, ev: ui.InputEvent) needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.sys.Clock, std.Log } {
+priv fn App.key(mut a: App, key: ui.KeyIn, repeat: bool, ev: ui.InputEvent) needs { Ground } {
     if a.confirm is .Asking { .. } {
         if confirm.key(key, repeat) is .Some(e) { a.send_confirm(move e) }
         return
@@ -73,7 +73,7 @@ priv fn App.key(mut a: App, key: ui.KeyIn, repeat: bool, ev: ui.InputEvent) need
 }
 
 /// The window's own chords. True takes the key.
-priv fn App.chord(mut a: App, key: ui.KeyIn, m: ui.Mods) -> bool needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.sys.Clock, std.Log } {
+priv fn App.chord(mut a: App, key: ui.KeyIn, m: ui.Mods) -> bool needs { Ground } {
     if !m.cmd || m.opt { return false }
     let .Char { ch } = key else { return false }
     let mac = std.os.target() is .MacOs
@@ -92,7 +92,7 @@ priv fn App.chord(mut a: App, key: ui.KeyIn, m: ui.Mods) -> bool needs { page.Ty
             if a.editor.vim.engine.mode.is_visual() { a.send(.Paste { text: "" }) }
         }
         'z' if mac && !popover => a.send(.Run { command: if m.shift { .Redo } else { .Undo } })
-        'q' if mac => Desk.quit()
+        'q' if mac => a.life = .Leaving
         _ => return false
     }
     true
