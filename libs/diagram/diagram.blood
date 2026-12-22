@@ -94,6 +94,14 @@ pub fn draw(source: str, set: Setting, mut ruler: page.Ruler) -> Option<Drawing>
     let s = diagram.source.read(source)
     match s.kind {
         "pie" => pie.draw(s, set, mut ruler)
+        "gantt" => gantt.draw(s, set, mut ruler)
+        "timeline" => timeline.draw(s, set, mut ruler)
+        "journey" => journey.draw(s, set, mut ruler)
+        "quadrantChart" => quadrant.draw(s, set, mut ruler)
+        "mindmap" => mindmap.draw(s, set, mut ruler)
+        "xychart-beta" | "xychart" => xychart.draw(s, set, mut ruler)
+        "gitGraph" | "gitGraph:" => gitgraph.draw(s, set, mut ruler)
+        "sankey-beta" | "sankey" => sankey.draw(s, set, mut ruler)
         _ => .None
     }
 }

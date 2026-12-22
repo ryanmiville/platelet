@@ -1,0 +1,211 @@
+/// Sankey diagrams (`sankey-beta`): `source,target,value` rows (CSV) as columns of nodes joined by
+/// bands as thick as what flows between them.
+namespace diagram.sankey
+
+@derive(Copy)
+struct Link { from: u64, to: u64, value: f64 }
+
+struct Sankey { nodes: Vec<str> = [], links: Vec<Link> = [] }
+
+fn read(s: diagram.source.Source) -> Option<Sankey> {
+    let out = Sankey {}
+    let ids: Map<str, u64> = Map.new()
+    for l in s.lines {
+        let f = fields(l.text)
+        if f.len() != 3 { continue }
+        let value = diagram.source.number(f[2]) ?? -1.0
+        let (a, b) = (diagram.source.clean(f[0]), diagram.source.clean(f[1]))
+        if value < 0.0 || a.is_empty() || b.is_empty() || a == b { continue }
+        let from = out.node(a, mut ids)
+        let to = out.node(b, mut ids)
+        out.links.push(Link { from, to, value })
+        if out.nodes.len() + out.links.len() > diagram.source.MOST { return .None }
+    }
+    if out.links.is_empty() { .None } else { .Some(out) }
+}
+
+fn Sankey.node(mut s: Sankey, name: str, mut ids: Map<str, u64>) -> u64 {
+    if ids.lookup(name) is .Some(id) { return id }
+    s.nodes.push(name.clone())
+    ids.insert(name.clone(), s.nodes.len() - 1)
+    s.nodes.len() - 1
+}
+
+/// One CSV row: commas split fields outside `"…"`, and `""` inside quotes is a quote.
+fn fields(l: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let field = ""
+    let quoted = false
+    let (from, i): (u64, u64) = (0, 0)
+    while i < l.len() {
+        let c = l.byte(i)
+        if c == '"' || (c == ',' && !quoted) {
+            field.push(l[from..i])
+            from = i + 1
+            if c == ',' { out.push(std.mem.take(mut field)) } else if quoted && i + 1 < l.len() && l.byte(i + 1) == '"' {
+                field.push("\"")
+                i += 1
+                from = i + 1
+            } else { quoted = !quoted }
+        }
+        i += 1
+    }
+    field.push(l[from..])
+    out.push(field)
+    out
+}
+
+/// Each node's column: its longest path from a source, with those that lead nowhere in the last.
+fn Sankey.columns(s: Sankey) -> Vec<u64>
+    ensures { r => r.len() == s.nodes.len() }
+{
+    let n = s.nodes.len()
+    let depth = Vec.filled<u64>(n, 0)
+    let leads = Vec.filled(n, false)
+    for l in s.links { leads[l.from] = true }
+    // At most once a node, so a loop stops growing at the last column.
+    for _ in 0..n {
+        let moved = false
+        for l in s.links {
+            let next = depth[l.from] + 1
+            if depth[l.to] < next && next < n {
+                depth[l.to] = next
+                moved = true
+            }
+        }
+        if !moved { break }
+    }
+    let last: u64 = 0
+    for d in depth { last = std.num.max(last, d) }
+    for i in 0..n { if !leads[i] { depth[i] = last } }
+    depth
+}
+
+const TALL: f32 = 300.0
+const NODE: f32 = 10.0
+const GAP: f32 = 12.0
+
+/// The nodes stacked in their columns: `y` where each starts, `h` how tall it is, `each` how many
+/// points one of the values takes.
+struct Stacked { column: Vec<u64>, columns: u64, value: Vec<f64>, each: f64, y: Vec<f32>, h: Vec<f32> }
+
+fn Sankey.stacked(s: Sankey) -> Stacked {
+    let n = s.nodes.len()
+    let column = s.columns()
+    let columns: u64 = 0
+    for d in column { columns = std.num.max(columns, d + 1) }
+    let (ins, outs) = (Vec.filled<f64>(n, 0.0), Vec.filled<f64>(n, 0.0))
+    for l in s.links {
+        outs[l.from] += l.value
+        ins[l.to] += l.value
+    }
+    let value: Vec<f64> = []
+    for i in 0..n { value.push(std.f64.max(ins[i], outs[i])) }
+    let members = Vec.filled<Vec<u64>>(columns, [])
+    for i in 0..n { members[column[i]].push(i) }
+    // The fullest column fills the height.
+    let each: f64 = 1e30
+    for m in members {
+        if m.is_empty() { continue }
+        let sum: f64 = 0.0
+        for i in m { sum += value[i] }
+        each = std.f64.min(each, (TALL - GAP * (m.len() - 1).to_f32()).to_f64() / std.f64.max(sum, 1e-6))
+    }
+    each = std.f64.max(each, 0.0)
+    let h: Vec<f32> = []
+    for v in value { h.push(std.f64.max(v * each, 1.0).to_f32()) }
+    let out = Stacked { column, columns, value, each, y: Vec.filled<f32>(n, 0.0), h }
+    for m in members { out.stack(m) }
+    // Each column in the order of its neighbours' middles, forward and back twice.
+    for pass in 0..4 {
+        for c in 0..columns {
+            let c = if pass % 2 == 0 { c } else { columns - 1 - c }
+            let mid = Vec.filled<f32>(n, 0.0)
+            for i in members[c] { mid[i] = out.pull(s, i, pass % 2 == 0) }
+            let order = members[c].clone()
+            order.sort_by { a, b => diagram.chart.order(mid[a], mid[b]) }
+            out.stack(order)
+            members[c] = order
+        }
+    }
+    out
+}
+
+/// Stacks a column's nodes, `GAP` apart, around the middle.
+fn Stacked.stack(mut t: Stacked, column: [u64]) {
+    let total: f32 = 0.0 - GAP
+    for i in column { total += t.h[i] + GAP }
+    let at = (TALL - total) / 2.0
+    for i in column {
+        t.y[i] = at
+        at += t.h[i] + GAP
+    }
+}
+
+/// Where what flows into node `i` (or out of it) would have it: the middle of the nodes it is
+/// joined to, by how much.
+fn Stacked.pull(t: Stacked, s: Sankey, i: u64, forward: bool) -> f32 {
+    let (sum, all): (f64, f64) = (0.0, 0.0)
+    for l in s.links {
+        if (if forward { l.to } else { l.from }) != i { continue }
+        let other = if forward { l.from } else { l.to }
+        sum += (t.y[other] + t.h[other] / 2.0).to_f64() * l.value
+        all += l.value
+    }
+    if all > 0.0 { (sum / all).to_f32() } else { t.y[i] + t.h[i] / 2.0 }
+}
+
+pub fn draw(s: diagram.source.Source, set: diagram.Setting, mut ruler: page.Ruler) -> Option<diagram.Drawing> needs { page.Type } {
+    let .Some(k) = read(s) else { return .None }
+    let note = diagram.small(set.size)
+    let c = diagram.Canvas.new(set)
+    let t = k.stacked()
+    let gap = if t.columns == 1 { 0.0 } else { (c.room - NODE) / (t.columns - 1).to_f32() }
+
+    // The bands leave a node in the order of where they go, and reach one in that of where they
+    // come from, so they cross as little as they can.
+    let order = Vec.from_fn(k.links.len()) { i => i }
+    let (starts, ends) = (Vec.filled<f32>(order.len(), 0.0), Vec.filled<f32>(order.len(), 0.0))
+    let used = t.y.clone()
+    order.sort_by { a, b => diagram.chart.order(t.y[k.links[a].to], t.y[k.links[b].to]) }
+    for i in order {
+        let l = k.links[i]
+        starts[i] = used[l.from]
+        used[l.from] += (l.value * t.each).to_f32()
+    }
+    used = t.y.clone()
+    order.sort_by { a, b => diagram.chart.order(t.y[k.links[a].from], t.y[k.links[b].from]) }
+    for i in order {
+        let l = k.links[i]
+        ends[i] = used[l.to]
+        used[l.to] += (l.value * t.each).to_f32()
+    }
+    for i in 0..k.links.len() {
+        let l = k.links[i]
+        let thick = std.f32.max((l.value * t.each).to_f32(), 0.5)
+        let (x0, x1) = (t.column[l.from].to_f32() * gap + NODE, t.column[l.to].to_f32() * gap)
+        c.band(level(diagram.pt(x0, starts[i]), diagram.pt(x1, ends[i])), level(diagram.pt(x0, starts[i] + thick), diagram.pt(x1, ends[i] + thick)), .Series { n: l.from, alpha: 0.42 })
+    }
+    for i in 0..k.nodes.len() {
+        let x = t.column[i].to_f32() * gap
+        c.card(x, t.y[i], NODE, t.h[i], 0.0, .Some(.Series { n: i }), .None)
+        let m = diagram.measure("${k.nodes[i]} ${diagram.source.shown(t.value[i])}", note, mut ruler)
+        let last = t.column[i] + 1 == t.columns && t.columns > 1
+        c.words(m, if last { x - 6.0 - m.w } else { x + NODE + 6.0 }, t.y[i] + t.h[i] / 2.0 - m.h / 2.0, note, .Text, if last { .Right } else { .Left })
+    }
+    c.done(s.title, mut ruler)
+}
+
+/// A curve from `a` to `b` that leaves and arrives level.
+fn level(a: diagram.Pt, b: diagram.Pt) -> Vec<diagram.Pt> {
+    let out: Vec<diagram.Pt> = []
+    for i in 0..21 {
+        let t = i.to_f32() / 20.0
+        let u = 1.0 - t
+        let (near, far) = (u * u * u + 1.5 * u * t, t * t * t + 1.5 * u * t)
+        // Both controls are halfway across, each at its own end's height.
+        let k = u * u * (u + 3.0 * t)
+        out.push(diagram.pt(near * a.x + far * b.x, k * a.y + (1.0 - k) * b.y))
+    }
+    out
+}

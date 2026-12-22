@@ -23,6 +23,8 @@ pub enum Align { Left, Middle, Right }
 
 pub struct Canvas {
     pub marks: Vec<Mark> = []
+    /// Text goes over everything else, whenever it was put.
+    priv labels: Vec<Mark> = []
     /// How wide a diagram may be before it is scaled down.
     pub room: f32
     priv size: f32
@@ -158,7 +160,7 @@ pub fn Canvas.curve(mut c: Canvas, from: Pt, a: Pt, b: Pt, to: Pt, pen: Pen) {
 /// The drawing, its corner at zero, under its `title`. One wider than its page is scaled down, to
 /// [[LEAST]] and no further. Nothing, when nothing was drawn.
 pub fn Canvas.done(move c: Canvas, title: str, mut ruler: page.Ruler) -> Option<Drawing> needs { page.Type } {
-    if c.marks.is_empty() { return .None }
+    if c.marks.is_empty() && c.labels.is_empty() { return .None }
     let (w, h) = (c.hi.x - c.lo.x, c.hi.y - c.lo.y)
     if !std.f32.is_finite(w) || !std.f32.is_finite(h) { return .None }
     let scale: f32 = if w <= c.room { 1.0 } else { std.f32.max(c.room / w, LEAST) }
@@ -174,9 +176,10 @@ pub fn Canvas.done(move c: Canvas, title: str, mut ruler: page.Ruler) -> Option<
     if !head.is_empty() {
         let over = Canvas { room: c.room, size: c.size }
         over.words(head, (wide - head.w) / 2.0, 0.0, of, .Text, .Middle)
-        out.marks = over.marks
+        for m in over.labels { out.marks.push(m.clone()) }
     }
     for m in c.marks { out.marks.push(m.placed(scale, by)) }
+    for m in c.labels { out.marks.push(m.placed(scale, by)) }
     .Some(out)
 }
 

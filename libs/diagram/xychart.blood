@@ -1,0 +1,215 @@
+/// XY charts (`xychart-beta`): bars and lines over named or numbered bands, and an axis of values,
+/// upright or (`horizontal`) on their side.
+namespace diagram.xychart
+
+struct Series { bar: bool, name: str, values: Vec<f64> }
+
+@derive(Copy)
+struct Range { lo: f64, hi: f64 }
+
+/// What an `x-axis` or `y-axis` line says: a title, and names or a range.
+struct Axis { title: str = "", names: Vec<str> = [], range: Option<Range> = .None }
+
+struct Chart { title: str, x: Axis = Axis {}, y: Axis = Axis {}, series: Vec<Series> = [] }
+
+fn read(s: diagram.source.Source) -> Option<Chart> {
+    let x = Chart { title: s.title.clone() }
+    let items: u64 = 0
+    for l in s.lines {
+        if diagram.source.word(l.text, "title") is .Some(rest) { x.title = diagram.source.unquoted(rest) } else if diagram.source.word(l.text, "x-axis") is .Some(rest) {
+            x.x = axis(rest)
+            items += x.x.names.len()
+        } else if diagram.source.word(l.text, "y-axis") is .Some(rest) { x.y = axis(rest) } else {
+            let bar = diagram.source.word(l.text, "bar")
+            let rest = bar.clone() ?? (diagram.source.word(l.text, "line") ?? "")
+            let open = rest.find("[") catch { NotFound { .. } => { continue } }
+            let values: Vec<f64> = []
+            let all = diagram.source.list(rest[open..].clone())
+            for v in all {
+                if diagram.source.number(v) is .Some(n) { values.push(n) }
+            }
+            // One that isn't a number spoils its line.
+            if values.is_empty() || values.len() < all.len() { continue }
+            items += values.len()
+            x.series.push(Series { bar: bar.is_some(), name: diagram.source.unquoted(rest[..open].clone()), values })
+        }
+        if items > diagram.source.MOST { return .None }
+    }
+    if x.series.is_empty() { .None } else { .Some(x) }
+}
+
+/// `"Title" [a, b]`, `Title 0 --> 10`, or a title alone.
+fn axis(s: str) -> Axis {
+    if (try s.find("[")).ok() is .Some(open) {
+        let names: Vec<str> = []
+        for n in diagram.source.list(s[open..].clone()) { names.push(diagram.source.unquoted(n)) }
+        return Axis { title: diagram.source.unquoted(s[..open].clone()), names }
+    }
+    if (try s.split_once("-->")).ok() is .Some(cut) {
+        let head = cut.before.trim()
+        let at = head.len()
+        while at > 0 && !diagram.source.is_space(head.byte(at - 1)) { at -= 1 }
+        let (lo, hi) = (diagram.source.number(head[at..].clone()), diagram.source.number(cut.after))
+        if lo is .Some(a) && hi is .Some(b) && a != b {
+            return Axis { title: diagram.source.unquoted(head[..at].clone()), range: .Some(Range { lo: std.f64.min(a, b), hi: std.f64.max(a, b) }) }
+        }
+    }
+    Axis { title: diagram.source.unquoted(s) }
+}
+
+/// A round step near `raw`: 1, 2 or 5 times a power of ten.
+fn nice(raw: f64) -> f64 {
+    let p = std.f64.pow(10.0, std.f64.floor(std.f64.log10(std.f64.max(raw, 1e-9))))
+    let m = raw / p
+    p * (if m <= 1.0 { 1.0 } else if m <= 2.0 { 2.0 } else if m <= 5.0 { 5.0 } else { 10.0 })
+}
+
+/// The value axis: its ends, and how far apart its ticks are. The range given, or the data's,
+/// taking in zero, rounded out.
+@derive(Copy)
+struct Scale { lo: f64, hi: f64, step: f64 }
+
+fn Chart.scale(x: Chart) -> Scale {
+    if x.y.range is .Some(r) { return Scale { lo: r.lo, hi: r.hi, step: nice((r.hi - r.lo) / 5.0) } }
+    let (lo, hi): (f64, f64) = (0.0, 0.0)
+    for s in x.series {
+        for v in s.values {
+            lo = std.f64.min(lo, v)
+            hi = std.f64.max(hi, v)
+        }
+    }
+    if hi - lo < 1e-9 { hi = lo + 1.0 }
+    let step = nice((hi - lo) / 5.0)
+    Scale { lo: std.f64.floor(lo / step) * step, hi: std.f64.ceil(hi / step) * step, step }
+}
+
+fn Scale.ticks(s: Scale) -> Vec<f64> {
+    let out: Vec<f64> = []
+    let first = std.f64.ceil(s.lo / s.step - 1e-3)
+    for k in 0..12 {
+        let t = (first + k.to_f64()) * s.step
+        if t > s.hi + s.step * 1e-3 { break }
+        out.push(if std.f64.abs(t) < s.step * 1e-3 { 0.0 } else { t })
+    }
+    out
+}
+
+/// How far up the axis `v` is, from 0 to 1.
+fn Scale.at(s: Scale, v: f64) -> f32 { std.f64.max(0.0, std.f64.min((v - s.lo) / (s.hi - s.lo), 1.0)).to_f32() }
+
+/// The plot, and where a value lands on it: `u` points along the bands, `v` of the way up the axis.
+@derive(Copy)
+struct Plot { x0: f32, y0: f32, x1: f32, y1: f32, across: bool }
+
+fn Plot.at(p: Plot, u: f32, v: f32) -> diagram.Pt { if p.across { diagram.pt(p.x0 + v * (p.x1 - p.x0), p.y0 + u) } else { diagram.pt(p.x0 + u, p.y1 - v * (p.y1 - p.y0)) } }
+
+const TALL: f32 = 240.0
+
+pub fn draw(s: diagram.source.Source, set: diagram.Setting, mut ruler: page.Ruler) -> Option<diagram.Drawing> needs { page.Type } {
+    let .Some(x) = read(s) else { return .None }
+    let across = s.rest == "horizontal"
+    let note = diagram.small(set.size)
+    let c = diagram.Canvas.new(set)
+    let count: u64 = 0
+    for s in x.series { count = std.num.max(count, s.values.len()) }
+
+    // The names of the bands.
+    let names: Vec<str> = []
+    for i in 0..count {
+        names.push(if !x.x.names.is_empty() { x.x.names.get_cloned(i) ?? "" } else if x.x.range is .Some(r) { diagram.source.shown(r.lo + (r.hi - r.lo) * i.to_f64() / (std.num.max(count, 2) - 1).to_f64()) } else { "" })
+    }
+    let top = x.legend(mut c, note, mut ruler)
+    let scale = x.scale()
+    let ticks: Vec<diagram.Words> = []
+    for t in scale.ticks() { ticks.push(diagram.measure(diagram.source.shown(t), note, mut ruler)) }
+    // The title above the plot is of the axis going up, the one below of the axis along it.
+    let above = diagram.measure(if across { x.x.title } else { x.y.title }, note, mut ruler)
+    let below = diagram.measure(if across { x.y.title } else { x.x.title }, note, mut ruler)
+    if !above.is_empty() {
+        c.words(above, 0.0, top, note, .Muted, .Left)
+        top += above.h + (if across { 6.0 } else { 8.0 })
+    }
+    let labels: Vec<diagram.Words> = []
+    let p = Plot { x0: 0.0, y0: top, x1: 0.0, y1: 0.0, across }
+    if across {
+        for n in names { labels.push(diagram.wrap(n, note, 120.0, mut ruler)) }
+        let wide = diagram.chart.widest(labels)
+        p.x0 = if wide > 0.0 { wide + 10.0 } else { 0.0 }
+        p.y1 = top + std.f32.max(diagram.chart.tallest(labels) + 10.0, 26.0) * count.to_f32()
+    } else {
+        p.x0 = diagram.chart.widest(ticks) + 10.0
+        p.y1 = top + TALL
+    }
+    p.x1 = std.f32.max(c.room, p.x0 + 200.0)
+    let band = (if across { p.y1 - p.y0 } else { p.x1 - p.x0 }) / count.to_f32()
+    if !across {
+        for n in names { labels.push(diagram.wrap(n, note, std.f32.max(band - 4.0, 24.0), mut ruler)) }
+    }
+
+    x.axes(mut c, p, scale, ticks, note)
+    for i in 0..labels.len() {
+        let mid = (i.to_f32() + 0.5) * band
+        if across { c.words(labels[i], p.x0 - 10.0 - labels[i].w, p.y0 + mid - labels[i].h / 2.0, note, .Muted, .Right) } else { c.words(labels[i], p.x0 + mid - labels[i].w / 2.0, p.y1 + 6.0, note, .Muted, .Middle) }
+    }
+    let under = diagram.chart.tallest(if across { ticks } else { labels })
+    c.words_at(below, (p.x0 + p.x1) / 2.0, p.y1 + under + 14.0 + below.h / 2.0, note, .Muted)
+    x.plot(mut c, p, scale, band)
+    c.done(x.title, mut ruler)
+}
+
+/// The series' names, when any has one, and where the plot can start.
+fn Chart.legend(x: Chart, mut c: diagram.Canvas, note: diagram.Type, mut ruler: page.Ruler) -> f32 needs { page.Type } {
+    if !std.slice.any(x.series, { s => !s.name.is_empty() }) { return 0.0 }
+    let (at, h): (f32, f32) = (0.0, 0.0)
+    for i in 0..x.series.len() {
+        let m = diagram.measure(x.series[i].name, note, mut ruler)
+        c.circle(diagram.pt(at + 5.0, (if m.is_empty() { note.line } else { m.h }) / 2.0), 5.0, .Some(.Series { n: i }), .None)
+        c.words(m, at + 14.0, 0.0, note, .Muted, .Left)
+        at += 14.0 + m.w + 16.0
+        h = std.f32.max(h, m.h)
+    }
+    h + 12.0
+}
+
+/// A grid line for each round value, and the value beside or below it.
+fn Chart.axes(_x: Chart, mut c: diagram.Canvas, p: Plot, scale: Scale, ticks: [diagram.Words], note: diagram.Type) {
+    let values = scale.ticks()
+    if p.across {
+        let out: Vec<diagram.chart.Tick> = []
+        for i in 0..values.len() { out.push(.{ x: p.at(0.0, scale.at(values[i])).x, label: ticks[i].clone() }) }
+        diagram.chart.axis(mut c, out, p.x0, p.x1, p.y0, p.y1, note)
+        return
+    }
+    for i in 0..values.len() {
+        let y = p.at(0.0, scale.at(values[i])).y
+        c.line(diagram.pt(p.x0, y), diagram.pt(p.x1, y), diagram.pen(diagram.chart.GRID, 1.0))
+        c.words(ticks[i], p.x0 - 8.0 - ticks[i].w, y - ticks[i].h / 2.0, note, .Muted, .Right)
+    }
+}
+
+/// The bars of a band side by side, then the lines over them.
+fn Chart.plot(x: Chart, mut c: diagram.Canvas, p: Plot, scale: Scale, band: f32) {
+    let bars: u64 = 0
+    for s in x.series { if s.bar { bars += 1 } }
+    let group = band * 0.72
+    let each = group / std.num.max(bars, 1).to_f32()
+    let base = scale.at(0.0)
+    let k: u64 = 0
+    for i in 0..x.series.len() {
+        if !x.series[i].bar { continue }
+        for b in 0..x.series[i].values.len() {
+            let u = b.to_f32() * band + (band - group) / 2.0 + (k.to_f32() + 0.06) * each
+            let (from, to) = (p.at(u, base), p.at(u + each * 0.88, scale.at(x.series[i].values[b])))
+            let (x0, y0) = (std.f32.min(from.x, to.x), std.f32.min(from.y, to.y))
+            c.card(x0, y0, std.f32.max(from.x, to.x) - x0, std.f32.max(from.y, to.y) - y0, 0.0, .Some(.Series { n: i }), .None)
+        }
+        k += 1
+    }
+    for i in 0..x.series.len() {
+        if x.series[i].bar { continue }
+        let spots: Vec<diagram.Pt> = []
+        for b in 0..x.series[i].values.len() { spots.push(p.at((b.to_f32() + 0.5) * band, scale.at(x.series[i].values[b]))) }
+        c.path(spots, false, diagram.pen(.Series { n: i }, 2.0))
+        for at in spots { c.circle(at, 3.0, .Some(.Series { n: i }), .None) }
+    }
+}

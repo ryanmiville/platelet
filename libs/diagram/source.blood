@@ -149,13 +149,13 @@ pub fn unquoted(s: str) -> str {
     clean(t)
 }
 
-/// A number as written (`12`, `-0.5`, `1e3`), if it is one.
+/// A number as written (`12`, `-0.5`, `1e3`), if it is one no chart is lost in.
 pub fn number(s: str) -> Option<f64> {
     let t = s.trim()
     if t.starts_with("+") { t = t[1..].clone() }
     if t.ends_with(".") { t = t[..t.len() - 1].clone() }
     let v = std.num.parse_f64(t) catch { std.Malformed { .. } => { return .None } }
-    if std.f64.is_finite(v) { .Some(v) } else { .None }
+    if std.f64.abs(v) < 1e30 { .Some(v) } else { .None }
 }
 
 /// `386`, `12.5`, `0.33`.
@@ -163,6 +163,23 @@ pub fn shown(v: f64) -> str {
     let s = ""
     s.push_f64_trimmed(v, 2)
     s
+}
+
+/// The items of `[a, "b, c", d]`, trimmed.
+pub fn list(s: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let s = s.trim()
+    let end = s.rfind("]") catch { NotFound { .. } => { return out } }
+    if !s.starts_with("[") || s[1..end].trim().is_empty() { return out }
+    let from: u64 = 1
+    let quoted = false
+    for i in 1..end + 1 {
+        if i == end || (s.byte(i) == ',' && !quoted) {
+            out.push(s[from..i].trim())
+            from = i + 1
+        } else if s.byte(i) == '"' { quoted = !quoted }
+    }
+    out
 }
 
 /// `#rgb`, `#rrggbb`, `rgb(…)`, `rgba(…)` or a common colour word, as `0xrrggbbaa`. Words are the

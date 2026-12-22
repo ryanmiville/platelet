@@ -1,0 +1,122 @@
+namespace diagram.chart_tests
+
+fn drawn(source: str, w: f32) -> Option<diagram.Drawing> {
+    let ruler = page.Ruler.new()
+    provide { page.Type.Even } { diagram.draw(source, .{ w }, mut ruler) }
+}
+
+fn sound(d: diagram.Drawing, p: diagram.Pt) -> bool {
+    // The far edge of a line may round a hair past the drawing's.
+    p.x >= -0.6 && p.y >= -0.6 && p.x <= d.w + 0.6 && p.y <= d.h + 0.6
+}
+
+/// Whether every mark is inside the drawing, so none is lost, and none is nowhere.
+fn holds(d: diagram.Drawing) -> bool {
+    for m in d.marks {
+        let ok = match m {
+            .Card { x, y, w, h, .. } => w >= 0.0 && h >= 0.0 && sound(d, diagram.pt(x, y)) && sound(d, diagram.pt(x + w, y + h))
+            .Line { from, to, .. } => sound(d, from) && sound(d, to)
+            .Curve { from, to, .. } => sound(d, from) && sound(d, to)
+            .Fill { points, .. } => points.len() % 3 == 0 && std.slice.all(points) { p => sound(d, p) }
+            .Label { x, y, w, .. } => sound(d, diagram.pt(x, y)) && sound(d, diagram.pt(x + w, y))
+        }
+        if !ok { return false }
+    }
+    true
+}
+
+const KINDS: [str; 14] = ["pie", "pie showData", "gantt", "mindmap", "timeline", "timeline TD", "journey", "gitGraph", "gitGraph TB:", "gitGraph BT:", "quadrantChart", "xychart-beta", "xychart horizontal", "sankey-beta"]
+
+/// Pieces of every kind's grammar, and things none of them expects.
+const BITS: [str; 72] = [
+    "\n", "\n", "\n", "\n  ", "\n    ", " ", ":", ":", ",", ",", ";", "\"", "[", "]", "(", ")", "((", "))", "{{", "}}", "-->", "%%", "%%{", "}%%", "---",
+    "title", "section ", "é", "日本", "<br>", "&amp;", "\\", "`", "a", "b", "\"b, c\"", "a:::k", "1", "0", "-3", "2.5", "1e9", "1e29", "99999999", "5d", "1M", "999999w",
+    "2026-01-05", "2024-02-29", "9999-12-31", "0000-01-01", "after a", "until b", "excludes weekends", "dateFormat DD/MM/YY[x]é X", "axisFormat %-d %", "tickInterval 7month", "crit, a, ", "vert, ", "milestone, ",
+    "commit id: \"a\" tag: \"t\"", "branch b order: 3", "checkout main", "merge b", "cherry-pick id: \"a\"", "x-axis ", "y-axis ", "quadrant-1 ", "bar ", "line ", "radius: 9px, color: #é1", "classDef k ",
+]
+
+/// One that draws, of each kind.
+const SAMPLES: [str; 9] = [
+    "pie\n\"a\" : 1\n\"b\" : 2",
+    "gantt\nexcludes weekends\nsection s\nOne :a1, 2026-01-05, 5d\nTwo :after a1, 1w\nx",
+    "mindmap\n  root\n    a\n      b\n    ((c))",
+    "timeline\n2004 : a : b\n : c",
+    "journey\nTea: 5: Me, You",
+    "gitGraph\ncommit id: \"x\"\nbranch b\ncommit\ncheckout main\nmerge b\ncherry-pick id: \"x\"",
+    "quadrantChart\na: [0.2, 0.4] color: red",
+    "xychart-beta\nx-axis [a, b]\nbar [1, 2]\nline [2, 1]",
+    "sankey-beta\na,b,3\nb,\"c, d\",2\nb,a,1",
+]
+
+test "no source stops a chart, and every mark it draws is in it" {
+    verify.property(seed: 3, trials: 1500) { mut t =>
+        // Noise under a header, or among the lines of a chart that draws.
+        let source = ""
+        if t.bool() {
+            source.push(KINDS[t.pick(KINDS.len())])
+            source.push("\n")
+            for _ in 0..t.pick(60) { source.push(BITS[t.pick(BITS.len())]) }
+        } else {
+            for l in SAMPLES[t.pick(SAMPLES.len())].lines() {
+                source.push(l)
+                if !source.contains("\n") { source.push("\n") }
+                for _ in 0..t.pick(5) { source.push(BITS[t.pick(BITS.len())]) }
+                source.push("\n")
+            }
+        }
+        let d = drawn(source, 40.0 + t.pick(900).to_f32())
+        if d is .Some(d) { holds(d) } else { true }
+    }
+}
+
+test "charts draw what they're given" {
+    for s in SAMPLES {
+        let .Some(d) = drawn(s, 552.0) else { return assert false }
+        assert holds(d) && d.marks.len() > 3
+    }
+    assert drawn("pie\nnothing here", 552.0).is_none()
+    assert drawn("kanban\na", 552.0).is_none()
+}
+
+test "a loop of tasks is dropped, the rest stands" {
+    let .Some(d) = drawn("gantt\na :x, after y, 1d\nb :y, after x, 1d\nc :z, 2026-01-01, 1d", 552.0) else { return assert false }
+    assert holds(d)
+}
+
+test "a day is the same day after counting it and naming it" {
+    verify.property(seed: 7, trials: 3000) { mut t =>
+        let n = t.pick(5_800_000).to_i64() - 2_900_000
+        let c = diagram.date.civil(n)
+        let next = diagram.date.civil(n + 1)
+        // The calendar never skips: the next day is one later, or the 1st after a month's last.
+        let follows = if next.d == 1 { c.d == diagram.date.days_in(c.y, c.m) } else { next.d == c.d + 1 && next.m == c.m && next.y == c.y }
+        c.is_real() && diagram.date.day_of(c) == n && follows
+    }
+}
+
+test "dates are read as they are shown" {
+    verify.property(seed: 9, trials: 500) { mut t =>
+        let at = t.pick(250_000_000_000_000).to_i64()
+        let s = diagram.date.show(at, "%Y-%m-%d %H:%M:%S.%L")
+        diagram.date.parse(s, "YYYY-MM-DD HH:mm:ss.SSS") == .Some(at)
+    }
+    assert diagram.date.show(0, "%a %-d %B %y %j %I%p %%") == "Thu 1 January 70 001 12AM %"
+    assert diagram.date.parse("3rd Feb 2024 1pm", "Do MMM YYYY ha") == diagram.date.parse("2024-02-03 13:00", "")
+    assert diagram.date.parse("2023-02-29", "YYYY-MM-DD").is_none()
+    assert diagram.date.show(diagram.date.add_months(diagram.date.parse("2024-01-31", "") ?? 0, 1), "%F%m-%d") == "F02-29"
+}
+
+test "ticks are in the span asked for, in order" {
+    verify.property(seed: 13, trials: 500) { mut t =>
+        let lo = t.pick(4_000_000_000_000).to_i64() - 2_000_000_000_000
+        let hi = lo + t.pick(400_000_000_000).to_i64()
+        let s = diagram.date.LADDER[t.pick(21)]
+        let was = lo - 1
+        let ok = true
+        for x in s.ticks(lo, hi, 200) {
+            ok = ok && x > was && x <= hi
+            was = x
+        }
+        ok
+    }
+}
