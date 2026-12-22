@@ -100,7 +100,7 @@ priv fn shell(a: App, mut sh: ui.app.Shell<Win, Msg>) {
 priv fn turn(mut r: ui.app.Runner<Win, Msg>, mut a: App) -> bool needs { Ground, ui.WindowHost } {
     let now = notes.wall_ms()
     r.next(mut a, shell, { w, a, v => view(w, a, now, mut v) }) { a, move m, c =>
-        let own = m is .Input { .. }
+        let own = m is .Input { .. } | .SettingsInput { .. }
         a.update(move m)
         // A press on a button takes the keyboard with it: give it back.
         if !own { c.focus(root()) }

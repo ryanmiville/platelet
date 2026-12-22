@@ -62,7 +62,7 @@ priv fn App.facts(a: App) -> settings.Facts needs { std.sys.Env } {
 /// The Settings window, or its picture in the notes window.
 fn App.settings_view(a: App, w: ui.WindowInfo, mut v: ui.View<Msg>) needs { page.Type, std.sys.Env } {
     let p = a.palette_now()
-    let g = v.open_stack("settings", ui.Box { w: .Fill, h: .Fill })
+    let g = v.open_stack("window", ui.Box { w: .Fill, h: .Fill })
     v.scope("pages", { move ev => .Settings { ev } }) { mut v => settings.view(a.settings, a.facts(), w.w, w.h, p, mut v) }
     v.end(move g)
     v.on_input { move ev => .Send(.SettingsInput { ev }) }

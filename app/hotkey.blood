@@ -33,7 +33,7 @@ fn App.register(mut a: App, mut r: ui.app.Runner<Win, Msg>) needs { ui.WindowHos
         }
     }
     a.hotkey = if taken { .Live } else {
-        let why = if !(std.os.target() is .MacOs) { "global hotkeys only work on a Mac: bind `${control.PROGRAM} toggle` to a key" } else if code.is_none() { "$spelled isn't a key this Mac knows" } else { "another app has $spelled" }
+        let why = if !(std.os.target() is .MacOs) { "bind `${control.PROGRAM} toggle` in your desktop's settings" } else if code.is_none() { "$spelled isn't a key this Mac knows" } else { "another app has $spelled" }
         if std.os.target() is .MacOs { std.Log.warn("can't use $spelled as the hotkey: $why") }
         .Refused { why }
     }
