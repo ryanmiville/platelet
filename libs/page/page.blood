@@ -96,6 +96,10 @@ pub const CODE_Y: f32 = 8.0
 
 pub fn leading(size: f32) -> f32 { size * LEADING }
 
+/// The body's line at `size`: a whole number of half points, which every other line keeps in
+/// proportion to.
+fn body_line(size: f32) -> f32 { std.f32.floor(leading(size) * 2.0 + 0.5) / 2.0 }
+
 pub fn heading_size(level: u64, body: f32) -> f32 {
     let by: f32 = if level == 1 { 1.5 } else if level == 2 { 1.3 } else if level == 3 { 1.15 } else if level == 4 { 1.05 } else if level == 5 { 1.0 } else { 0.92 }
     std.f32.floor(body * by + 0.5)
@@ -385,16 +389,17 @@ priv fn Set.row(s: Set, text: str, line: u64, at: notes.Span, atoms: [Atom], x0:
         }
     }
     // The body's own line, then whatever stands taller or hangs lower.
-    let body = Font { face: .Text, size: s.size }
-    let rise = body.rise()
-    let above = leading(s.size) / 2.0 + rise
-    let below = leading(s.size) / 2.0 - rise
+    let line_h = body_line(s.size)
+    let lead = line_h / s.size
+    let rise = Font { face: .Text, size: s.size }.rise(lead)
+    let above = line_h / 2.0 + rise
+    let below = line_h / 2.0 - rise
     let x = x0
     for r in mut runs {
         r.x = x + r.pad
         r.w = if r.shown is .Some(shown) { ruler.width(shown, r.font) } else { ruler.width(text[r.at.from..r.at.to], r.font) }
         x += r.w + 2.0 * r.pad
-        let (rise, half) = (r.font.rise(), leading(r.font.size) / 2.0)
+        let (rise, half) = (r.font.rise(lead), r.font.size * lead / 2.0)
         above = std.f32.max(above, half + rise)
         below = std.f32.max(below, half - rise)
     }

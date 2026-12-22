@@ -26,6 +26,8 @@ pub enum Msg {
     Disk
     /// A frame of something moving.
     Tick
+    /// The pointer on something with a tooltip.
+    Tip { ev: look.Resting }
 }
 
 /// The header's buttons.
@@ -54,6 +56,7 @@ pub struct App {
     pub confirm: confirm.Phase = .Closed
     pub shown: Shown = .Shown
     pub settings: settings.Phase = .Closed
+    pub tip: look.Tip = .Idle
     /// Why the last change in Settings failed, shown on its page.
     pub trouble: Option<str> = .None
     /// Settings draws over the note (a scene's picture is of one window).
@@ -99,7 +102,10 @@ pub fn App.dark(a: App) -> bool {
 pub fn App.palette_now(a: App) -> look.Palette { look.palette(a.dark()) }
 
 pub fn App.update(mut a: App, move m: Msg) needs { Ground } {
+    // Anything done hides a tooltip; the pointer moving, or time passing, doesn't.
+    if !(m is .Tip { .. } | .Tick | .Disk | .Socket | .Window { .. } | .Input { ev: ui.InputEvent { kind: .Move | .Leave, .. } }) { a.tip.step(.Busy) }
     match move m {
+        .Tip { ev } => a.tip.step(move ev)
         .Window { win, info } => match win {
             .Notes => a.resized(info)
             .Settings => a.settings_window = info

@@ -21,9 +21,9 @@ pub enum Face {
 pub struct Font { pub face: Face, pub size: f32 }
 
 /// How far below its line's middle a font's baseline is.
-pub fn Font.rise(f: Font) -> f32 {
+pub fn Font.rise(f: Font, lead: f32 = LEADING) -> f32 {
     if f.face is .Mono { return f.size * 0.3375 }
-    f.baseline(leading(f.size)) - leading(f.size) / 2.0
+    f.baseline(f.size * lead) - f.size * lead / 2.0
 }
 
 /// How far below the top of a line `line` tall Inter's baseline is: its ascent and descent (.96875

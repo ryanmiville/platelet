@@ -187,6 +187,7 @@ priv fn Block.draw<Msg: std.Clone>(b: Block<Msg>, mut v: ui.View<Msg>, w: f32, p
         .Section { title, rows } => {
             if title is .Some(t) { heading(mut v, t, p) }
             let card = v.style(card_style(p))
+            let p = on_card(p)
             v.col("card", ui.Box { w: .Fixed { pt: w }, h: .Hug, style: card }) { mut v =>
                 for i in 0..rows.len() { rows[i].draw(mut v, i, w, p) }
             }
@@ -194,12 +195,16 @@ priv fn Block.draw<Msg: std.Clone>(b: Block<Msg>, mut v: ui.View<Msg>, w: f32, p
         .Preview { scale } => {
             heading(mut v, "Preview", p)
             let card = v.style(card_style(p))
+            let p = on_card(p)
             v.col("card", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: preview_h(scale) }, style: card }) { mut v => preview(mut v, scale, p) }
         }
     }
 }
 
-priv fn card_style(p: Palette) -> ui.Style { ui.Style { bg: .Some(p.control.scale_alpha(0.55)), radius: CARD, border_w: 1.0, border: .Some(p.separator) } }
+priv fn card_style(p: Palette) -> ui.Style { ui.Style { bg: .Some(p.faint(0.55)), radius: CARD, border_w: 1.0, border: .Some(on_card(p).separator) } }
+
+/// Drawing on a card.
+priv fn on_card(p: Palette) -> Palette { p.on(p.solid(p.faint(0.55))) }
 
 priv fn heading<Msg>(mut v: ui.View<Msg>, title: str, p: Palette) needs { page.Type } {
     v.row("heading", ui.Box { w: .Fill, h: .Fixed { pt: HEADING } }) { mut v => { let _ = words(mut v, 10.0, LINE / 2.0, title, SECTION_TEXT, p.text) } }
@@ -230,7 +235,7 @@ priv fn Control.draw<Msg: std.Clone>(c: Control<Msg>, mut v: ui.View<Msg>, n: u6
     let size = ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: c.h() } }
     match c {
         .Push { label, press } => {
-            let s = v.style(ui.Style { bg: .Some(p.control), hover_bg: .Some(p.control.scale_alpha(1.7)), radius: CONTROL_H / 2.0, border_w: 1.0, border: .Some(p.separator) })
+            let s = v.style(ui.Style { bg: .Some(p.control), hover_bg: .Some(p.faint(1.7)), radius: CONTROL_H / 2.0, border_w: 1.0, border: .Some(p.separator) })
             v.row_at("push", n, ui.Box { style: s, ..size }) { mut v => { let _ = words(mut v, 12.0, CONTROL_H / 2.0, label, LABEL_TEXT, p.text) } }
             v.on_click(press.clone())
         }
@@ -238,12 +243,12 @@ priv fn Control.draw<Msg: std.Clone>(c: Control<Msg>, mut v: ui.View<Msg>, n: u6
             let s = v.style(if recording {
                 ui.Style { bg: .Some(p.tint(p.accent, 0.14)), radius: CONTROL_H / 2.0, border_w: 1.5, border: .Some(p.focus) }
             } else {
-                ui.Style { bg: .Some(p.control.scale_alpha(0.5)), hover_bg: .Some(p.control), radius: CONTROL_H / 2.0, border_w: 1.0, border: .Some(p.border) }
+                ui.Style { bg: .Some(p.faint(0.5)), hover_bg: .Some(p.control), radius: CONTROL_H / 2.0, border_w: 1.0, border: .Some(p.border) }
             })
             v.row_at("shortcut", n, ui.Box { style: s, ..size }) { mut v =>
                 if recording { let _ = words(mut v, (w - page.Type.width(RECORD, LABEL_TEXT)) / 2.0, CONTROL_H / 2.0, RECORD, LABEL_TEXT, p.text) } else {
                     let labels = chord(spelled)
-                    caps(mut v, labels, (w - caps_w(labels)) / 2.0, CONTROL_H / 2.0, p)
+                    caps(mut v, labels, (w - caps_w(labels)) / 2.0, CONTROL_H / 2.0, p.on(p.solid(p.faint(0.5))))
                 }
             }
             v.on_click(press.clone())
@@ -302,13 +307,15 @@ pub struct Tab<Msg> { pub title: str, pub icon: Icon, pub tint: ui.Color, pub on
 
 /// The floating sidebar, `h` tall: room for the traffic lights, a quiet heading, then the pages.
 pub fn sidebar<Msg: std.Clone>(mut v: ui.View<Msg>, label: str, tabs: [Tab<Msg>], h: f32, p: Palette) needs { page.Type } {
-    let wash = v.style(ui.Style { bg: .Some(p.control.scale_alpha(0.45)), radius: CARD + 2.0, border_w: 1.0, border: .Some(p.separator) })
+    let fill = p.faint(0.45)
+    let p = p.on(p.solid(fill))
+    let wash = v.style(ui.Style { bg: .Some(fill), radius: CARD + 2.0, border_w: 1.0, border: .Some(p.separator) })
     v.col("sidebar", ui.Box { w: .Fixed { pt: SIDEBAR }, h: .Fixed { pt: h }, gap: 2.0, pad: ui.Insets { left: 10.0, top: 0.0, right: 10.0, bottom: 10.0 }, style: wash }) { mut v =>
         v.row("lights", ui.Box { w: .Fill, h: .Fixed { pt: TOP - SIDEBAR_INSET } }) { _ => }
         v.row("heading", ui.Box { w: .Fill, h: .Fixed { pt: 26.0 } }) { mut v => { let _ = words(mut v, 6.0, 19.0, label, GROUP, p.tertiary) } }
         for i in 0..tabs.len {
             let t = tabs[i]
-            let s = v.style(ui.Style { bg: if t.on { .Some(p.accent) } else { .None }, hover_bg: .Some(if t.on { p.accent } else { p.control.scale_alpha(0.6) }), radius: 7.0 })
+            let s = v.style(ui.Style { bg: if t.on { .Some(p.accent) } else { .None }, hover_bg: .Some(if t.on { p.accent } else { p.faint(0.6) }), radius: 7.0 })
             v.row_at("tab", i, ui.Box { w: .Fill, h: .Fixed { pt: 32.0 }, style: s }) { mut v =>
                 let white = ui.Color.from_rgb(0xffffff, 1.0)
                 let _ = v.paint_rect(.{ at: ui.Rect.new(6.0, 5.0, 22.0, 22.0), fill: t.tint, radius: 6.0 })

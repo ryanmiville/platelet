@@ -94,6 +94,7 @@ priv fn shell(a: App, mut sh: ui.app.Shell<Win, Msg>) {
     if a.reading { sh.every("command", std.time.millis(100), .Socket) }
     if a.shown is .Shown { sh.every("disk", std.time.millis(LOOK_MS), .Disk) }
     if a.editor.flash.is_lit() { sh.frame() }
+    if a.tip.due() is .Some(at) { sh.at("tip", at, .Tip { ev: .Due { now: at } }) }
 }
 
 /// One turn of the event loop: draws what changed, then hands on what happened. False: time to go.

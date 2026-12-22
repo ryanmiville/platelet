@@ -15,7 +15,6 @@ pub fn view(w: Win, a: App, now_ms: u64, mut v: ui.View<Msg>) needs { page.Type,
     }
     let p = a.palette_now()
     let panel = v.style(ui.Style { bg: .Some(p.background), radius: look.PANEL_RADIUS, border_w: 1.0, border: .Some(p.border), clip_children: true })
-    let over = v.hover_within(root())
     let g = v.open_stack("window", ui.Box { w: .Fill, h: .Fill, style: panel })
     if a.settings_here {
         // A headless scene has one window: Settings is drawn in it.
@@ -24,18 +23,23 @@ pub fn view(w: Win, a: App, now_ms: u64, mut v: ui.View<Msg>) needs { page.Type,
         return
     }
     v.col("base", ui.Box { w: .Fill, h: .Fill }) { mut v =>
-        a.header(p, over, mut v)
+        a.header(p, v.hover_within(root()), mut v)
         let clip = v.style(ui.Style { clip_children: true })
-        v.stack("page", ui.Box { w: .Fill, h: .Fill, style: clip }) { mut v => a.editor.paint(p, a.window.focused, mut v) }
+        v.stack("page", ui.Box { w: .Fill, h: .Fill, style: clip }) { mut v => a.editor.paint(p, a.window.focused && !a.covered(), mut v) }
         v.col("status", ui.Box { w: .Fill, h: .Fixed { pt: look.STATUS } }) { mut v => a.editor.status(p, a.prefs.counts, mut v) }
     }
-    v.scope("switcher", { move ev => .Switcher { ev } }) { mut v => switcher.view(a.switcher, now_ms, a.prefs.delete_hotkey, p, mut v) }
-    v.scope("palette", { move ev => .Palette { ev } }) { mut v => palette.view(a.palette, p, mut v) }
-    v.scope("confirm", { move ev => .Confirm { ev } }) { mut v => confirm.view(a.confirm, p, mut v) }
+    let over = p.on(p.raised)
+    v.scope("switcher", { move ev => .Switcher { ev } }) { mut v => switcher.view(a.switcher, now_ms, a.prefs.delete_hotkey, over, mut v) }
+    v.scope("palette", { move ev => .Palette { ev } }) { mut v => palette.view(a.palette, over, mut v) }
+    v.scope("confirm", { move ev => .Confirm { ev } }) { mut v => confirm.view(a.confirm, over, mut v) }
+    a.tip.draw(a.window.w, a.window.h, p, mut v)
     v.end(move g)
     v.on_input { move ev => .Send(.Input { ev }) }
     v.key(.Hotkey { id: SUMMON }, ui.Mods {}, .Summon)
 }
+
+/// Whether something over the note has the keyboard.
+pub fn App.covered(a: App) -> bool { a.switcher.is_open() || a.palette.is_open() || a.confirm is .Asking { .. } }
 
 /// The side of the header each group of buttons has, as wide on both, so the title sits in the
 /// window's middle.
@@ -51,12 +55,13 @@ priv fn App.header(a: App, p: look.Palette, over: bool, mut v: ui.View<Msg>) nee
         }
         if over {
             v.row("sides", ui.Box { w: .Fill, h: .Fill, align: .Center, pad: ui.Insets { left: 12.0, top: 0.0, right: 6.0, bottom: 0.0 } }) { mut v =>
-                look.window_dots(mut v, p, .Button { b: .Hide })
+                look.window_dots(mut v, p, .Button { b: .Hide }, { move ev => .Tip { ev } })
                 v.row("between", ui.Box { w: .Fill, h: .Fill }) { _ => }
+                let p = p.on(p.raised)
                 look.button_pill(mut v, p) { mut v =>
-                    look.icon_button(mut v, "commands", .Command, a.palette.is_open(), p, .Button { b: .Commands })
-                    look.icon_button(mut v, "browse", .Cards, a.switcher.is_open(), p, .Button { b: .Browse })
-                    look.icon_button(mut v, "new", .Plus, false, p, .Button { b: .New })
+                    look.icon_button(mut v, "commands", .Command, "Commands (⌘K)", a.palette.is_open(), p, .Button { b: .Commands }, { move ev => .Tip { ev } })
+                    look.icon_button(mut v, "browse", .Cards, "Notes (⌘P)", a.switcher.is_open(), p, .Button { b: .Browse }, { move ev => .Tip { ev } })
+                    look.icon_button(mut v, "new", .Plus, "New Note (⌘N)", false, p, .Button { b: .New }, { move ev => .Tip { ev } })
                 }
             }
         }

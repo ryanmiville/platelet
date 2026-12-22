@@ -7,11 +7,13 @@ namespace look
 @derive(Copy)
 pub struct Palette {
     pub dark: bool
+    /// What the washes below are mixed for: the window, or the surface named to [[Palette.on]].
+    under: ui.Color
+    washes: Washes
     /// The window's surface (translucent: the desktop shows through).
     pub background: ui.Color
     /// The hairline around the window and popovers.
     pub border: ui.Color
-    pub shadow: ui.Color
     /// Surfaces floating over the note: the header's buttons, the switcher.
     pub raised: ui.Color
     /// The veil over the note behind the switcher.
@@ -41,6 +43,11 @@ pub struct Palette {
     /// Code's colours, by what a token is.
     pub code: Code
 }
+
+/// The translucent colours as the design has them. What the window draws is worked out for what is
+/// under each ([[over]]).
+@derive(Copy)
+struct Washes { border: ui.Color, separator: ui.Color, selection: ui.Color, control: ui.Color, focus: ui.Color, window_dot: ui.Color }
 
 @derive(Copy)
 pub struct Code {
@@ -74,46 +81,83 @@ priv fn part(c: f32, base: f32, to: f32) -> f32 {
 /// The channel that, at `a` over `base`, is `to`.
 priv fn ink_of(base: f32, to: f32, a: f32) -> f32 { std.f32.max(0.0, std.f32.min(base + (to - base) / a, 1.0)) }
 
-/// `rgb` at `alpha` of 255 over `base`.
-priv fn wash(rgb: u32, alpha: u32, base: u32) -> ui.Color { over(hex(rgb, 0xff), alpha.to_f32() / 255.0, hex(base, 0xff)) }
+/// The palette for drawing on `surface` (a popover, a card, a picked row) instead of the window.
+pub fn Palette.on(p: Palette, surface: ui.Color) -> Palette {
+    .{
+        under: surface
+        border: over(p.washes.border, p.washes.border.a, surface)
+        separator: over(p.washes.separator, p.washes.separator.a, surface)
+        selection: over(p.washes.selection, p.washes.selection.a, surface)
+        control: over(p.washes.control, p.washes.control.a, surface)
+        focus: over(p.washes.focus, p.washes.focus.a, surface)
+        window_dot: over(p.washes.window_dot, p.washes.window_dot.a, surface)
+        ..p
+    }
+}
+
+/// The controls' fill at `part` of its strength.
+pub fn Palette.faint(p: Palette, part: f32) -> ui.Color { over(p.washes.control, std.f32.min(p.washes.control.a * part, 1.0), p.under) }
 
 /// `c` at `alpha` over the window.
-pub fn Palette.tint(p: Palette, c: ui.Color, alpha: f32) -> ui.Color { over(c, alpha, p.background.with_alpha(1.0)) }
+pub fn Palette.tint(p: Palette, c: ui.Color, alpha: f32) -> ui.Color { over(c, alpha, p.under) }
 
-/// A translucent `c` as the solid colour it makes over the window.
+/// A translucent `c` as the solid colour it makes there.
 pub fn Palette.solid(p: Palette, c: ui.Color) -> ui.Color {
-    let b = p.background
+    let b = p.under
     ui.Color { r: b.r + (c.r - b.r) * c.a, g: b.g + (c.g - b.g) * c.a, b: b.b + (c.b - b.b) * c.a, a: 1.0 }
+}
+
+/// Black at `alpha` over the whole window. One colour can't land right on both the page and its
+/// text by black alone, so it is the one that does on both.
+priv fn veil(alpha: f32, page: ui.Color, text: ui.Color) -> ui.Color {
+    let black = ui.Color.from_rgb(0x000000, 1.0)
+    let (low, high) = (ui.Color.over_srgb(page, black, alpha).r, ui.Color.over_srgb(text, black, alpha).r)
+    let through = (high - low) / (text.r - page.r)
+    let ink = (low - page.r * through) / (1.0 - through)
+    ui.Color { r: ink, g: ink, b: ink, a: 1.0 - through }
 }
 
 /// `0xrrggbb` at `alpha` of 255.
 priv fn hex(rgb: u32, alpha: u32) -> ui.Color { ui.Color.from_rgb(rgb, alpha.to_f32() / 255.0) }
 
-pub fn palette(dark: bool) -> Palette { if dark { at_night() } else { by_day() } }
+pub fn palette(dark: bool) -> Palette {
+    let p = if dark { at_night() } else { by_day() }
+    p.on(p.under)
+}
 
 priv fn at_night() -> Palette {
+    let washes = Washes {
+        border: hex(0xffffff, 0x24)
+        separator: hex(0xffffff, 0x14)
+        selection: hex(0x5e6ad2, 0x2e)
+        control: hex(0xffffff, 0x1c)
+        focus: hex(0x5e6ad2, 0xb3)
+        window_dot: hex(0xffffff, 0x2e)
+    }
+    let (page, text) = (hex(0x0d0d0f, 0xff), hex(0xececee, 0xff))
     Palette {
+        under: page
+        washes
         dark: true
         background: hex(0x0d0d0f, 0xf6)
-        border: wash(0xffffff, 0x24, 0x0d0d0f)
-        shadow: hex(0x000000, 0x80)
+        border: washes.border
         raised: hex(0x1b1b1e, 0xff)
-        dim: wash(0x000000, 0x59, 0xffffff)
-        text: hex(0xececee, 0xff)
+        dim: veil(0x59u32.to_f32() / 255.0, page, text)
+        text
         secondary: hex(0x8e8e93, 0xff)
         tertiary: hex(0x6c6c70, 0xff)
-        separator: wash(0xffffff, 0x14, 0x0d0d0f)
-        selection: wash(0x5e6ad2, 0x2e, 0x0d0d0f)
+        separator: washes.separator
+        selection: washes.selection
         selection_text: hex(0xffffff, 0xff)
-        control: wash(0xffffff, 0x1c, 0x0d0d0f)
+        control: washes.control
         accent: hex(0x5e6ad2, 0xff)
-        focus: wash(0x5e6ad2, 0xb3, 0x0d0d0f)
+        focus: washes.focus
         danger: hex(0xff6961, 0xff)
         green: hex(0x4ac06c, 0xff)
         orange: hex(0xfa8927, 0xff)
         purple: hex(0xb180fc, 0xff)
         flash: hex(0xeebc4a, 0xff)
-        window_dot: wash(0xffffff, 0x2e, 0x0d0d0f)
+        window_dot: washes.window_dot
         close: hex(0xff5f57, 0xff)
         close_ink: hex(0x4d0000, 0xff)
         code: Code {
@@ -131,28 +175,38 @@ priv fn at_night() -> Palette {
 }
 
 priv fn by_day() -> Palette {
+    let washes = Washes {
+        border: hex(0x000000, 0x1f)
+        separator: hex(0x000000, 0x0f)
+        selection: hex(0x5e6ad2, 0x1a)
+        control: hex(0x000000, 0x0f)
+        focus: hex(0x5e6ad2, 0x99)
+        window_dot: hex(0x000000, 0x26)
+    }
+    let (page, text) = (hex(0xf7f7f8, 0xff), hex(0x1d1d1f, 0xff))
     Palette {
+        under: page
+        washes
         dark: false
         background: hex(0xf7f7f8, 0xf0)
-        border: wash(0x000000, 0x1f, 0xf7f7f8)
-        shadow: hex(0x000000, 0x4d)
+        border: washes.border
         raised: hex(0xffffff, 0xff)
-        dim: wash(0x000000, 0x2e, 0xffffff)
-        text: hex(0x1d1d1f, 0xff)
+        dim: veil(0x2eu32.to_f32() / 255.0, page, text)
+        text
         secondary: hex(0x6e6e73, 0xff)
         tertiary: hex(0xa1a1a6, 0xff)
-        separator: wash(0x000000, 0x0f, 0xf7f7f8)
-        selection: wash(0x5e6ad2, 0x1a, 0xf7f7f8)
+        separator: washes.separator
+        selection: washes.selection
         selection_text: hex(0x1d1d1f, 0xff)
-        control: wash(0x000000, 0x0f, 0xf7f7f8)
+        control: washes.control
         accent: hex(0x5e6ad2, 0xff)
-        focus: wash(0x5e6ad2, 0x99, 0xf7f7f8)
+        focus: washes.focus
         danger: hex(0xd70015, 0xff)
         green: hex(0x20a04e, 0xff)
         orange: hex(0xd76900, 0xff)
         purple: hex(0x9260da, 0xff)
         flash: hex(0xedb417, 0xff)
-        window_dot: wash(0x000000, 0x26, 0xf7f7f8)
+        window_dot: washes.window_dot
         close: hex(0xff5f57, 0xff)
         close_ink: hex(0x4d0000, 0xff)
         code: Code {

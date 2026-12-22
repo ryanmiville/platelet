@@ -66,7 +66,7 @@ pub fn wrap(text: str, w: f32, f: page.Font) -> Vec<str> needs { page.Type } {
 }
 
 /// The colour under the pointer on a row: a faint neutral wash.
-pub fn hovered(p: Palette) -> ui.Color { p.control.scale_alpha(0.5) }
+pub fn hovered(p: Palette) -> ui.Color { p.faint(0.5) }
 
 // ---- Keycaps ----
 
