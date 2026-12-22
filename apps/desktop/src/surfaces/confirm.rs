@@ -25,7 +25,7 @@ pub fn send(s: &mut App, ev: Event, tx: &mut Tx) {
     for fx in step(&mut s.confirm, ev) {
         match fx {
             Effect::Delete(id) => {
-                let reply = notes::exec(s, &Command::Delete { note: Some(id) }, tx);
+                let reply = notes::exec(s, &Command::Delete { note: Some(id) }, None, tx);
                 if reply.is_error() {
                     eprintln!("rymi: {reply:?}");
                 }

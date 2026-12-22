@@ -1,13 +1,15 @@
 //! Drives rymi from outside: the [`proto`]col (every action a [`Command`], every answer a
 //! [`Reply`]), the one [`table`] of commands, the owner-only Unix-socket [`transport`], the
 //! [`cli`] that `rymi <command>` runs, and [`exec`], which answers the commands about the notes
-//! with `rymi-notes` (in the CLI when the app is closed, in the app when it runs). Headless: no
+//! with `rymi-notes` (in the CLI when the app is closed, in the app when it runs), and [`mcp`],
+//! the server agents work with rymi through. Headless: no
 //! Rune. After `rycast-control`.
 
 #![forbid(unsafe_code)]
 
 pub mod cli;
 pub mod exec;
+pub mod mcp;
 pub mod proto;
 pub mod table;
 pub mod transport;

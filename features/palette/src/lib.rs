@@ -52,6 +52,8 @@ pub enum Action {
     ChangeDeleteHotkey,
     /// Open the file every rune-vim app reads its keys from.
     VimKeys,
+    /// Copy how to connect an agent (Claude Code, OpenCode…) to rymi's MCP server.
+    AgentSetup,
     Hide,
     Quit,
 }
@@ -151,6 +153,7 @@ pub fn actions(now: &Showing) -> Vec<Item> {
     out.push(item("rymi", Action::ChangeHotkey, "Change Show/Hide Hotkey…", icons::KEYBOARD, Keys::Accelerator(now.hotkey.clone()), "shortcut keybinding global toggle"));
     out.push(item("rymi", Action::ChangeDeleteHotkey, "Change Delete Shortcut…", icons::KEYBOARD, Keys::Accelerator(now.delete_hotkey.clone()), "hotkey keybinding"));
     out.push(item("rymi", Action::VimKeys, "Edit Vim Keys…", icons::KEYBOARD, Keys::None, "keymap mappings config toml shortcuts"));
+    out.push(item("rymi", Action::AgentSetup, "Copy Agent Setup", icons::BOT, Keys::None, "ai mcp claude opencode connect collaborate"));
     out.push(item("rymi", Action::Hide, "Hide Window", icons::EYE_OFF, Keys::Fixed("⌘W"), "close dismiss"));
     out.push(item("rymi", Action::Quit, "Quit rymi", icons::POWER, Keys::None, "exit close"));
     out

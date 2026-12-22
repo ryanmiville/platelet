@@ -85,7 +85,7 @@ fn feed(ev: ServerEvent, inbox: Option<&Inbox>) -> bool {
             }
             ServerEffect::Serve(l) => {
                 let Some(inbox) = inbox.cloned() else { continue };
-                let submit: transport::Submit = Arc::new(move |command, responder| inbox.send(Msg::Control(command, responder)));
+                let submit: transport::Submit = Arc::new(move |command, by, responder| inbox.send(Msg::Control(command, by, responder)));
                 let served = transport::serve(l, submit);
                 feed(ServerEvent::Served(served), None);
             }
@@ -107,8 +107,8 @@ pub fn window_ready(inbox: &Inbox) {
     feed(ServerEvent::WindowReady, Some(inbox));
 }
 
-/// Answers one command on the UI thread.
-pub fn answer(s: &mut App, command: Command, tx: &mut Tx) -> Reply {
+/// Answers one command on the UI thread, sent by the agent `by` (`None`: the person).
+pub fn answer(s: &mut App, command: Command, by: Option<&str>, tx: &mut Tx) -> Reply {
     match command {
         Command::Status => Reply::Status(status(s)),
         Command::Show => {
@@ -183,14 +183,16 @@ pub fn answer(s: &mut App, command: Command, tx: &mut Tx) -> Reply {
         Command::Set { setting } => crate::shell::config::set(s, setting, tx),
         Command::Theme { appearance } => crate::shell::config::set(s, rymi_notes::Setting::Theme(appearance), tx),
         Command::Config => Reply::Config(crate::shell::config::config(s)),
-        // A new note shows, as ⌘N's does.
-        ref c @ Command::New { .. } => {
-            let reply = notes::exec(s, c, tx);
-            window(s, WindowEvent::Show, tx);
+        // A new note shows, as ⌘N's does (unless it's an agent's, which never changes what shows).
+        ref c @ Command::New { show, .. } => {
+            let reply = notes::exec(s, c, by, tx);
+            if show {
+                window(s, WindowEvent::Show, tx);
+            }
             reply
         }
         // The notes commands: the CLI's own code, then the window follows.
-        other => notes::exec(s, &other, tx),
+        other => notes::exec(s, &other, by, tx),
     }
 }
 

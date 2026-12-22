@@ -20,12 +20,20 @@ pub struct Request {
     pub version: u32,
     #[serde(flatten)]
     pub command: Command,
+    /// The agent sending it (`rymi --as <name>`, or the MCP client): its edits are its own, by
+    /// name, in the note's line authors and `rymi changes`. `None` is the person.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
 }
 
 impl Request {
-    pub fn new(command: Command) -> Self {
-        Self { version: CONTROL_VERSION, command }
+    pub fn new(command: Command, by: Option<String>) -> Self {
+        Self { version: CONTROL_VERSION, command, by }
     }
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// A page of the Settings window.
@@ -69,12 +77,32 @@ pub enum Command {
     /// Every note, most recently changed first.
     List,
     Search { query: String },
-    /// A note's Markdown.
+    /// A note's Markdown, and its version (which `write --base` names).
     Read { note: Option<String> },
-    /// A new note (`Untitled` unless titled), shown in the window if rymi is running.
-    New { title: Option<String>, text: String },
-    /// Replaces a note's text.
-    Write { note: Option<String>, text: String },
+    /// A new note (`Untitled` unless titled), shown in the window if rymi is running, unless
+    /// `show` is false (agents never change what the window shows).
+    New {
+        title: Option<String>,
+        text: String,
+        #[serde(default = "yes")]
+        show: bool,
+    },
+    /// Replaces a note's text. With `base` (the version read), only the change from that text
+    /// is made, merged into the note as it is now (edits since are kept); a change where the
+    /// note changed since is refused ([`ErrorCode::Conflict`]).
+    Write { note: Option<String>, text: String, base: Option<String> },
+    /// Replaces `old`, which must appear exactly once in the note, with `new`.
+    Edit { note: Option<String>, old: String, new: String },
+    /// What was written by hand since an agent last edited the note (or every note an agent
+    /// has edited), as a unified diff.
+    Changes { note: Option<String> },
+    /// Whether the note has changed since `version`: [`Reply::Note`] if it has (or with no
+    /// version), else [`Reply::Unchanged`]. `rymi watch` and MCP's `watch_note` ask until it has.
+    Watch { note: Option<String>, version: Option<String> },
+    /// How to connect an agent (its MCP server's setup). Answered by the CLI.
+    Agent,
+    /// `rymi mcp`: the MCP server for agents, on stdin and stdout. Run by the CLI, never sent.
+    Mcp,
     /// Adds a line (or lines) at the end of a note.
     Append { note: Option<String>, text: String },
     /// Copies an image file into the notes folder's `attachments/` and adds its image line at
@@ -171,6 +199,19 @@ pub struct Keymap {
     pub problems: Vec<String>,
 }
 
+/// A note's changes by hand since an agent's last edit.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NoteChanges {
+    pub id: NoteId,
+    /// The agent that edited it last, and when (ms since the Unix epoch).
+    pub agent: String,
+    pub at_ms: u64,
+    /// The note's version now.
+    pub version: String,
+    /// A unified diff from the agent's edit to now; empty when nothing changed since.
+    pub diff: String,
+}
+
 /// One mapping, in Vim's notation (`gl` to `$`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Mapping {
@@ -191,6 +232,8 @@ pub enum ErrorCode {
     Timeout,
     Busy,
     Outdated,
+    /// The note changed at the same place since the version an edit was made on: read it again.
+    Conflict,
 }
 
 /// The answer to one command.
@@ -200,7 +243,12 @@ pub enum Reply {
     Ok { message: String },
     Status(Status),
     Notes { notes: Vec<Summary> },
-    Note { id: NoteId, title: String, text: String },
+    Note { id: NoteId, title: String, text: String, version: String },
+    /// A note changed: its new version, for the next edit.
+    Wrote { id: NoteId, version: String, message: String },
+    /// [`Command::Watch`]: not changed since that version.
+    Unchanged { id: NoteId, version: String },
+    Changes { changes: Vec<NoteChanges> },
     Tasks { id: NoteId, tasks: Vec<Task> },
     Config(Config),
     Keymap(Keymap),

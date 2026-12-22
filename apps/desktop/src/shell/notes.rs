@@ -7,6 +7,7 @@ use rymi_control::exec;
 use rymi_control::{Command, Reply};
 use rymi_feature_editor::Event;
 use rymi_notes::Prefs;
+use rymi_notes::merge::{self, Splice};
 
 use crate::App;
 use crate::surfaces::editor;
@@ -66,7 +67,8 @@ pub fn refresh(s: &mut App, tx: Option<&mut Tx>) {
     if renamed {
         editor::send(s, Event::Renamed { id }, tx);
     } else if !same {
-        editor::send(s, Event::Load { id, text }, tx);
+        let authors = s.core.journal.authors(&id, &text);
+        editor::send(s, Event::Load { id, text, authors }, tx);
     }
 }
 
@@ -78,16 +80,66 @@ pub fn open(s: &mut App, id: &str, tx: &mut Tx) {
     refresh(s, Some(tx));
 }
 
+/// The open note as `exec` sees it: the editor's text, and the changes a command makes to it,
+/// which land in the editor afterwards as edits.
+struct Open {
+    id: Option<String>,
+    text: String,
+    changes: Vec<(Vec<Splice>, Option<String>)>,
+}
+
+impl exec::Live for Open {
+    fn text(&self, id: &str) -> Option<String> {
+        (self.id.as_deref() == Some(id)).then(|| self.text.clone())
+    }
+
+    fn apply(&mut self, id: &str, splices: Vec<Splice>, by: Option<&str>) {
+        if self.id.as_deref() == Some(id) {
+            self.text = merge::apply(&self.text, &splices);
+            self.changes.push((splices, by.map(str::to_owned)));
+        }
+    }
+}
+
 /// Runs a notes command through `rymi-control`'s `exec` (the same code the CLI runs with the app
-/// closed), then follows what it changed.
-pub fn exec(s: &mut App, command: &Command, tx: &mut Tx) -> Reply {
+/// closed), sent by the agent `by` (`None`: the person), then follows what it changed. A change
+/// to the open note is made to the note as typed, and lands in the editor as an edit.
+pub fn exec(s: &mut App, command: &Command, by: Option<&str>, tx: &mut Tx) -> Reply {
     // What's typed is on disk before anything reads it.
     editor::send(s, Event::Typed, Some(tx));
     let mut prefs: Prefs = s.core.prefs.clone();
-    let reply = exec::answer(&s.core.store, &mut prefs, command).unwrap_or_else(|| Reply::error(rymi_control::ErrorCode::Invalid, "not a notes command"));
+    let mut open = Open { id: s.editor.doc().map(|d| d.id.clone()), text: s.editor.text().to_owned(), changes: Vec::new() };
+    let mut cx = exec::Ctx { store: &s.core.store, journal: &s.core.journal, live: &mut open, by };
+    let reply = exec::answer(&mut cx, &mut prefs, command).unwrap_or_else(|| Reply::error(rymi_control::ErrorCode::Invalid, "not a notes command"));
+    for (splices, by) in open.changes {
+        editor::send(s, Event::Outside { splices, by }, Some(tx));
+    }
     s.core.set_prefs(prefs);
     refresh(s, Some(tx));
     reply
+}
+
+/// The open note's file changed on disk (another editor, an agent's own file tools, a sync):
+/// the change since rymi last saved it is merged into the note as typed, as an agent's edit is.
+/// Where it changed the same place as unsaved typing, the typing wins, and the file's text is
+/// kept in the trash.
+pub fn outside(s: &mut App, id: &str, text: String, tx: &mut Tx) {
+    let Some(doc) = s.editor.doc().filter(|d| d.id == id) else { return };
+    if text == doc.saved {
+        return;
+    }
+    match merge::merge(&doc.saved, s.editor.text(), &text) {
+        Ok(splices) => editor::send(s, Event::Outside { splices, by: None }, Some(tx)),
+        Err(merge::Clash) => {
+            let kept = s.core.store.dir().join(".trash").join(format!("{id} (changed outside, {}).md", rymi_platform::wall_ms()));
+            if std::fs::create_dir_all(kept.parent().unwrap_or(s.core.store.dir())).and_then(|()| std::fs::write(&kept, &text)).is_err() {
+                eprintln!("rymi: can't keep the outside change to {id}");
+            }
+            if let Err(e) = s.core.store.write(id, s.editor.text()) {
+                eprintln!("rymi: {e}");
+            }
+        }
+    }
 }
 
 /// ⌘N: a new, empty note, in the editor in Insert mode. The switcher and
@@ -95,7 +147,7 @@ pub fn exec(s: &mut App, command: &Command, tx: &mut Tx) -> Reply {
 pub fn new_note(s: &mut App, tx: &mut Tx) {
     crate::surfaces::switcher::send(s, rymi_feature_switcher::Event::Close, tx);
     crate::surfaces::palette::send(s, rymi_feature_palette::Event::Close, tx);
-    let reply = exec(s, &Command::New { title: None, text: String::new() }, tx);
+    let reply = exec(s, &Command::New { title: None, text: String::new(), show: true }, None, tx);
     if reply.is_error() {
         eprintln!("rymi: {reply:?}");
         return;

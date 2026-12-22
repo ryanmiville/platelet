@@ -72,7 +72,25 @@ const SCENES: &[Scene] = &[
     // added), the cursor back on the heading so it draws; then with the cursor on its line.
     ("image", |s| image(s, "gg")),
     ("image-cursor", |s| image(s, "k")),
+    // A note an agent helped with: its lines carry the agent's name in the margin.
+    ("agent", agent),
+    ("agent-light", |s| {
+        s.core.prefs.appearance = rymi_notes::Appearance::Light;
+        agent(s);
+    }),
 ];
+
+const TRIP_MINE: &str = "# Ski trip\n\n- [ ] book the cabin\n- [ ] call Sam about the car\n";
+const TRIP: &str = "# Ski trip\n\n- [ ] book the cabin\n- [ ] pack boots and the big tent\n- [ ] call Sam about the car\n- [ ] check the weather\n- [ ] rent chains\n";
+
+/// The ski-trip note: the person wrote it, then Claude added three tasks.
+fn agent(s: &mut App) {
+    let mut authors = rymi_notes::authors::Authors::default();
+    authors.follow("", TRIP_MINE, None);
+    authors.follow(TRIP_MINE, TRIP, Some("Claude"));
+    let id = s.core.prefs.active.clone().unwrap_or_default();
+    editor::send(s, Event::Load { id, text: TRIP.to_owned(), authors }, None);
+}
 
 const DIAGRAM: &str = "# How a note ships
 
@@ -135,7 +153,7 @@ The colours we liked for the cabin, from Sam's phone:
 /// then `keys`.
 fn image(s: &mut App, keys: &str) {
     let id = s.core.prefs.active.clone().unwrap_or_default();
-    editor::send(s, Event::Load { id, text: PICTURE_NOTE.to_owned() }, None);
+    editor::send(s, Event::Load { id, text: PICTURE_NOTE.to_owned(), authors: Default::default() }, None);
     editor::send(s, Event::Keys(rune_vim::Key::parse("G")), None);
     let (w, h) = (1200u32, 720u32);
     let mut rgba = Vec::with_capacity((w * h * 4) as usize);
@@ -172,7 +190,7 @@ fn table(s: &mut App, keys: &str) {
 /// The scratch note's text swapped for `text`, then `keys`.
 fn load(s: &mut App, text: &str, keys: &str) {
     let id = s.core.prefs.active.clone().unwrap_or_default();
-    editor::send(s, Event::Load { id, text: text.to_owned() }, None);
+    editor::send(s, Event::Load { id, text: text.to_owned(), authors: Default::default() }, None);
     editor::send(s, Event::Keys(rune_vim::Key::parse(keys)), None);
 }
 

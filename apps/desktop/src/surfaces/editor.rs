@@ -64,6 +64,38 @@ fn attach(s: &App, pasted: Pasted) -> Vec<String> {
     saved.into_iter().filter_map(|r| r.map_err(|e| eprintln!("rymi: {e}")).ok()).collect()
 }
 
+/// Reads where the runs of agents' lines start, for their names in the margin, when the names
+/// or the text changed. The reads see the layout last drawn, which a change in this frame isn't
+/// in yet: they run again on the next two frames.
+pub fn place_names(s: &mut App, tx: &mut Tx) {
+    let changed = rymi_feature_editor::mark_names(&mut s.editor);
+    let text = s.editor.text();
+    let key = rymi_notes::merge::version(text);
+    if changed || s.shell.names_placed.0 != key {
+        s.shell.names_placed = (key, 2);
+    }
+    if s.editor.names.is_empty() || s.shell.names_placed.1 == 0 {
+        return;
+    }
+    s.shell.names_placed.1 -= 1;
+    tx.wake_after(std::time::Duration::from_millis(16));
+    let starts: Vec<usize> = std::iter::once(0).chain(text.match_indices('\n').map(|(i, _)| i + 1)).collect();
+    let top = std::rc::Rc::new(std::cell::Cell::new(None));
+    let top2 = top.clone();
+    tx.read_layout(FIELD_KEY, move |_: &mut App, rect, _| top2.set(rect.map(|r| r[1])));
+    for (i, n) in s.editor.names.iter().enumerate() {
+        let Some(&byte) = starts.get(n.lines.start) else { continue };
+        let top = top.clone();
+        // Reads run in order: the field's own has landed by now.
+        tx.text_line(FIELD_KEY, byte, move |s: &mut App, line, _| {
+            let (Some(line), Some(top)) = (line, top.get()) else { return };
+            if let Some(n) = s.editor.names.get_mut(i) {
+                n.y = Some(line.rect[1] - top);
+            }
+        });
+    }
+}
+
 /// Steps the editor and runs its effects. Without a `tx` (at launch, in a scene) there is no focus
 /// to move: `Event::Summoned` asks for it when the window shows. While the switcher or the palette is open it
 /// keeps the keyboard, whatever the note behind it does (deleting the open note loads another);
@@ -75,6 +107,7 @@ pub fn send(s: &mut App, ev: Event, mut tx: Option<&mut Tx>) {
                 if let Err(e) = s.core.store.write(&id, &text) {
                     eprintln!("rymi: {e}");
                 }
+                s.core.journal.set_authors(&id, &text, &s.editor.authors);
             }
             Effect::Feed(keys) => {
                 match tx.as_deref_mut() {

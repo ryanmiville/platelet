@@ -15,7 +15,9 @@ mod view;
 
 use rune::{Block, Mark, MarkRange, TextEdit};
 use rune_vim::{Key, Look, Mode, Vim, VimField};
+use rymi_notes::authors::Authors;
 use rymi_notes::live::{self, Line, Style};
+use rymi_notes::merge::Splice;
 use rymi_notes::{NoteId, edit, title};
 use rymi_ui::Palette;
 
@@ -42,8 +44,12 @@ pub enum Phase {
 }
 
 pub enum Event {
-    /// Show this note.
-    Load { id: NoteId, text: String },
+    /// Show this note, whose lines `authors` wrote.
+    Load { id: NoteId, text: String, authors: Authors },
+    /// Another program changed the open note (an agent, another editor): these changes to the
+    /// text as typed, by the agent `by` (`None`: someone else). They land as edits, so the
+    /// cursor stays with its text, and they are one undo step.
+    Outside { splices: Vec<Splice>, by: Option<String> },
     /// There is no note to show.
     Clear,
     /// The window was summoned: the note takes the keyboard.
@@ -134,11 +140,25 @@ pub struct Editor {
     pub field: VimField,
     /// The flash over what was just yanked.
     pub flash: Flash,
+    /// Who wrote each line of the text last saved (agents, by name).
+    pub authors: Authors,
+    /// The agents' names in the margin, beside the runs of lines each wrote.
+    pub names: Vec<Name>,
+}
+
+/// An agent's name beside the lines it wrote.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Name {
+    pub name: String,
+    /// The run's lines.
+    pub lines: std::ops::Range<usize>,
+    /// Where the run's first line is, from the field's top, once laid out.
+    pub y: Option<f32>,
 }
 
 impl Default for Editor {
     fn default() -> Self {
-        Editor { phase: Phase::Empty, field: field(&Palette::base(true)), flash: Flash::default() }
+        Editor { phase: Phase::Empty, field: field(&Palette::base(true)), flash: Flash::default(), authors: Authors::default(), names: Vec::new() }
     }
 }
 
@@ -174,22 +194,41 @@ impl Editor {
     }
 }
 
+/// Brings the names in the margin up to the line authors: one per run of lines an agent wrote,
+/// keeping where a run's first line was laid out while it starts on the same line. Returns
+/// whether they changed (their places need reading again).
+pub fn mark_names(e: &mut Editor) -> bool {
+    let runs = e.authors.runs(e.field.text());
+    let names: Vec<Name> = runs
+        .into_iter()
+        .map(|r| {
+            let y = e.names.iter().find(|n| n.lines.start == r.lines.start && n.name == r.name).and_then(|n| n.y);
+            Name { name: r.name, lines: r.lines, y }
+        })
+        .collect();
+    let changed = names != e.names;
+    e.names = names;
+    changed
+}
+
 /// The one transition function.
 pub fn step(e: &mut Editor, ev: Event) -> Vec<Effect> {
     // Read while the phase is still in place.
     let target = if matches!(ev, Event::Activate) { e.target() } else { None };
     let phase = std::mem::replace(&mut e.phase, Phase::Empty);
     let (phase, effects) = match (phase, ev) {
-        (_, Event::Load { id, text }) => {
+        (_, Event::Load { id, text, authors }) => {
             let doc = Doc { title: title::display(&id, &text), id, saved: text.clone() };
+            e.authors = authors;
             e.field.set_text(text);
             (Phase::Open(doc), vec![Effect::Focus(FIELD_KEY)])
         }
         (_, Event::Clear) => {
+            e.authors = Authors::default();
             e.field.set_text("");
             (Phase::Empty, vec![Effect::Blur])
         }
-        (Phase::Empty, Event::Summoned | Event::Renamed { .. } | Event::Command(_) | Event::Keys(_) | Event::Insert | Event::Activate | Event::Typed | Event::Paste(_) | Event::Attached(_)) => (Phase::Empty, vec![]),
+        (Phase::Empty, Event::Summoned | Event::Outside { .. } | Event::Renamed { .. } | Event::Command(_) | Event::Keys(_) | Event::Insert | Event::Activate | Event::Typed | Event::Paste(_) | Event::Attached(_)) => (Phase::Empty, vec![]),
         (Phase::Open(mut doc), Event::Renamed { id }) => {
             doc.title = title::display(&id, &doc.saved);
             doc.id = id;
@@ -202,11 +241,20 @@ pub fn step(e: &mut Editor, ev: Event) -> Vec<Effect> {
             // No more keys: the feed draws the change and scrolls to the cursor.
             (Phase::Open(doc), vec![Effect::Feed(vec![]), Effect::Focus(FIELD_KEY)])
         }
+        (Phase::Open(doc), Event::Outside { splices, by }) => {
+            // What was typed is the person's, before the change lands on it.
+            let (doc, mut fx) = saved(e, doc, None);
+            let edits: Vec<_> = splices.into_iter().map(|s| (s.range(), s.ins)).collect();
+            e.field.apply_outside(&edits);
+            let (doc, more) = saved(e, doc, by.as_deref());
+            fx.extend(more);
+            (Phase::Open(doc), fx)
+        }
         (Phase::Open(doc), Event::Summoned) => (Phase::Open(doc), vec![Effect::Focus(FIELD_KEY)]),
         (Phase::Open(doc), Event::Paste(p)) => (Phase::Open(doc), vec![Effect::Attach(p)]),
         (Phase::Open(doc), Event::Attached(paths)) => {
             insert_pictures(&mut e.field, &paths);
-            let (doc, mut fx) = saved(e, doc);
+            let (doc, mut fx) = saved(e, doc, None);
             fx.push(Effect::Focus(FIELD_KEY));
             (Phase::Open(doc), fx)
         }
@@ -229,14 +277,14 @@ pub fn step(e: &mut Editor, ev: Event) -> Vec<Effect> {
                     e.field.vim_mut().set_cursor(cursor);
                     e.field.sync();
                 }
-                let (doc, fx) = saved(e, doc);
+                let (doc, fx) = saved(e, doc, None);
                 (Phase::Open(doc), fx)
             }
             Some(Target::Link(url)) => (Phase::Open(doc), vec![Effect::OpenLink(url)]),
             None => (Phase::Open(doc), vec![]),
         },
         (Phase::Open(doc), Event::Typed) => {
-            let (doc, fx) = saved(e, doc);
+            let (doc, fx) = saved(e, doc, None);
             (Phase::Open(doc), fx)
         }
         (phase, Event::Frame(now)) => {
@@ -277,11 +325,13 @@ fn insert_pictures(field: &mut VimField, paths: &[String]) {
     field.sync();
 }
 
-/// `doc` brought up to the buffer: a save when they differ.
-fn saved(e: &Editor, mut doc: Doc) -> (Doc, Vec<Effect>) {
+/// `doc` brought up to the buffer, whose change since is `by`'s (`None`: the person's): a save
+/// when they differ.
+fn saved(e: &mut Editor, mut doc: Doc, by: Option<&str>) -> (Doc, Vec<Effect>) {
     if e.field.text() == doc.saved {
         return (doc, vec![]);
     }
+    e.authors.follow(&doc.saved, e.field.text(), by);
     doc.saved = e.field.text().to_owned();
     doc.title = title::display(&doc.id, &doc.saved);
     let fx = vec![Effect::Save { id: doc.id.clone(), text: doc.saved.clone() }];
