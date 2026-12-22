@@ -26,10 +26,12 @@ pub enum Msg {
     Disk
     /// A frame of something moving.
     Tick
-    /// The pointer on something with a tooltip.
-    Tip { ev: look.Resting }
     /// ⌘Q, the Dock's Quit, or logging out.
     Quit
+    /// The pointer on something with a tooltip.
+    Tip { win: Win, ev: look.Resting }
+    /// Time for the caret to blink.
+    Blink { now: u64 }
 }
 
 /// The header's buttons.
@@ -62,7 +64,13 @@ pub struct App {
     pub opened_at: Frame = Frame {}
     kept: Frame = Frame {}
     pub settings: settings.Phase = .Closed
+    /// The tooltip, and the window it is in.
     pub tip: look.Tip = .Idle
+    pub tip_in: Win = .Notes
+    pub blink: look.Blink = .Lit { since: 0 }
+    /// What an input method is putting together at the caret, and where it was last told that is.
+    pub half: str = ""
+    pub told: ui.ImeCursor = ui.ImeCursor.inactive()
     /// Why the last change in Settings failed, shown on its page.
     pub trouble: Option<str> = .None
     /// Settings draws over the note (a scene's picture is of one window).
@@ -112,10 +120,17 @@ pub fn App.dark(a: App) -> bool {
 pub fn App.palette_now(a: App) -> look.Palette { look.palette(a.dark()) }
 
 pub fn App.update(mut a: App, move m: Msg) needs { Ground } {
-    // Anything done hides a tooltip; the pointer moving, or time passing, doesn't.
-    if !(m is .Tip { .. } | .Tick | .Disk | .Socket | .Window { .. } | .Input { ev: ui.InputEvent { kind: .Move | .Leave, .. } }) { a.tip.step(.Busy) }
+    // Anything done hides a tooltip and lights the caret; the pointer moving, or time passing, doesn't.
+    if !(m is .Tip { .. } | .Settings { ev: .Pointed { .. } } | .Blink { .. } | .Tick | .Disk | .Socket | .Window { .. } | .Input { ev: ui.InputEvent { kind: .Move | .Leave, .. } }) {
+        a.tip.step(.Busy)
+        a.blink.step(.Touched { now: std.sys.Clock.now() })
+    }
     match move m {
-        .Tip { ev } => a.tip.step(move ev)
+        .Tip { win, ev } => {
+            a.tip_in = win
+            a.tip.step(move ev)
+        }
+        .Blink { now } => a.blink.step(.Due { now })
         .Window { win, info } => match win {
             .Notes => a.resized(info)
             .Settings => a.settings_window = info
@@ -130,7 +145,13 @@ pub fn App.update(mut a: App, move m: Msg) needs { Ground } {
         .Switcher { ev } => a.send_switcher(move ev)
         .Palette { ev } => a.send_palette(move ev)
         .Confirm { ev } => a.send_confirm(move ev)
-        .Settings { ev } => a.send_settings(move ev)
+        .Settings { ev } => match move ev {
+            .Pointed { ev } => {
+                a.tip_in = .Settings
+                a.tip.step(move ev)
+            }
+            ev => a.send_settings(move ev)
+        }
         .SettingsInput { ev } => a.settings_input(ev)
         .Summon => a.summon(.Toggle)
         .Disk => {

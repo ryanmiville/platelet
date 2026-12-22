@@ -101,7 +101,8 @@ priv fn shell(a: App, mut sh: ui.app.Shell<Win, Msg>) {
     if a.reading { sh.every("command", std.time.millis(100), .Socket) }
     if a.shown is .Shown { sh.every("disk", std.time.millis(LOOK_MS), .Disk) }
     if a.editor.flash.is_lit() { sh.frame() }
-    if a.tip.due() is .Some(at) { sh.at("tip", at, .Tip { ev: .Due { now: at } }) }
+    if a.is_typing() { sh.at("blink", a.blink.due(), .Blink { now: a.blink.due() }) }
+    if a.tip.due() is .Some(at) { sh.at("tip", at, .Tip { win: a.tip_in, ev: .Due { now: at } }) }
 }
 
 /// One turn of the event loop: draws what changed, then hands on what happened. False: time to go.
@@ -198,6 +199,11 @@ priv fn App.settle(mut a: App, mut r: ui.app.Runner<Win, Msg>, ask: std.sync.Sin
         r.invalidate_all()
     }
     a.register(mut r)
+    let caret = a.ime_cursor()
+    if caret != a.told {
+        a.told = caret
+        let _ = r.with_window(.Notes) { mut w => { let _ = w.set_ime_cursor(caret) } }
+    }
     // While Settings is open rymi is a regular app (a Dock icon, ⌘⇥), as Rycast's Settings makes
     // Rycast. Only a Mac has one.
     let dock = a.settings.is_open()

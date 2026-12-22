@@ -53,8 +53,8 @@ fn Brush.write<Msg>(b: Brush, mut v: ui.View<Msg>, text: str, x: f32, y: f32, w:
 }
 
 /// The note, in the box open now, which is `sheet.w` by `sheet.h` and clips. The cursor shows while
-/// the note has the keyboard.
-pub fn Editor.paint<Msg>(e: Editor, p: look.Palette, focused: bool, mut v: ui.View<Msg>) needs { page.Type } {
+/// the note has the keyboard, and at it, `half`, what an input method is putting together.
+pub fn Editor.paint<Msg>(e: Editor, p: look.Palette, caret: look.Caret, half: str, mut v: ui.View<Msg>) needs { page.Type } {
     let s = e.sheet
     if !e.is_open() {
         v.col("none", ui.Box { w: .Fill, h: .Fill, justify: .Center }) { mut v =>
@@ -77,6 +77,7 @@ pub fn Editor.paint<Msg>(e: Editor, p: look.Palette, focused: bool, mut v: ui.Vi
     let last = first
     while last < s.page.rows.len() && s.page.rows[last].y < s.scroll + s.h { last += 1 }
     let text = e.vim.engine.text
+    let focused = caret.is_here()
     for i in first..last { e.behind(b, i, focused, mut v) }
     for i in first..last {
         let row = s.page.rows[i]
@@ -85,7 +86,10 @@ pub fn Editor.paint<Msg>(e: Editor, p: look.Palette, focused: bool, mut v: ui.Vi
             .Block { ix } => s.shapes(b, ix, row.y, text, mut v)
         }
     }
-    if focused { e.caret(b, mut v) }
+    if focused && e.vim.engine.mode.is_typing() {
+        let at = e.caret()
+        if !half.is_empty() { look.composing(mut v, half, ui.Rect.new(b.x + at.x, b.y + at.y, at.w, at.h), .{ face: .Text, size: s.size }, p) } else if caret is .Lit { b.fill(mut v, at, p.text, 0.0) }
+    }
     e.names(b, mut v)
     // Boxes over all that, for what isn't shapes and text, and the fades over those.
     for i in first..last {
@@ -110,7 +114,7 @@ priv fn Editor.behind<Msg>(e: Editor, b: Brush, i: u64, focused: bool, mut v: ui
     } else if engine.mode is .Normal && e.sheet.page.row_of(sel.from) == i {
         // A block over the character, a bar where there is none.
         let (x, w) = e.sheet.page.place(engine.text, i, sel.from)
-        b.fill(mut v, ui.Rect.new(x, row.y, if w > 0.0 { w } else { 2.0 }, row.h), b.p.tint(b.p.accent, if w > 0.0 { 0.6 } else { 1.0 }), 0.0)
+        b.fill(mut v, if w > 0.0 { ui.Rect.new(x, row.y, w, row.h) } else { look.caret_at(x, 0.0, row.y, row.h, 2.0) }, b.p.tint(b.p.accent, 0.6), 0.0)
     }
 }
 
@@ -167,14 +171,19 @@ fn Brush.run<Msg>(b: Brush, mut v: ui.View<Msg>, text: str, r: page.Run, y: f32)
     if r.strike { b.fill(mut v, ui.Rect.new(r.x, y - r.font.size * 0.31, r.w, 1.0), b.p.text, 0.0) }
 }
 
-/// The thin caret while typing.
-priv fn Editor.caret<Msg>(e: Editor, b: Brush, mut v: ui.View<Msg>) needs { page.Type } {
-    let engine = e.vim.engine
-    if !engine.mode.is_typing() { return }
-    let i = e.sheet.page.row_of(engine.cursor)
+/// Where the thin caret stands while typing, from the page's top left corner in the window.
+pub fn Editor.caret_shown(e: Editor) -> Option<ui.Rect> needs { page.Type } {
+    if !e.is_open() || !e.vim.engine.mode.is_typing() || e.sheet.page.rows.is_empty() { return .None }
+    let at = e.caret()
+    .Some(ui.Rect.new(e.sheet.text_x() + at.x, look.PAGE_TOP - look.snap(e.sheet.scroll) + at.y, at.w, at.h))
+}
+
+/// The same on the page itself.
+priv fn Editor.caret(e: Editor) -> ui.Rect needs { page.Type } {
+    let i = e.sheet.page.row_of(e.vim.engine.cursor)
     let row = e.sheet.page.rows[i]
-    let (x, _) = e.sheet.page.place(engine.text, i, engine.cursor)
-    b.fill(mut v, ui.Rect.new(x - 1.0, row.y + 1.0, 2.0, row.h - 2.0), b.p.accent, 1.0)
+    let (x, _) = e.sheet.page.place(e.vim.engine.text, i, e.vim.engine.cursor)
+    look.caret_at(x, 0.0, row.y, row.h)
 }
 
 /// In the margin, who wrote each run of lines a person didn't: a bar beside them and the agent's

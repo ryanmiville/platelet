@@ -59,7 +59,11 @@ pub enum Event {
     /// Pick another notes folder.
     PickFolder
     ShowFolder { path: str }
+    /// The pointer on something with a tooltip: the app's to show.
+    Pointed { ev: look.Resting }
 }
+
+impl look.Hears for Event { fn heard(move ev: look.Resting) -> Event { .Pointed { ev } } }
 
 @derive(Eq)
 pub enum Effect {
@@ -118,6 +122,7 @@ pub fn step(mut p: Phase, move ev: Event) -> Vec<Effect> {
         }
         (_, .Change { setting }) => [.Set { setting }]
         (_, .PickFolder) => [.PickFolder]
+        (_, .Pointed { .. }) => []
         (_, .ShowFolder { path }) => [.ShowFolder { path }]
     }
 }

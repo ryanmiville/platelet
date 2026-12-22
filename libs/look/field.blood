@@ -35,10 +35,16 @@ priv fn code(k: ui.KeyIn) -> i32 {
     }
 }
 
-/// Draws it `w` wide from `x`, scrolled so that its caret shows.
-pub fn field<Msg>(mut v: ui.View<Msg>, f: ui.TextField, x: f32, mid: f32, w: f32, font: page.Font, hint: str, p: Palette) needs { page.Type } {
-    let to_caret = page.wide(f.value, 0, f.selection.caret, font)
-    let shift = std.f32.max(to_caret - w + 2.0, 0.0)
+/// How far along the text the caret is, and how much of the text is scrolled away to show it.
+priv fn to_caret(f: ui.TextField, w: f32, font: page.Font) -> (f32, f32) needs { page.Type } {
+    let to = page.wide(f.value, 0, f.selection.caret, font)
+    (to, std.f32.max(to - w + 2.0, 0.0))
+}
+
+/// Draws it `w` wide from `x`, scrolled so that its caret shows. `half` is what an input
+/// method is putting together there.
+pub fn field<Msg>(mut v: ui.View<Msg>, f: ui.TextField, x: f32, mid: f32, w: f32, font: page.Font, hint: str, caret: Caret, half: str, p: Palette) needs { page.Type } {
+    let (to_caret, shift) = to_caret(f, w, font)
     let h = page.leading(font.size)
     if !f.selection.empty() {
         let from = page.wide(f.value, 0, f.selection.start(), font)
@@ -56,7 +62,9 @@ pub fn field<Msg>(mut v: ui.View<Msg>, f: ui.TextField, x: f32, mid: f32, w: f32
         }
         let _ = words(mut v, x + gone - shift, mid, cut(f.value[from..].clone(), w, font), font, p.text)
     }
-    let _ = v.paint_rect(.{ at: ui.Rect.new(x + to_caret - shift - 1.0, mid - h / 2.0 + 1.0, 2.0, h - 2.0), fill: p.accent, radius: 1.0 })
+    let at = caret_at(x + to_caret - shift, x, mid - h / 2.0, h)
+    composing(mut v, half, at, font, p)
+    if caret is .Lit && half.is_empty() { let _ = v.paint_rect(.{ at, fill: p.text }) }
 }
 
 /// Where a list is scrolled to.

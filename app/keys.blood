@@ -9,7 +9,11 @@ namespace app
 pub fn App.input(mut a: App, ev: ui.InputEvent) needs { Ground } {
     match ev.kind {
         .Key { key, repeat } => a.key(key, repeat, ev)
-        .Text { text } => a.text(text, ev)
+        .Text { text } => {
+            a.half = ""
+            a.text(text, ev)
+        }
+        .Composing { text, .. } => a.half = text.clone()
         .Wheel { dy, .. } => {
             if a.switcher.is_open() { a.send_switcher(.Wheel { dy }) } else if a.palette.is_open() { a.send_palette(.Wheel { dy }) } else { a.send(.Wheel { dy }) }
         }

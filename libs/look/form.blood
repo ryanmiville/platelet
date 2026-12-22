@@ -25,6 +25,9 @@ const SMALL_LINE: f32 = 15.0
 /// A section's title and the room under it.
 const HEADING: f32 = 24.25
 
+/// A message that can carry the pointer resting on something with a tooltip.
+pub trait Hears { fn heard(move ev: Resting) -> Self }
+
 pub enum Block<Msg> {
     Section { title: Option<str>, rows: Vec<Setting<Msg>> }
     /// Explanatory text between sections, lined up with the cards' titles.
@@ -133,7 +136,7 @@ pub fn blocks_h<Msg>(all: [Block<Msg>], w: f32) -> f32 needs { page.Type } {
 }
 
 /// The page, `w` by `h`, scrolled; its edges fade where there is more.
-pub fn form<Msg: std.Clone>(mut v: ui.View<Msg>, all: [Block<Msg>], s: Scroller, w: f32, h: f32, p: Palette) needs { page.Type } {
+pub fn form<Msg: std.Clone + Hears>(mut v: ui.View<Msg>, all: [Block<Msg>], s: Scroller, w: f32, h: f32, p: Palette) needs { page.Type } {
     let clip = v.style(ui.Style { clip_children: true })
     let col = column(w)
     let tall = blocks_h(all, w)
@@ -168,7 +171,7 @@ priv fn fade<Msg>(mut v: ui.View<Msg>, w: f32, y: f32, h: f32, down: bool, p: Pa
     }
 }
 
-priv fn Block.draw<Msg: std.Clone>(b: Block<Msg>, mut v: ui.View<Msg>, w: f32, p: Palette) needs { page.Type } {
+priv fn Block.draw<Msg: std.Clone + Hears>(b: Block<Msg>, mut v: ui.View<Msg>, w: f32, p: Palette) needs { page.Type } {
     match b {
         .Caption { text } => {
             let y = SMALL_LINE / 2.0
@@ -210,7 +213,7 @@ priv fn heading<Msg>(mut v: ui.View<Msg>, title: str, p: Palette) needs { page.T
     v.row("heading", ui.Box { w: .Fill, h: .Fixed { pt: HEADING } }) { mut v => { let _ = words(mut v, 10.0, (HEADING - 8.0) / 2.0, title, SECTION_TEXT, p.text) } }
 }
 
-priv fn Setting.draw<Msg: std.Clone>(s: Setting<Msg>, mut v: ui.View<Msg>, n: u64, w: f32, p: Palette) needs { page.Type } {
+priv fn Setting.draw<Msg: std.Clone + Hears>(s: Setting<Msg>, mut v: ui.View<Msg>, n: u64, w: f32, p: Palette) needs { page.Type } {
     let f = s.fit(w)
     let line: f32 = if n > 0 { 1.0 } else { 0.0 }
     v.stack_at("row", n, ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: f.h + line } }) { mut v =>
@@ -230,7 +233,7 @@ priv fn Setting.draw<Msg: std.Clone>(s: Setting<Msg>, mut v: ui.View<Msg>, n: u6
     }
 }
 
-priv fn Control.draw<Msg: std.Clone>(c: Control<Msg>, mut v: ui.View<Msg>, n: u64, p: Palette) needs { page.Type } {
+priv fn Control.draw<Msg: std.Clone + Hears>(c: Control<Msg>, mut v: ui.View<Msg>, n: u64, p: Palette) needs { page.Type } {
     let w = c.w()
     let size = ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: c.h() } }
     match c {
@@ -252,6 +255,8 @@ priv fn Control.draw<Msg: std.Clone>(c: Control<Msg>, mut v: ui.View<Msg>, n: u6
                 }
             }
             v.on_click(press.clone())
+            let help = if recording { "Press the shortcut, or Esc to stop" } else { "Click to record a shortcut" }
+            v.on_input { move e => if resting(help, e) is .Some(r) { .Send(Hears<Msg>.heard(move r)) } else { .Pass } }
         }
         .Segments { items } => {
             let track = v.style(ui.Style { bg: .Some(p.control), radius: 14.0, border_w: 1.0, border: .Some(p.separator) })
