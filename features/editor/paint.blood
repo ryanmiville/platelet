@@ -1,0 +1,196 @@
+/// Draws the note: the rows in sight, back to front, straight into the window. Everything is placed
+/// by `page`, so what a click hits, where `gj` lands and what shows can't differ.
+namespace editor
+
+/// A place to draw the page: its colours, and what of it is in sight.
+@derive(Copy)
+struct Brush {
+    p: look.Palette
+    /// The page's top left corner, scrolled.
+    x: f32
+    y: f32
+    /// The room the page shows through.
+    h: f32
+    /// How much is hidden past the top and the bottom, at most [[look.EDGE]]: how far each fades.
+    over: f32
+    under: f32
+}
+
+/// How strongly something at `y` of the room shows: it fades where there is more past the edge.
+priv fn Brush.light(b: Brush, y: f32) -> f32 {
+    let top: f32 = if b.over > 0.0 { std.f32.min(y / b.over, 1.0) } else { 1.0 }
+    let bottom: f32 = if b.under > 0.0 { std.f32.min((b.h - y) / b.under, 1.0) } else { 1.0 }
+    std.f32.max(0.0, std.f32.min(top, bottom))
+}
+
+priv fn faded(c: ui.Color, by: f32) -> ui.Color { c.with_alpha(c.a * by) }
+
+/// A filled shape of the page. One that reaches into a fading edge is drawn there in slices.
+priv fn Brush.fill<Msg>(b: Brush, mut v: ui.View<Msg>, at: ui.Rect, color: ui.Color, radius: f32) {
+    let r = ui.Rect.new(b.x + at.x, b.y + at.y, at.w, at.h)
+    let (top, bottom) = (r.y, r.y + r.h)
+    if bottom <= 0.0 || top >= b.h || r.w <= 0.0 { return }
+    let (from, to) = (b.over, b.h - b.under)
+    if top >= from && bottom <= to {
+        let _ = v.paint_rect(.{ at: r, fill: color, radius })
+        return
+    }
+    // The part between the fades and clear of the corners, then the rest a point at a time.
+    let mid = std.f32.max(from, top + radius)
+    let end = std.f32.min(to, bottom - radius)
+    if end > mid { let _ = v.paint_rect(.{ at: ui.Rect.new(r.x, mid, r.w, end - mid), fill: color }) }
+    let y = std.f32.max(top, 0.0)
+    while y < std.f32.min(bottom, b.h) {
+        if end > mid && y >= mid && y < end {
+            y = end
+            continue
+        }
+        let stop = if y < mid && end > mid { mid } else { std.f32.min(bottom, b.h) }
+        let h = std.f32.min(1.0, stop - y)
+        let c = y + h / 2.0
+        let inset = corner(radius, std.f32.min(c - top, bottom - c))
+        let _ = v.paint_rect(.{ at: ui.Rect.new(r.x + inset, y, r.w - 2.0 * inset, h), fill: faded(color, b.light(c)) })
+        y += h
+    }
+}
+
+/// How far a rounded corner is in from the side, `d` from the shape's end.
+priv fn corner(radius: f32, d: f32) -> f32 {
+    if d >= radius { return 0.0 }
+    let up = radius - d
+    radius - std.f32.sqrt(std.f32.max(radius * radius - up * up, 0.0))
+}
+
+/// Text in a box of the page, on its middle.
+priv fn Brush.write<Msg>(b: Brush, mut v: ui.View<Msg>, text: str, at: ui.Rect, color: ui.Color, font: ui.Font) {
+    let y = b.y + at.y
+    if y + at.h <= 0.0 || y >= b.h { return }
+    let fade_y = if y < b.over { b.over } else if y + at.h > b.h - b.under { b.under } else { 0.0 }
+    // A little more room than it was measured at, so it never wraps.
+    let _ = v.paint_text(text, .{ at: ui.Rect.new(b.x + at.x, y, at.w + 4.0, at.h), color, font, fade_y })
+}
+
+/// The note, in the box open now, which is `sheet.w` by `sheet.h` and clips. The cursor shows while
+/// the note has the keyboard.
+pub fn Editor.paint<Msg>(e: Editor, p: look.Palette, focused: bool, mut v: ui.View<Msg>) needs { page.Type } {
+    let s = e.sheet
+    if !e.is_open() { return }
+    let b = Brush {
+        p
+        x: s.text_x()
+        y: look.PAGE_TOP - s.scroll
+        h: s.h
+        over: std.f32.min(look.EDGE, s.scroll)
+        under: std.f32.min(look.EDGE, s.furthest() - s.scroll)
+    }
+    for q in s.page.quotes { b.fill(mut v, ui.Rect.new(2.0, q.y + 2.0, 3.0, q.h - 4.0), p.separator, 1.5) }
+    for c in s.page.code { b.fill(mut v, ui.Rect.new(0.0, c.y, s.page.w, c.h), p.control, 6.0) }
+
+    let first = s.page.row_at(s.scroll - look.PAGE_TOP)
+    let last = first
+    while last < s.page.rows.len() && s.page.rows[last].y < s.scroll + s.h { last += 1 }
+    let text = e.vim.engine.text
+    for i in first..last { e.behind(b, i, focused, mut v) }
+    for i in first..last {
+        let row = s.page.rows[i]
+        if row.holds is .Text { runs } { for r in runs { b.run(mut v, text, r) } }
+    }
+    if focused { e.caret(b, mut v) }
+    e.names(b, mut v)
+}
+
+/// What is behind a row's text: the pills of inline code, the flash, the selection, the cursor.
+priv fn Editor.behind<Msg>(e: Editor, b: Brush, i: u64, focused: bool, mut v: ui.View<Msg>) needs { page.Type } {
+    let row = e.sheet.page.rows[i]
+    let .Text { runs } = row.holds else { return }
+    for r in runs {
+        if r.pill { b.fill(mut v, ui.Rect.new(r.x - 2.0, r.y + r.h / 2.0 - 9.0, r.w + 4.0, 18.0), b.p.control, 4.5) }
+    }
+    if e.flash is .Lit { yank, age, .. } { e.flashed(b, i, yank, age, mut v) }
+    let engine = e.vim.engine
+    if !focused { return }
+    let sel = engine.selection()
+    if engine.mode.is_visual() {
+        if e.part(i, sel) is .Some((x, w)) { b.fill(mut v, ui.Rect.new(x, row.y, w, row.h), faded(b.p.accent, 0.3), 0.0) }
+    } else if engine.mode is .Normal && e.sheet.page.row_of(sel.from) == i {
+        // A block over the character, a bar where there is none.
+        let (x, w) = e.sheet.page.place(engine.text, i, sel.from)
+        b.fill(mut v, ui.Rect.new(x, row.y, if w > 0.0 { w } else { 2.0 }, row.h), faded(b.p.accent, if w > 0.0 { 0.6 } else { 1.0 }), 0.0)
+    }
+}
+
+/// The part of row `i` that `range` covers, from its left to its width. A line break it covers is
+/// a sliver, so that an empty line shows as selected.
+priv fn Editor.part(e: Editor, i: u64, range: vim.text.Range) -> Option<(f32, f32)> needs { page.Type } {
+    let row = e.sheet.page.rows[i]
+    let text = e.vim.engine.text
+    let last = i + 1 >= e.sheet.page.rows.len()
+    let broken = row.at.to < text.len() && text.byte(row.at.to) == '\n'
+    let end = if broken || last { row.at.to + 1 } else { row.at.to }
+    if range.to <= row.at.from || range.from >= end { return .None }
+    let (x, _) = e.sheet.page.place(text, i, std.num.max(range.from, row.at.from))
+    let (to, _) = e.sheet.page.place(text, i, std.num.min(range.to, row.at.to))
+    let past: f32 = if range.to > row.at.to && broken { 5.0 } else { 0.0 }
+    .Some((x, to - x + past))
+}
+
+priv fn Editor.flashed<Msg>(e: Editor, b: Brush, i: u64, yank: vim.Yank, age: f32, mut v: ui.View<Msg>) needs { page.Type } {
+    let page = e.sheet.page
+    let row = page.rows[i]
+    let (light, grown) = Flash.look(age)
+    let fill = faded(b.p.flash, 0.36 * light)
+    if yank.linewise {
+        // One shape over all its rows, drawn with the first of them in sight.
+        let (from, to) = (page.row_of(yank.range.from), page.row_of(yank.range.to))
+        let seen = e.sheet.page.row_at(e.sheet.scroll - look.PAGE_TOP)
+        if i != std.num.max(from, seen) || i > to { return }
+        let out = 8.0 + grown
+        let (y, end) = (page.rows[from].y - grown / 2.0, page.rows[to].y + page.rows[to].h + grown / 2.0)
+        b.fill(mut v, ui.Rect.new(-out, y, page.w + 2.0 * out, end - y), fill, 6.0)
+        return
+    }
+    let .Some((x, w)) = e.part(i, yank.range) else { return }
+    let (pad, tall) = (2.0 + grown, 1.0 + grown / 2.0)
+    let at = ui.Rect.new(x - pad, row.y - tall, w + 2.0 * pad, row.h + 2.0 * tall)
+    let ring = faded(b.p.flash, 0.7 * light)
+    let y = b.y + at.y
+    if y >= b.over && y + at.h <= b.h - b.under {
+        let _ = v.paint_rect(.{ at: ui.Rect.new(b.x + at.x, y, at.w, at.h), fill, radius: 5.0, border_w: 1.0, border_color: ring })
+    } else { b.fill(mut v, at, fill, 5.0) }
+}
+
+/// One run of text, with its underline or strike.
+priv fn Brush.run<Msg>(b: Brush, mut v: ui.View<Msg>, text: str, r: page.Run) {
+    let ink = b.p.ink(r.ink)
+    let at = ui.Rect.new(r.x, r.y, r.w, r.h)
+    if r.shown is .Some(s) { b.write(mut v, s, at, ink, look.font(r.font)) } else {
+        b.write(mut v, text[r.at.from..r.at.to], at, ink, look.font(r.font))
+    }
+    let mid = r.y + r.h / 2.0
+    if r.ink is .Link { b.fill(mut v, ui.Rect.new(r.x, mid + r.font.size * 0.55, r.w, 1.0), faded(ink, 0.65), 0.0) }
+    if r.strike { b.fill(mut v, ui.Rect.new(r.x, mid + r.font.size * 0.05, r.w, 1.0), ink, 0.0) }
+}
+
+/// The thin caret while typing.
+priv fn Editor.caret<Msg>(e: Editor, b: Brush, mut v: ui.View<Msg>) needs { page.Type } {
+    let engine = e.vim.engine
+    if !engine.mode.is_typing() { return }
+    let i = e.sheet.page.row_of(engine.cursor)
+    let row = e.sheet.page.rows[i]
+    let (x, _) = e.sheet.page.place(engine.text, i, engine.cursor)
+    b.fill(mut v, ui.Rect.new(x - 1.0, row.y + 1.0, 2.0, row.h - 2.0), b.p.accent, 1.0)
+}
+
+/// In the margin, who wrote each run of lines a person didn't: a bar beside them and the agent's
+/// name at their first, as grim's line authors (`anomalyco/grim` `native/crates/app/src/authors.rs`).
+priv fn Editor.names<Msg>(e: Editor, b: Brush, mut v: ui.View<Msg>) {
+    let rows = e.sheet.page.rows
+    for run in e.authors.runs(e.vim.engine.text) {
+        let from = rows.view_of().partition_point({ r => r.line < run.from })
+        let to = rows.view_of().partition_point({ r => r.line < run.to })
+        if from >= to { continue }
+        let (y, end) = (rows[from].y, rows[to - 1].y + rows[to - 1].h)
+        b.fill(mut v, ui.Rect.new(-12.0, y, 2.0, end - y), faded(b.p.tertiary, 0.45), 1.0)
+        b.write(mut v, run.name, ui.Rect.new(-(e.sheet.gutter + look.PAGE) + 10.0, y + 2.0, 48.0, 17.0), b.p.tertiary, look.caption())
+    }
+}

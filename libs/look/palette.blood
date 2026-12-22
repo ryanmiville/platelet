@@ -1,0 +1,160 @@
+/// rymi's look: the only place colours, type and sizes are chosen, so the Blood app looks as the
+/// Rust one does, and both as Rycast does. The palettes are Rycast's default themes exactly
+/// (`ryanmiville/rycast` `crates/rycast-ui/src/theme.rs`, `Palette::base`): neutral translucent
+/// surfaces and macOS's greys, with iris as the accent. Kept in step by hand.
+namespace look
+
+@derive(Copy)
+pub struct Palette {
+    pub dark: bool
+    /// The window's surface (translucent: the desktop shows through).
+    pub background: ui.Color
+    /// The hairline around the window and popovers.
+    pub border: ui.Color
+    pub shadow: ui.Color
+    /// Surfaces floating over the note: the header's buttons, the switcher.
+    pub raised: ui.Color
+    /// The veil over the note behind the switcher.
+    pub dim: ui.Color
+    pub text: ui.Color
+    pub secondary: ui.Color
+    pub tertiary: ui.Color
+    pub separator: ui.Color
+    /// The picked row's fill.
+    pub selection: ui.Color
+    pub selection_text: ui.Color
+    /// Keycaps, chips, inline code and plain buttons.
+    pub control: ui.Color
+    /// Links, bullets, task boxes and the Normal-mode cursor.
+    pub accent: ui.Color
+    pub focus: ui.Color
+    pub danger: ui.Color
+    pub green: ui.Color
+    pub orange: ui.Color
+    pub purple: ui.Color
+    /// The flash over yanked text.
+    pub flash: ui.Color
+    /// A window dot at rest, and macOS's red close dot with its ×.
+    pub window_dot: ui.Color
+    pub close: ui.Color
+    pub close_ink: ui.Color
+    /// Code's colours, by what a token is.
+    pub code: Code
+}
+
+@derive(Copy)
+pub struct Code {
+    pub comment: ui.Color
+    pub keyword: ui.Color
+    pub kind: ui.Color
+    pub function: ui.Color
+    pub number: ui.Color
+    pub string: ui.Color
+    pub property: ui.Color
+    pub operator: ui.Color
+    pub punct: ui.Color
+}
+
+/// `0xrrggbb` at `alpha` of 255.
+priv fn hex(rgb: u32, alpha: u32) -> ui.Color { ui.Color.from_rgb(rgb, alpha.to_f32() / 255.0) }
+
+pub fn palette(dark: bool) -> Palette { if dark { at_night() } else { by_day() } }
+
+priv fn at_night() -> Palette {
+    Palette {
+        dark: true
+        background: hex(0x0d0d0f, 0xf6)
+        border: hex(0xffffff, 0x24)
+        shadow: hex(0x000000, 0x80)
+        raised: hex(0x1b1b1e, 0xff)
+        dim: hex(0x000000, 0x59)
+        text: hex(0xececee, 0xff)
+        secondary: hex(0x8e8e93, 0xff)
+        tertiary: hex(0x6c6c70, 0xff)
+        separator: hex(0xffffff, 0x14)
+        selection: hex(0x5e6ad2, 0x2e)
+        selection_text: hex(0xffffff, 0xff)
+        control: hex(0xffffff, 0x1c)
+        accent: hex(0x5e6ad2, 0xff)
+        focus: hex(0x5e6ad2, 0xb3)
+        danger: hex(0xff6961, 0xff)
+        green: hex(0x4ac06c, 0xff)
+        orange: hex(0xfa8927, 0xff)
+        purple: hex(0xb180fc, 0xff)
+        flash: hex(0xeebc4a, 0xff)
+        window_dot: hex(0xffffff, 0x2e)
+        close: hex(0xff5f57, 0xff)
+        close_ink: hex(0x4d0000, 0xff)
+        code: Code {
+            comment: hex(0x909090, 0xff)
+            keyword: hex(0xc9a5f7, 0xff)
+            kind: hex(0x62cfcf, 0xff)
+            function: hex(0x8ab8fa, 0xff)
+            number: hex(0xefac78, 0xff)
+            string: hex(0x8fcb8f, 0xff)
+            property: hex(0xf39a9a, 0xff)
+            operator: hex(0xc9c9c9, 0xff)
+            punct: hex(0xa5a5a5, 0xff)
+        }
+    }
+}
+
+priv fn by_day() -> Palette {
+    Palette {
+        dark: false
+        background: hex(0xf7f7f8, 0xf0)
+        border: hex(0x000000, 0x1f)
+        shadow: hex(0x000000, 0x4d)
+        raised: hex(0xffffff, 0xff)
+        dim: hex(0x000000, 0x2e)
+        text: hex(0x1d1d1f, 0xff)
+        secondary: hex(0x6e6e73, 0xff)
+        tertiary: hex(0xa1a1a6, 0xff)
+        separator: hex(0x000000, 0x0f)
+        selection: hex(0x5e6ad2, 0x1a)
+        selection_text: hex(0x1d1d1f, 0xff)
+        control: hex(0x000000, 0x0f)
+        accent: hex(0x5e6ad2, 0xff)
+        focus: hex(0x5e6ad2, 0x99)
+        danger: hex(0xd70015, 0xff)
+        green: hex(0x20a04e, 0xff)
+        orange: hex(0xd76900, 0xff)
+        purple: hex(0x9260da, 0xff)
+        flash: hex(0xedb417, 0xff)
+        window_dot: hex(0x000000, 0x26)
+        close: hex(0xff5f57, 0xff)
+        close_ink: hex(0x4d0000, 0xff)
+        code: Code {
+            comment: hex(0x7a7a7a, 0xff)
+            keyword: hex(0x7c4dcc, 0xff)
+            kind: hex(0x0f7f86, 0xff)
+            function: hex(0x2a63c9, 0xff)
+            number: hex(0xb0560f, 0xff)
+            string: hex(0x2f7d32, 0xff)
+            property: hex(0xb83a3a, 0xff)
+            operator: hex(0x4a4a4a, 0xff)
+            punct: hex(0x6b6b6b, 0xff)
+        }
+    }
+}
+
+pub fn Palette.ink(p: Palette, ink: page.Ink) -> ui.Color {
+    match ink {
+        .Text => p.text
+        .Dim => p.tertiary
+        .Done => p.secondary
+        .Marker | .Link => p.accent
+        .Token { kind } => match kind {
+            .Comment => p.code.comment
+            .Keyword => p.code.keyword
+            .Type => p.code.kind
+            .Function => p.code.function
+            .Number => p.code.number
+            .String => p.code.string
+            .Property => p.code.property
+            .Operator => p.code.operator
+            .Punct => p.code.punct
+            .Plain => p.text
+        }
+    }
+}

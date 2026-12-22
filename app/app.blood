@@ -1,0 +1,67 @@
+/// [[App]]: the window's state, and [[App.update]], where everything that happens arrives. Kept
+/// small: each feature's state is its own value.
+namespace app
+
+@derive(Copy, Eq, Show)
+pub enum Win { Notes }
+
+pub enum Msg {
+    /// A key, a press, a wheel turn on the notes window.
+    Input { ev: ui.InputEvent }
+    /// The notes window's size, or whether it has the keyboard, changed.
+    Window { info: ui.WindowInfo }
+}
+
+pub struct App {
+    pub paths: notes.Paths
+    pub store: notes.Store
+    pub journal: notes.Journal
+    pub prefs: notes.Prefs
+    pub editor: editor.Editor
+    pub window: ui.WindowInfo = ui.WindowInfo {}
+    pub system_dark: bool = true
+}
+
+pub fn App.load() -> App needs { std.sys.Env, std.sys.Fs } {
+    let base = notes.Paths.resolve()
+    let prefs = notes.Prefs.load(base.data)
+    let paths = base.with_folder(prefs.notes_folder)
+    App {
+        store: notes.Store.open(paths.notes)
+        journal: notes.Journal.open(paths.data)
+        paths
+        prefs
+        editor: editor.Editor.new()
+    }
+}
+
+/// Whether rymi draws dark now.
+pub fn App.dark(a: App) -> bool {
+    match a.prefs.appearance {
+        .System => a.system_dark
+        .Light => false
+        .Dark => true
+    }
+}
+
+pub fn App.palette(a: App) -> look.Palette { look.palette(a.dark()) }
+
+pub fn App.update(mut a: App, move m: Msg) needs { page.Type, vim.Clipboard, std.sys.Fs, std.Log } {
+    match m {
+        .Window { info } => a.resized(info)
+        .Input { ev } => a.input(ev)
+    }
+}
+
+pub fn App.resized(mut a: App, info: ui.WindowInfo) needs { page.Type, vim.Clipboard, std.sys.Fs, std.Log } {
+    a.window = info
+    let size: f32 = 15.0 * a.prefs.text_size.scale().to_f32()
+    a.send(.Resize { w: info.w, h: info.h - look.HEADER - look.STATUS, size })
+}
+
+priv fn App.input(mut a: App, ev: ui.InputEvent) needs { page.Type, vim.Clipboard, std.sys.Fs, std.Log } {
+    match ev.kind {
+        .Wheel { dy, .. } => a.send(.Wheel { dy })
+        _ => {}
+    }
+}

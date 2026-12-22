@@ -1,0 +1,74 @@
+/// Note operations every surface shares (keys, buttons, the switcher and `rymi-blood <command>` all
+/// call these): showing a note, starting one, and following what a command changed on disk. The
+/// notes themselves are `libs/notes`' ([[notes.Store]]); this only keeps the window in step.
+namespace app
+
+/// At launch: the note last shown, else the most recent. The very first run (no notes folder yet)
+/// starts with a welcome note.
+pub fn App.start(mut a: App, assets: str) needs { page.Type, vim.Clipboard, std.sys.Fs, std.Log } {
+    if !(std.sys.Fs.exists(a.store.dir) ?? true) { a.welcome(assets) }
+    a.refresh()
+}
+
+/// What the first run shows: a tour of everything a note can hold and how to drive rymi. A new kind
+/// of rendering or a new key belongs in it.
+priv fn App.welcome(mut a: App, assets: str) needs { std.sys.Fs, std.Log } {
+    // The picture first: the note is drawn as soon as it exists.
+    try {
+        let _ = a.store.attach("", "welcome.svg", std.sys.Fs.read(std.path.join(assets, "welcome.svg"))?)?
+        a.prefs.active = .Some(a.store.create(.Some("Welcome to rymi"), std.sys.Fs.read_text(std.path.join(assets, "welcome.md"))?)?)
+    } catch { _ => std.Log.warn("can't write the welcome note") }
+    a.save_prefs()
+}
+
+pub fn App.save_prefs(a: App) needs { std.sys.Fs, std.Log } {
+    try { a.prefs.save(a.paths.data)? } catch { e => std.Log.warn(e.message()) }
+}
+
+/// Brings the window up to the folder: the active note (or the most recent, if it's gone) and its
+/// text, keeping what the editor shows when nothing changed.
+pub fn App.refresh(mut a: App) needs { page.Type, vim.Clipboard, std.sys.Fs, std.Log } {
+    let active = a.active()
+    if active != a.prefs.active {
+        a.prefs.active = active.clone()
+        a.save_prefs()
+    }
+    let .Some(id) = active else {
+        if a.editor.is_open() { a.send(.Clear) }
+        return
+    }
+    let text = try { a.store.read(id)? } catch { e => {
+        std.Log.warn(e.message())
+        return
+    } }
+    if a.editor.doc() is .Some(d) {
+        if d.id == id && d.saved == text { return }
+        // The open note's file was renamed: keep the cursor and the undo history.
+        if d.id != id && d.saved == text && !a.store.exists(d.id) {
+            a.send(.Renamed { id })
+            return
+        }
+    }
+    let authors = a.journal.authors(id, text)
+    a.send(.Load { id, text, authors })
+}
+
+/// The note to show: the one last shown while it exists, else the most recent.
+priv fn App.active(a: App) -> Option<str> needs { std.sys.Fs } {
+    if a.prefs.active is .Some(id) && a.store.exists(id) { return .Some(id.clone()) }
+    let all = try { a.store.list()? } catch { _ => return .None }
+    if all.is_empty() { .None } else { .Some(all[0].id.clone()) }
+}
+
+/// Steps the editor and runs its effects.
+pub fn App.send(mut a: App, move ev: editor.Event) needs { page.Type, vim.Clipboard, std.sys.Fs, std.Log } {
+    for fx in editor.step(mut a.editor, ev) {
+        match fx {
+            .Save { id, text } => {
+                try { a.store.write(id, text)? } catch { e => std.Log.warn(e.message()) }
+                a.journal.set_authors(id, text, a.editor.authors)
+            }
+            .OpenLink { url } => std.Log.info(url)
+        }
+    }
+}

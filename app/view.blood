@@ -1,0 +1,21 @@
+/// The window's layout around the features: the header (the note's title), the note, the status
+/// line, then whatever is open over them. At rest there is only the note, a dim title and the
+/// status line.
+namespace app
+
+pub fn view(_w: Win, a: App, mut v: ui.View<Msg>) needs { page.Type } {
+    let p = a.palette()
+    let panel = v.style(ui.Style { bg: .Some(p.background), radius: look.PANEL_RADIUS, border_w: 1.0, border: .Some(p.border), clip_children: true })
+    v.col("window", ui.Box { w: .Fill, h: .Fill, style: panel }) { mut v =>
+        v.col("header", ui.Box { w: .Fill, h: .Fixed { pt: look.HEADER } }) { mut v =>
+            let title = if a.editor.doc() is .Some(d) { d.title } else { "rymi" }
+            let f: page.Font = .{ face: .Strong, size: 13.0 }
+            let x = (a.window.w - page.Type.width(title, f)) / 2.0
+            let _ = look.words(mut v, x, look.HEADER / 2.0, title, f, p.tertiary)
+        }
+        let clip = v.style(ui.Style { clip_children: true })
+        v.col("page", ui.Box { w: .Fill, h: .Fill, style: clip }) { mut v => a.editor.paint(p, a.window.focused, mut v) }
+        v.col("status", ui.Box { w: .Fill, h: .Fixed { pt: look.STATUS } }) { mut v => a.editor.status(p, a.prefs.counts, mut v) }
+    }
+    v.on_input { move ev => .Send(.Input { ev }) }
+}

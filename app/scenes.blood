@@ -1,0 +1,22 @@
+/// Ways to look at the app with no screen: `rymi-blood --snap out.png --scene insert`. For looking,
+/// not assertions. Each starts from the notes in `RYMI_BLOOD_HOME`.
+namespace app
+
+priv const SCENES: [str; 6] = ["note", "task", "insert", "visual", "light", "dark"]
+
+pub fn App.scene(mut a: App, name: str) needs { page.Type, vim.Clipboard, std.sys.Fs, std.Log } {
+    if name.ends_with("light") { a.prefs.appearance = .Light }
+    match name {
+        // The cursor on a task: its line shows its source, ↵ checks it.
+        "task" => a.type_keys("13j")
+        // Typing: Insert mode, half a line in.
+        "insert" => a.type_keys("jjA and more")
+        "visual" => a.type_keys("jjVjj")
+        "dark" => a.prefs.appearance = .Dark
+        _ => {}
+    }
+}
+
+pub fn App.type_keys(mut a: App, keys: str) needs { page.Type, vim.Clipboard, std.sys.Fs, std.Log } {
+    a.send(.Keys { keys: vim.parse_keys(keys), now: 0 })
+}

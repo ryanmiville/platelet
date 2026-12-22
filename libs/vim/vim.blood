@@ -88,6 +88,22 @@ pub fn Vim.set_text(mut v: Vim, move text: str) {
     v.engine.set_text(text)
 }
 
+/// Opens another text: its own undo history, marks and cursor, with the registers, the last search
+/// and `.` carried over, as Vim keeps them between files.
+pub fn Vim.open(mut v: Vim, move text: str) {
+    v.settle()
+    v.typed.clear()
+    let old = std.mem.replace(mut v.engine, Engine.new(text))
+    v.engine.options = old.options
+    v.engine.has_view = old.has_view
+    v.engine.yanks = old.yanks
+    v.engine.unnamed = old.unnamed
+    v.engine.last_find = old.last_find
+    v.engine.registers = old.registers
+    v.engine.last_search = old.last_search
+    v.engine.last_change = old.last_change
+}
+
 pub fn Vim.set_cursor(mut v: Vim, pos: u64) {
     v.settle()
     v.engine.set_cursor(pos)

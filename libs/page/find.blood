@@ -1,0 +1,67 @@
+/// Questions about a page: where a byte of the note is drawn, and which byte is at a point.
+namespace page
+
+/// The row byte `at` is on: the last one that starts at or before it.
+pub fn Page.row_of(p: Page, at: u64) -> u64 {
+    let after = p.rows.view_of().partition_point({ r => r.at.from <= at })
+    if after == 0 { return 0 }
+    // A picture's row under its own line holds no text.
+    let i = after - 1
+    while i > 0 && p.rows[i].holds is .Block && p.rows[i].at.is_empty() { i -= 1 }
+    i
+}
+
+/// The row at `y`: the nearest one past either end.
+pub fn Page.row_at(p: Page, y: f32) -> u64 {
+    let after = p.rows.view_of().partition_point({ r => r.y <= y })
+    if after == 0 { 0 } else { after - 1 }
+}
+
+/// Where byte `at` is on row `i`, and how wide what it shows is (nothing at a line's end).
+pub fn Page.place(p: Page, text: str, i: u64, at: u64) -> (f32, f32) needs { Type } {
+    let row = p.rows[i]
+    let end = row.x
+    if row.holds is .Text { runs } {
+        for r in runs {
+            if at < r.at.to {
+                if at <= r.at.from || r.shown.is_some() {
+                    if r.shown.is_some() { return (r.x, r.w) }
+                    let next = std.num.min(r.at.to, std.text.next_grapheme(text, r.at.from))
+                    return (r.x, wide(text, r.at.from, next, r.font))
+                }
+                let next = std.num.min(r.at.to, std.text.next_grapheme(text, at))
+                let from = wide(text, r.at.from, at, r.font)
+                return (r.x + from, wide(text, r.at.from, next, r.font) - from)
+            }
+            end = r.x + r.w
+        }
+    }
+    (end, 0.0)
+}
+
+/// The byte of row `i` drawn nearest `x`: the character under it, or with `between`, the nearer gap.
+pub fn Page.byte_at(p: Page, text: str, i: u64, x: f32, between: bool) -> u64 needs { Type } {
+    let row = p.rows[i]
+    if row.holds is .Text { runs } {
+        for r in runs {
+            if x >= r.x + r.w { continue }
+            if r.shown.is_some() || x <= r.x { return r.at.from }
+            let from = r.at.from
+            let left: f32 = 0.0
+            while from < r.at.to {
+                let next = std.num.min(r.at.to, std.text.next_grapheme(text, from))
+                let right = wide(text, r.at.from, next, r.font)
+                if x < r.x + right { return if between && x > r.x + (left + right) / 2.0 { next } else { from } }
+                from = next
+                left = right
+            }
+            return r.at.to
+        }
+    }
+    // Past the row's end: its last character on a wrapped row, whose end is the next row's start.
+    let wraps = i + 1 < p.rows.len() && p.rows[i + 1].line == row.line && p.rows[i + 1].at.from == row.at.to
+    if wraps && row.at.to > row.at.from { std.text.prev_grapheme(text, row.at.to) } else { row.at.to }
+}
+
+/// The part is cloned because 0.0.19's checker thinks a service keeps a view it is given.
+pub fn wide(text: str, from: u64, to: u64, font: Font) -> f32 needs { Type } { Type.width(text[from..to].clone(), font) }

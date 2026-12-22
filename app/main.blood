@@ -1,0 +1,108 @@
+/// `rymi-blood`: the notes window and its command line in one.
+namespace app
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.Log = std.Log.Words, ui.WindowHost } {
+        let l = parse_launch()
+        run(l)
+    }
+}
+
+/// What the command line asks for.
+pub struct Launch {
+    /// Draw one frame to this file and leave, with no window.
+    pub snap: Option<str> = .None
+    pub scene: str = "note"
+    /// Keys to type first.
+    pub keys: str = ""
+    /// Whether the window has the keyboard in it (shows the cursor).
+    pub focused: bool = false
+}
+
+priv fn parse_launch() -> Launch needs { std.sys.Env } {
+    let l = Launch {}
+    let i: u64 = 0
+    while std.sys.Env.arg(i) is .Some(a) {
+        i += 1
+        match a {
+            "--focus" => l.focused = true
+            "--snap" => { l.snap = std.sys.Env.arg(i); i += 1 }
+            "--scene" => { l.scene = std.sys.Env.arg(i) ?? "note"; i += 1 }
+            "--keys" => { l.keys = std.sys.Env.arg(i) ?? ""; i += 1 }
+            _ => {}
+        }
+    }
+    l
+}
+
+/// Where the fonts and the welcome note are: beside the executable, in the Mac app's Resources, or
+/// the project's own while developing.
+priv fn assets() -> str needs { std.sys.Fs, std.sys.Process } {
+    let me = std.sys.Process.self_path() ?? ""
+    let dir = std.path.parent(me) ?? "."
+    for at in ["$dir/assets", "$dir/../Resources/assets", "$dir/../share/rymi-blood"] {
+        if std.sys.Fs.exists("$at/fonts") ?? false { return at.clone() }
+    }
+    "assets"
+}
+
+/// Warnings, on stderr, after rymi's name.
+priv layer std.Log.Words: std.Log needs { std.sys.Stdio } {
+    fn enabled(level: std.log.Level, _target: str) -> bool { level is .Warn | .Error }
+    fn emit(_level: std.log.Level, _target: str, _ctx: Option<std.log.SpanContext>, msg: str, _fields: [std.log.Field]) {
+        std.sys.Stdio.eprintln("rymi-blood: $msg")
+    }
+    fn begin_span(_level: std.log.Level, _target: str, _parent: Option<std.log.SpanContext>, _name: str, _fields: [std.log.Field]) -> Option<std.log.SpanOpen> { .None }
+    fn end_span(move open: std.log.SpanOpen, _status: std.log.SpanStatus, _fields: [std.log.Field]) { let _ = open.into_parts() }
+}
+
+/// The system clipboard, through the window.
+priv layer vim.Clipboard.Window(host: u64): vim.Clipboard needs { ui.WindowHost } {
+    fn read() -> Option<str> { .None }
+    fn write(text: str) { let _ = ui.WindowHost.clipboard_write(host, std.bytes.of_str(text)) }
+}
+
+priv fn shell(_a: App, mut sh: ui.app.Shell<Win, Msg>) {
+    sh.window_with(.Notes, "rymi", .{
+        kind: .FloatingPanel {
+            size: .{ w: look.WINDOW_W, h: look.WINDOW_H }
+            min: .Some(.{ w: look.WINDOW_MIN_W, h: look.WINDOW_MIN_H })
+            focus: .Activating
+        }
+    })
+    sh.on_change { info => .Window { info } }
+}
+
+/// One turn of the event loop: draws what changed, then hands on what happened. False: time to go.
+priv fn turn(mut r: ui.app.Runner<Win, Msg>, mut a: App) -> bool needs { page.Type, vim.Clipboard, std.sys.Fs, std.Log, ui.WindowHost } {
+    r.next(mut a, shell, { w, a, v => view(w, a, mut v) }) { a, move m, _ => a.update(m) }
+}
+
+priv fn run(l: Launch) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.Log, ui.WindowHost } {
+    let r = if l.snap.is_some() { ui.app.Runner.open_headless<Win, Msg>() } else { ui.app.Runner.open<Win, Msg>() }
+    defer r.close()
+    let dir = assets()
+    for i in 0..look.FILES.len { r.font(look.TEXT + i.to_u8(), std.path.join(dir, "fonts/${look.FILES[i]}")) }
+    let a = App.load()
+    // The window opens first: what the page measures with is its fonts.
+    r.set_idle_wait_ms(0)
+    provide { page.Type = page.Type.Even, vim.Clipboard = vim.Clipboard.None } { let _ = turn(mut r, mut a) }
+    let host = r.window_handle(.Notes)
+    provide { page.Type.Window(host), vim.Clipboard.Window(host) } {
+        a.start(dir)
+        a.scene(l.scene)
+        if !l.keys.is_empty() { a.type_keys(l.keys) }
+        a.resized(r.window(.Notes) ?? ui.WindowInfo { w: look.WINDOW_W, h: look.WINDOW_H })
+        if l.focused { a.window.focused = true }
+        r.invalidate_all()
+        if l.snap is .Some(path) {
+            for _ in 0..3 { let _ = turn(mut r, mut a) }
+            let ok = false
+            let _ = r.with_window(.Notes) { sh => ok = sh.screenshot(path) }
+            return if ok { 0 } else { 1 }
+        }
+        r.set_idle_wait_ms(1000)
+        while turn(mut r, mut a) {}
+    }
+    0
+}
