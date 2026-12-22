@@ -66,7 +66,7 @@ pub fn send(s: &mut App, ev: Event, tx: &mut Tx) {
     for fx in step(&mut s.palette, ev) {
         match fx {
             Effect::Focus(key) => tx.focus_when_shown(key, false),
-            Effect::Reveal(key) => tx.scroll_into_view(key),
+            Effect::Reveal(key) => crate::shell::pick_moved(key, tx),
             Effect::Closed => crate::shell::focus(s, tx),
             Effect::Run(action) => run(s, action, tx),
             Effect::Rename { id, title } => {

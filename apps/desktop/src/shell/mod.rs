@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use rune::{Image, ImageCache, Tx, Waker};
+use rune::{Image, ImageCache, Spring, Tx, Waker};
 use rymi_control::transport::Responder;
 use rymi_control::Command;
 use rymi_notes::{Appearance, Prefs, Store};
@@ -154,6 +154,14 @@ pub fn dark(s: &App) -> bool {
 /// The palette drawing now: Rycast Dark or Rycast Light.
 pub fn palette(s: &App) -> Palette {
     Palette::base(dark(s))
+}
+
+/// The switcher's or the palette's pick moved to the row `key`: in view and highlighted at once,
+/// so a held arrow never outruns it (Rune would fade the highlight and glide the scroll).
+pub fn pick_moved(key: String, tx: &mut Tx) {
+    tx.instant();
+    tx.color_motion(Spring::NONE);
+    tx.scroll_into_view(key);
 }
 
 /// Gives the keyboard to what's on top: the switcher or the palette while open, else the note.

@@ -8,7 +8,7 @@
 
 #![forbid(unsafe_code)]
 
-use rune::{El, Key, KeyEvent, Tx, col, el, row, spacer, text};
+use rune::{El, Key, KeyEvent, Tx, col, row, spacer, text};
 use rymi_notes::NoteId;
 use rymi_ui::{Palette, metrics, type_, widgets};
 
@@ -90,6 +90,5 @@ pub fn view<S: ConfirmHost + 'static>(s: &S) -> Option<El> {
         .child(text("It moves to the .trash folder inside your notes folder.").font(type_::BODY).color(p.secondary_text).wrap().w_full());
     let dialog = widgets::popover("confirm", metrics::DIALOG_WIDTH, &p).child(col().w_full().padding(18.0).gap(18.0).child(words).child(buttons));
     let veil = widgets::veil(&p).on_press(|s: &mut S, tx: &mut Tx| s.send_confirm(Event::Cancel, tx));
-    let edge = Some(0.0);
-    Some(el().key("confirm-layer").pin(edge, edge, edge, edge).child(veil).child(row().w_full().h_full().center().child(dialog)))
+    Some(widgets::layer("confirm-layer", veil, row().w_full().h_full().center().child(dialog)))
 }
