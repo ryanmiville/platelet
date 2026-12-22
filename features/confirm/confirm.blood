@@ -1,0 +1,77 @@
+/// The question before a note is deleted: a small dialog over everything, naming the note. ↵
+/// deletes, Esc (or a press outside) keeps it. While it asks it has the whole keyboard, so what is
+/// open behind it carries on when it closes. Every delete in the window asks; `rymi-blood delete`
+/// doesn't (a script has nobody to ask).
+namespace confirm
+
+@derive(Eq, Show)
+pub enum Phase {
+    Closed
+    /// Delete this note?
+    Asking { id: str, title: str }
+}
+
+pub enum Event {
+    Ask { id: str, title: str }
+    Confirm
+    Cancel
+}
+
+@derive(Eq, Show)
+pub enum Effect { Delete { id: str } }
+
+pub fn step(mut p: Phase, move ev: Event) -> Vec<Effect> {
+    match ev {
+        .Ask { id, title } => {
+            p = .Asking { id, title }
+            []
+        }
+        .Confirm => match std.mem.replace(mut p, .Closed) {
+            .Asking { id, .. } => [.Delete { id }]
+            .Closed => []
+        }
+        .Cancel => {
+            p = .Closed
+            []
+        }
+    }
+}
+
+/// Every key while it asks: `None` for one that does nothing.
+pub fn key(k: ui.KeyIn, held: bool) -> Option<Event> {
+    match k {
+        // Not a held ↵ (the one that picked Delete Note… in the palette): a fresh press.
+        .Enter if !held => .Some(.Confirm)
+        .Escape => .Some(.Cancel)
+        _ => .None
+    }
+}
+
+const WHERE: str = "It moves to the .trash folder inside your notes folder."
+
+pub fn view(p: Phase, c: look.Palette, mut v: ui.View<Event>) needs { page.Type } {
+    let .Asking { title, .. } = p else { return }
+    let (pad, room) = (18.0f32, look.DIALOG - 36.0)
+    let head = look.wrap("Delete “$title”?", room, look.PAGE_TITLE)
+    let body = look.wrap(WHERE, room, look.BODY)
+    let (tall, line) = (page.leading(15.0), 17.0f32)
+    let words = head.len().to_f32() * tall + 6.0 + body.len().to_f32() * line
+    look.over_window(mut v, look.DIALOG, words + look.BAR + 3.0 * pad, true, c, .Cancel) { mut v =>
+        v.col("words", ui.Box { w: .Fill, h: .Fixed { pt: words + 2.0 * pad } }) { mut v =>
+            let y = pad
+            for l in head {
+                let _ = look.words(mut v, pad, y + tall / 2.0, l, look.PAGE_TITLE, c.text)
+                y += tall
+            }
+            y += 6.0
+            for l in body {
+                let _ = look.words(mut v, pad, y + line / 2.0, l, look.BODY, c.secondary)
+                y += line
+            }
+        }
+        v.row("buttons", ui.Box { w: .Fill, h: .Hug, gap: 8.0, justify: .End, pad: ui.Insets { left: pad, top: 0.0, right: pad, bottom: 0.0 } }) { mut v =>
+            look.dialog_button(mut v, "cancel", "Cancel", ["Esc"], c.text, c.control, c, .Cancel)
+            look.dialog_button(mut v, "delete", "Delete", ["↵"], c.danger, c.tint(c.danger, 0.16), c, .Confirm)
+        }
+    }
+}

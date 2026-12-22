@@ -1,0 +1,71 @@
+/// A one-line text field: the toolkit's editing (words, undo, selection), drawn as the rest of the
+/// window is.
+namespace look
+
+/// Types what `ev` holds into `f`. The answer says what is left to do: copy, cut or paste.
+pub fn typed(mut f: ui.TextField, ev: ui.InputEvent) -> ui.FieldAction {
+    match ev.kind {
+        .Text { text } => f.commit(text, ev.time_ns)
+        .Key { key, .. } => f.key(.{ kind: ui.engine.EV_KEY, mods: bits(ev.mods), a: code(key), b: 0, t_ns: ev.time_ns })
+        _ => .Pass
+    }
+}
+
+priv fn bits(m: ui.Mods) -> u32 {
+    (if m.cmd { 1u32 } else { 0u32 }) + (if m.shift { 2u32 } else { 0u32 }) + (if m.opt { 4u32 } else { 0u32 }) + (if m.ctrl { 8u32 } else { 0u32 })
+}
+
+/// The number the toolkit's editing knows a key by (AppKit's function keys).
+priv fn code(k: ui.KeyIn) -> i32 {
+    match k {
+        .Tab => 9
+        .Enter => 13
+        .Escape => 27
+        .Backspace => 127
+        .Space => 32
+        .Up => 63232
+        .Down => 63233
+        .Left => 63234
+        .Right => 63235
+        .Delete => 63272
+        .Home => 63273
+        .End => 63275
+        .Char { ch } => ch.to_i32()
+        _ => 0
+    }
+}
+
+/// Draws it `w` wide from `x`, scrolled so that its caret shows.
+pub fn field<Msg>(mut v: ui.View<Msg>, f: ui.TextField, x: f32, mid: f32, w: f32, font: page.Font, hint: str, p: Palette) needs { page.Type } {
+    let to_caret = page.wide(f.value, 0, f.selection.caret, font)
+    let shift = std.f32.max(to_caret - w + 2.0, 0.0)
+    let h = page.leading(font.size)
+    if !f.selection.empty() {
+        let from = page.wide(f.value, 0, f.selection.start(), font)
+        let to = page.wide(f.value, 0, f.selection.end(), font)
+        let left = std.f32.max(from - shift, 0.0)
+        let _ = v.paint_rect(.{ at: ui.Rect.new(x + left, mid - h / 2.0, std.f32.min(to - shift, w) - left, h), fill: p.tint(p.accent, 0.3) })
+    }
+    if f.value.is_empty() { let _ = words(mut v, x, mid, hint, font, p.tertiary) } else {
+        // What is past the left edge isn't drawn: the field has no clip of its own.
+        let from: u64 = 0
+        let gone: f32 = 0.0
+        while from < f.value.len() && gone < shift {
+            from = std.text.next_grapheme(f.value, from)
+            gone = page.wide(f.value, 0, from, font)
+        }
+        let _ = words(mut v, x + gone - shift, mid, cut(f.value[from..].clone(), w, font), font, p.text)
+    }
+    let _ = v.paint_rect(.{ at: ui.Rect.new(x + to_caret - shift - 1.0, mid - h / 2.0 + 1.0, 2.0, h - 2.0), fill: p.accent, radius: 1.0 })
+}
+
+/// Where a list is scrolled to.
+@derive(Copy, Eq, Show)
+pub struct Scroller { pub at: f32 = 0.0 }
+
+pub fn Scroller.wheel(mut s: Scroller, dy: f32, view: f32, tall: f32) { s.at = std.f32.max(0.0, std.f32.min(s.at + dy, tall - view)) }
+
+/// Scrolls the least that shows the row `h` tall at `y`.
+pub fn Scroller.reveal(mut s: Scroller, y: f32, h: f32, view: f32) {
+    if y < s.at { s.at = y } else if y + h > s.at + view { s.at = y + h - view }
+}

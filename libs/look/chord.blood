@@ -1,0 +1,101 @@
+/// A shortcut someone can set: modifiers and a key, written `cmd+alt+b` in prefs.
+namespace look
+
+@derive(Copy, Eq, Show)
+pub struct Chord {
+    pub key: ui.KeyIn
+    pub mods: ui.Mods
+}
+
+/// The named keys a shortcut may use, with a Mac's code for each.
+const NAMED: [(str, ui.KeyIn, u32); 17] = [
+    ("backspace", .Backspace, 51), ("delete", .Delete, 117), ("space", .Space, 49), ("enter", .Enter, 36), ("return", .Enter, 36), ("tab", .Tab, 48),
+    ("escape", .Escape, 53), ("esc", .Escape, 53), ("up", .Up, 126), ("down", .Down, 125), ("left", .Left, 123), ("right", .Right, 124),
+    ("home", .Home, 115), ("end", .End, 119), ("pageup", .PageUp, 116), ("pagedown", .PageDown, 121), ("del", .Delete, 117)
+]
+
+/// A Mac's codes for the characters' keys, on the US layout they are numbered by.
+const CODES: [(str, u32); 47] = [
+    ("a", 0), ("s", 1), ("d", 2), ("f", 3), ("h", 4), ("g", 5), ("z", 6), ("x", 7), ("c", 8), ("v", 9), ("b", 11), ("q", 12), ("w", 13), ("e", 14), ("r", 15),
+    ("y", 16), ("t", 17), ("1", 18), ("2", 19), ("3", 20), ("4", 21), ("6", 22), ("5", 23), ("=", 24), ("9", 25), ("7", 26), ("-", 27), ("8", 28), ("0", 29),
+    ("]", 30), ("o", 31), ("u", 32), ("[", 33), ("i", 34), ("p", 35), ("l", 37), ("j", 38), ("'", 39), ("k", 40), (";", 41), ("\\", 42), (",", 43), ("/", 44),
+    ("n", 45), ("m", 46), (".", 47), ("`", 50)
+]
+
+const FUNCTION: [u32; 12] = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111]
+
+/// The modifiers as this machine has them: the toolkit's `cmd` is ⌘ on a Mac and Ctrl elsewhere.
+priv fn command(mac: bool) -> ui.Mods { if mac { .{ cmd: true } } else { .{ ctrl: true } } }
+priv fn control(mac: bool) -> ui.Mods { if mac { .{ ctrl: true } } else { .{ cmd: true } } }
+
+priv fn with(a: ui.Mods, b: ui.Mods) -> ui.Mods {
+    .{ cmd: a.cmd || b.cmd, shift: a.shift || b.shift, opt: a.opt || b.opt, ctrl: a.ctrl || b.ctrl }
+}
+
+/// Reads `cmd+shift+backspace`. None: a key rymi doesn't know.
+pub fn Chord.parse(spelled: str) -> Option<Chord> {
+    let mac = std.os.target() is .MacOs
+    let mods = ui.Mods {}
+    let key: Option<ui.KeyIn> = .None
+    for part in std.text.lower(spelled).split("+") {
+        if key.is_some() { return .None }
+        match part.trim() {
+            "cmd" | "command" | "super" | "meta" => mods = with(mods, command(mac))
+            "ctrl" | "control" => mods = with(mods, control(mac))
+            "alt" | "option" | "opt" => mods = with(mods, .{ opt: true })
+            "shift" => mods = with(mods, .{ shift: true })
+            name => {
+                key = named(name)
+                if key.is_none() { return .None }
+            }
+        }
+    }
+    let .Some(k) = key else { return .None }
+    .Some(.{ key: k, mods })
+}
+
+priv fn named(name: str) -> Option<ui.KeyIn> {
+    for (n, k, _) in NAMED { if n == name { return .Some(k) } }
+    for i in 1..=12u64 { if name == "f$i" { return .Some(.F { n: i.to_u8() }) } }
+    if name.is_empty() || std.text.next_grapheme(name, 0) != name.len() { return .None }
+    for c in name.chars() { return .Some(.Char { ch: c }) }
+    .None
+}
+
+/// Whether it holds anything but Shift, so that typing can't press it.
+pub fn Chord.is_modified(c: Chord) -> bool { c.mods.cmd || c.mods.opt || c.mods.ctrl }
+
+pub fn Chord.matches(c: Chord, key: ui.KeyIn, mods: ui.Mods) -> bool { c.key == key && c.mods == mods }
+
+/// As prefs keep it. None: a key that can't be in a shortcut.
+pub fn Chord.spell(c: Chord) -> Option<str> {
+    let mac = std.os.target() is .MacOs
+    let out = ""
+    if if mac { c.mods.cmd } else { c.mods.ctrl } { out.push("cmd+") }
+    if if mac { c.mods.ctrl } else { c.mods.cmd } { out.push("ctrl+") }
+    if c.mods.opt { out.push("alt+") }
+    if c.mods.shift { out.push("shift+") }
+    match c.key {
+        .Char { ch } => out.push(std.text.from_scalar(ch))
+        .F { n } => out.push("f$n")
+        k => {
+            let name = ""
+            for (n, at, _) in NAMED { if at == k { name = n.clone(); break } }
+            if name.is_empty() { return .None }
+            out.push(name)
+        }
+    }
+    .Some(out)
+}
+
+/// The code a Mac registers it by.
+pub fn Chord.mac_code(c: Chord) -> Option<u32> {
+    if c.key is .F { n } && n >= 1 && n <= 12 { return .Some(FUNCTION[n.to_u64() - 1]) }
+    if c.key is .Char { ch } {
+        let s = std.text.from_scalar(ch)
+        for (n, code) in CODES { if n == s { return .Some(code) } }
+        return .None
+    }
+    for (_, at, code) in NAMED { if at == c.key { return .Some(code) } }
+    .None
+}

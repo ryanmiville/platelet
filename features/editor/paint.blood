@@ -188,6 +188,6 @@ priv fn Editor.names<Msg>(e: Editor, b: Brush, mut v: ui.View<Msg>) needs { page
         if from >= to { continue }
         let (y, end) = (rows[from].y, rows[to - 1].y + rows[to - 1].h)
         b.fill(mut v, ui.Rect.new(-12.0, y, 2.0, end - y), b.p.tint(b.p.tertiary, 0.45), 1.0)
-        b.write(mut v, run.name, -(e.sheet.gutter + look.PAGE) + 10.0, y + 14.5, 48.0, .{ face: .Text, size: 11.5 }, b.p.tertiary)
+        b.write(mut v, run.name, -(e.sheet.gutter + look.PAGE) + 10.0, y + 14.5, 48.0, look.CAPTION, b.p.tertiary)
     }
 }

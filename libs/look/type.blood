@@ -7,9 +7,10 @@ pub const LABEL: u8 = 17
 pub const STRONG: u8 = 18
 pub const SLANT: u8 = 19
 pub const STRONG_SLANT: u8 = 20
+pub const ICONS: u8 = 21
 
 /// The files in `assets/fonts` for [[TEXT]] and on, in order.
-pub const FILES: [str; 5] = ["Inter-Regular.ttf", "Inter-Medium.ttf", "Inter-SemiBold.ttf", "Inter-RegularOblique.ttf", "Inter-SemiBoldOblique.ttf"]
+pub const FILES: [str; 6] = ["Inter-Regular.ttf", "Inter-Medium.ttf", "Inter-SemiBold.ttf", "Inter-RegularOblique.ttf", "Inter-SemiBoldOblique.ttf", "rymi-icons.ttf"]
 
 pub fn face(f: page.Face) -> u8 {
     match f {
@@ -25,25 +26,25 @@ pub fn face(f: page.Face) -> u8 {
 pub fn font(f: page.Font) -> ui.Font { ui.Font.sized(f.size, face(f.face)) }
 
 /// The switcher's search field.
-pub fn search() -> ui.Font { ui.Font.sized(17.0, TEXT) }
+pub const SEARCH: page.Font = page.Font { face: .Text, size: 17.0 }
 /// A result row's title and detail.
-pub fn row() -> ui.Font { ui.Font.sized(14.0, TEXT) }
+pub const ROW_TEXT: page.Font = page.Font { face: .Text, size: 14.0 }
 /// The window's title.
-pub fn title() -> ui.Font { ui.Font.sized(13.0, STRONG) }
-/// Small labels, keycaps and buttons.
-pub fn label() -> ui.Font { ui.Font.sized(12.0, LABEL) }
-/// The status line, hints and section headings.
-pub fn bar() -> ui.Font { ui.Font.sized(12.5, LABEL) }
-/// The Vim mode badge.
-pub fn mode() -> ui.Font { ui.Font.sized(11.0, STRONG) }
+pub const TITLE: page.Font = page.Font { face: .Strong, size: 13.0 }
+/// Buttons, and keycaps' letters.
+pub const LABEL_TEXT: page.Font = page.Font { face: .Label, size: 12.0 }
+/// The status line, hints and the headings over groups of rows.
+pub const BAR_TEXT: page.Font = page.Font { face: .Label, size: 12.5 }
+/// The Vim mode.
+pub const MODE: page.Font = page.Font { face: .Strong, size: 11.0 }
 /// A pending key, line:column.
-pub fn mono_small() -> ui.Font { ui.Font.sized(12.0, ui.FACE_MONO) }
-/// The Settings window's page title, body, caption, section headings and group labels.
-pub fn page_title() -> ui.Font { ui.Font.sized(15.0, STRONG) }
-pub fn body() -> ui.Font { ui.Font.sized(13.0, TEXT) }
-pub fn caption() -> ui.Font { ui.Font.sized(11.5, TEXT) }
-pub fn section() -> ui.Font { ui.Font.sized(13.0, STRONG) }
-pub fn group() -> ui.Font { ui.Font.sized(11.0, STRONG) }
+pub const MONO_SMALL: page.Font = page.Font { face: .Mono, size: 12.0 }
+/// A dialog's title, a page's title in Settings, and its body, captions and headings.
+pub const PAGE_TITLE: page.Font = page.Font { face: .Strong, size: 15.0 }
+pub const BODY: page.Font = page.Font { face: .Text, size: 13.0 }
+pub const CAPTION: page.Font = page.Font { face: .Text, size: 11.5 }
+pub const SECTION_TEXT: page.Font = page.Font { face: .Strong, size: 13.0 }
+pub const GROUP: page.Font = page.Font { face: .Strong, size: 11.0 }
 
 /// The window's own fonts, as a page measures them.
 pub layer page.Type.Window(host: u64): page.Type needs { ui.WindowHost } {

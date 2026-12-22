@@ -50,6 +50,8 @@ pub enum Event {
     Keys { keys: Vec<vim.Key>, now: u64 }
     /// Text from an input method or a paste, typed where the cursor is.
     Insert { text: str }
+    /// Text pasted at the cursor (over the selection), as it is, whatever the mode.
+    Paste { text: str }
     /// Start typing at the cursor (a new note), whatever `i` is mapped to.
     StartTyping
     /// The note's file was renamed: the same text, cursor and undo history under a new name.
@@ -177,6 +179,15 @@ priv fn Editor.edit(mut e: Editor, move ev: Event) -> Vec<Effect> needs { page.T
                 let _ = e.vim.feed(if c == '\n' { .Enter } else if c == '\t' { .Tab } else { .Char { c } })
                 e.answer_view()
             }
+            e.follow_cursor()
+            fx = e.saved(.None)
+        }
+        .Paste { text } => {
+            let v = e.vim.engine
+            let sel = v.selection()
+            let (from, to) = if v.mode.is_visual() { (sel.from, sel.to) } else { (v.cursor, v.cursor) }
+            e.vim.set_text(vim.text.spliced(e.vim.engine.text, from, to, text))
+            e.vim.set_cursor(from + text.len())
             e.follow_cursor()
             fx = e.saved(.None)
         }

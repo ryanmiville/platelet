@@ -20,7 +20,7 @@ pub fn words<Msg>(mut v: ui.View<Msg>, x: f32, mid: f32, text: str, f: page.Font
 
 /// A small label in a tinted capsule (the Vim mode), its letters spaced out.
 pub fn badge<Msg>(mut v: ui.View<Msg>, x: f32, mid: f32, label: str, ink: ui.Color, p: Palette) -> f32 needs { page.Type } {
-    let f: page.Font = .{ face: .Strong, size: 11.0 }
+    let f = MODE
     let w: f32 = 14.0
     for c in 0..label.len() { w += page.wide(label, c, c + 1, f) + TRACKING }
     let _ = v.paint_rect(.{ at: ui.Rect.new(x, mid - 10.0, w, 20.0), fill: p.tint(ink, 0.18), radius: 10.0 })
@@ -30,3 +30,104 @@ pub fn badge<Msg>(mut v: ui.View<Msg>, x: f32, mid: f32, label: str, ink: ui.Col
 }
 
 const TRACKING: f32 = 0.6
+
+/// `icon`, `size` points square, its left at `x` and its middle at `mid`.
+pub fn icon<Msg>(mut v: ui.View<Msg>, i: Icon, x: f32, mid: f32, size: f32, color: ui.Color) {
+    let h = size * 1.4
+    let at = ui.Rect.new(x, snap(mid + size / 2.0) + 0.05 - size / 2.0 - h / 2.0, size + 4.0, h)
+    let _ = v.paint_text(i.letter(), .{ at, color, font: ui.Font.sized(size, ICONS) })
+}
+
+/// The most of `text` that fits in `w`, with an ellipsis when some doesn't.
+pub fn cut(text: str, w: f32, f: page.Font) -> str needs { page.Type } {
+    if page.Type.width(text, f) <= w { return text.clone() }
+    let end = text.len()
+    while end > 0 {
+        end = std.text.prev_grapheme(text, end)
+        let short = "${text[..end].trim_end()}…"
+        if page.Type.width(short, f) <= w { return short }
+    }
+    "…"
+}
+
+/// `text` on as many lines as it takes to fit in `w`, broken between words.
+pub fn wrap(text: str, w: f32, f: page.Font) -> Vec<str> needs { page.Type } {
+    let lines: Vec<str> = []
+    let line = ""
+    for word in text.split(" ") {
+        let longer = if line.is_empty() { word.clone() } else { "$line $word" }
+        if !line.is_empty() && page.Type.width(longer, f) > w {
+            lines.push(line.clone())
+            line = word.clone()
+        } else { line = longer }
+    }
+    lines.push(line)
+    lines
+}
+
+/// The colour under the pointer on a row: a faint neutral wash.
+pub fn hovered(p: Palette) -> ui.Color { p.control.scale_alpha(0.5) }
+
+// ---- Keycaps ----
+
+/// A chord as its keys' names on this machine: `cmd+alt+b` is ⌘ ⌥ B on a Mac, Super Alt B
+/// elsewhere.
+pub fn chord(spelled: str) -> Vec<str> {
+    let mac = std.os.target() is .MacOs
+    let out: Vec<str> = []
+    for part in spelled.split("+") {
+        if part.is_empty() { continue }
+        out.push(match part {
+            "cmd" | "super" | "meta" | "command" => if mac { "⌘" } else { "Super" }
+            "alt" | "option" => if mac { "⌥" } else { "Alt" }
+            "shift" => if mac { "⇧" } else { "Shift" }
+            "ctrl" | "control" => if mac { "⌃" } else { "Ctrl" }
+            "backspace" if mac => "⌫"
+            k => "${std.text.upper(k[..std.text.next_grapheme(k, 0)])}${k[std.text.next_grapheme(k, 0)..]}"
+        })
+    }
+    out
+}
+
+/// One of the window's own chords, spelled `⌘K`: ⌘ is Ctrl off the Mac, as on Rycast's keycaps.
+pub fn keys(spelled: str) -> Vec<str> {
+    let mac = std.os.target() is .MacOs
+    let out: Vec<str> = []
+    let rest = ""
+    let at: u64 = 0
+    while at < spelled.len() {
+        let next = std.text.next_grapheme(spelled, at)
+        let c = spelled[at..next].clone()
+        at = next
+        let name = match c {
+            "⌘" if !mac => "Ctrl"
+            "⌃" if !mac => "Ctrl"
+            "⌥" if !mac => "Alt"
+            "⇧" if !mac => "Shift"
+            "⌘" | "⌃" | "⌥" | "⇧" => c.clone()
+            _ => ""
+        }
+        if name.is_empty() { rest.push(c) } else { out.push(name) }
+    }
+    if !rest.is_empty() { out.push(rest) }
+    out
+}
+
+priv fn cap_w(label: str) -> f32 needs { page.Type } { std.f32.max(page.Type.width(label, LABEL_TEXT) + 10.0, 20.0) }
+
+pub fn caps_w(labels: [str]) -> f32 needs { page.Type } {
+    let w: f32 = 0.0
+    for l in labels { w += cap_w(l) + 3.0 }
+    std.f32.max(w - 3.0, 0.0)
+}
+
+/// Small square caps, one per key, from `x`.
+pub fn caps<Msg>(mut v: ui.View<Msg>, labels: [str], x: f32, mid: f32, p: Palette) needs { page.Type } {
+    let x = x
+    for l in labels {
+        let w = cap_w(l)
+        let _ = v.paint_rect(.{ at: ui.Rect.new(x, mid - 10.0, w, 20.0), fill: p.control, radius: 4.0 })
+        let _ = words(mut v, x + (w - page.Type.width(l, LABEL_TEXT)) / 2.0, mid, l, LABEL_TEXT, p.secondary)
+        x += w + 3.0
+    }
+}

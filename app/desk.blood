@@ -1,0 +1,39 @@
+/// What the app asks of the desktop. A service, so a run with no screen (`--snap`) and the window
+/// itself are the same app on different ground: nothing in it checks which it is.
+namespace app
+
+pub service Desk {
+    /// Shows the window, in front and with the keyboard, or hides it.
+    fn show(on: bool)
+    /// Opens a link, a file or a folder with the app its kind opens with.
+    fn open(what: str)
+    fn quit()
+}
+
+/// The real one: `host` is the window.
+pub layer Desk.Window(host: u64): Desk needs { ui.WindowHost, std.sys.Process, std.Log } {
+    fn show(on: bool) { let _ = ui.WindowHost.set_visible(host, if on { 1 } else { 0 }) }
+    fn open(what: str) {
+        let opener = if std.os.target() is .MacOs { "/usr/bin/open" } else { "xdg-open" }
+        try { let _ = std.sys.Process.run(std.sys.argv_command([opener, what.clone()]))? } catch { _ => std.Log.warn("can't open $what") }
+    }
+    fn quit() { let _ = ui.WindowHost.set_visible(host, 0) }
+}
+
+/// Runs that only look at the app: what would open is written down in `log` instead.
+pub layer Desk.Headless(log: Option<str>): Desk needs { std.sys.Fs } {
+    fn show(_on: bool) {}
+    fn open(what: str) {
+        let .Some(path) = log else { return }
+        try {
+            let before = std.sys.Fs.read_text(path) ?? ""
+            std.sys.Fs.write(path, std.bytes.of_str("$before$what\n"))?
+        } catch { _ => {} }
+    }
+    fn quit() {}
+}
+
+/// Opens `url`, if it is one a browser or a mail app takes.
+pub fn open_url(url: str) needs { Desk } {
+    if url.starts_with("https://") || url.starts_with("http://") || url.starts_with("mailto:") { Desk.open(url) }
+}

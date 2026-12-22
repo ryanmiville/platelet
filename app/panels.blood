@@ -1,0 +1,108 @@
+/// What opens over the note, wired to the rest: the switcher, the palette and the question before
+/// a delete. Each feature says what it wants as effects; here they run.
+namespace app
+
+/// ⌘P and `rymi-blood browse`: the switcher on `query`, in place of the palette.
+pub fn App.open_switcher(mut a: App, query: str) needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.sys.Clock, std.Log } {
+    a.palette = .Closed
+    a.send_switcher(.Open { query: query.clone() })
+}
+
+pub fn App.send_switcher(mut a: App, move ev: switcher.Event) needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.sys.Clock, std.Log } {
+    let fx = switcher.step(mut a.switcher, move ev)
+    for f in fx {
+        match f {
+            .Search { query } => { let _ = switcher.step(mut a.switcher, .Results { found: a.search(query) }) }
+            .Open { id } => a.open(id)
+            .Delete { id, title } => a.send_confirm(.Ask { id: id.clone(), title: title.clone() })
+            .Clip { copy } => if copy is .Some(text) { vim.Clipboard.write(text) } else if vim.Clipboard.read() is .Some(text) { a.send_switcher(.Pasted { text }) }
+        }
+    }
+}
+
+/// The notes matching `q`, then the recent Markdown files from outside the notes folder that do.
+fn App.search(a: App, q: str) -> Vec<notes.Summary> needs { std.sys.Fs } {
+    let found: Vec<notes.Summary> = try { a.store.search(q)? } catch { _ => [] }
+    for f in notes.files(a.prefs.recent_files, q) { found.push(f.clone()) }
+    found
+}
+
+/// ⌘K and `rymi-blood palette`: the palette on `query`, in place of the switcher.
+pub fn App.open_palette(mut a: App, query: str) needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.sys.Clock, std.Log } {
+    a.switcher = .Closed
+    a.send_palette(.Open { items: palette.actions(a.showing()), query: query.clone() })
+}
+
+/// What the palette offers actions for.
+priv fn App.showing(a: App) -> palette.Showing {
+    let on_line: Option<palette.OnLine> = match a.editor.target() {
+        .Some(.Task { done, .. }) => .Some(if done { .Uncheck } else { .Check })
+        .Some(.Link { .. }) => .Some(.OpenLink)
+        .None => .None
+    }
+    .{
+        note: a.editor.is_open()
+        file: if a.editor.doc() is .Some(d) { notes.is_file_id(d.id) } else { false }
+        on_line
+        folder: if a.paths.notes_from_env { .Fixed } else if a.prefs.notes_folder.is_some() { .Chosen } else { .Default }
+        prefs: a.prefs.clone()
+    }
+}
+
+pub fn App.send_palette(mut a: App, move ev: palette.Event) needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.sys.Clock, std.Log } {
+    let fx = palette.step(mut a.palette, move ev)
+    for f in fx {
+        match f {
+            .Run { action } => a.run(action)
+            .Rename { id, title } => {
+                let refused = a.rename(id, title)
+                a.send_palette(if refused is .Some(why) { .Refused { why } } else { .Close })
+            }
+            .Clip { copy } => if copy is .Some(text) { vim.Clipboard.write(text) } else if vim.Clipboard.read() is .Some(text) { a.send_palette(.Pasted { text }) }
+        }
+    }
+}
+
+/// The picked action, with the function its key or command calls.
+priv fn App.run(mut a: App, action: palette.Action) needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.sys.Clock, std.Log } {
+    match action {
+        .Activate => a.send(.Activate)
+        .New => a.new_note()
+        .Find => a.open_switcher("")
+        .Rename => if a.editor.doc() is .Some(d) { a.send_palette(.Rename { id: d.id, title: d.title }) }
+        .FindInNote => a.send(.Run { command: .Find })
+        .Undo => a.send(.Run { command: .Undo })
+        .Redo => a.send(.Run { command: .Redo })
+        .Copy => vim.Clipboard.write(a.editor.vim.engine.text)
+        .Delete => a.ask_delete()
+        .ShowFolder => Desk.open(a.store.dir)
+        .Hide => a.summon(.Hide)
+        .Quit => Desk.quit()
+        _ => {}
+    }
+}
+
+/// The delete shortcut, and the palette's Delete Note…: asks to delete the note picked in the
+/// switcher while it's open, else the open note.
+pub fn App.ask_delete(mut a: App) needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.sys.Clock, std.Log } {
+    if a.switcher.is_open() {
+        a.send_switcher(.Delete)
+        return
+    }
+    a.palette = .Closed
+    let .Some(d) = a.editor.doc() else { return }
+    // A Markdown file from outside the notes folder isn't rymi's to delete.
+    if !notes.is_file_id(d.id) { a.send_confirm(.Ask { id: d.id, title: d.title }) }
+}
+
+pub fn App.send_confirm(mut a: App, move ev: confirm.Event) needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.sys.Clock, std.Log } {
+    for f in confirm.step(mut a.confirm, move ev) {
+        match f {
+            .Delete { id } => {
+                a.delete(id)
+                // The switcher, if it's open behind, lists what's left.
+                a.send_switcher(.Refresh)
+            }
+        }
+    }
+}

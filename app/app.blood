@@ -10,7 +10,23 @@ pub enum Msg {
     Input { ev: ui.InputEvent }
     /// The notes window's size, or whether it has the keyboard, changed.
     Window { info: ui.WindowInfo }
+    /// A press on one of the header's buttons.
+    Button { b: Button }
+    Switcher { ev: switcher.Event }
+    Palette { ev: palette.Event }
+    Confirm { ev: confirm.Event }
 }
+
+/// The header's buttons.
+@derive(Copy, Eq, Show)
+pub enum Button { Commands, Browse, New, Hide }
+
+/// The window: hidden until summoned, or showing. An explicit state machine: [[Shown.step]].
+@derive(Copy, Eq, Show)
+pub enum Shown { Shown, Hidden }
+
+@derive(Copy, Eq, Show)
+pub enum Summon { Show, Hide, Toggle }
 
 pub struct App {
     pub paths: notes.Paths
@@ -18,6 +34,10 @@ pub struct App {
     pub journal: notes.Journal
     pub prefs: notes.Prefs
     pub editor: editor.Editor
+    pub switcher: switcher.Phase = .Closed
+    pub palette: palette.Phase = .Closed
+    pub confirm: confirm.Phase = .Closed
+    pub shown: Shown = .Shown
     pub window: ui.WindowInfo = ui.WindowInfo {}
     pub system_dark: bool = true
 }
@@ -44,24 +64,46 @@ pub fn App.dark(a: App) -> bool {
     }
 }
 
-pub fn App.palette(a: App) -> look.Palette { look.palette(a.dark()) }
+pub fn App.palette_now(a: App) -> look.Palette { look.palette(a.dark()) }
 
-pub fn App.update(mut a: App, move m: Msg) needs { page.Type, vim.Clipboard, std.sys.Fs, std.Log } {
-    match m {
+pub fn App.update(mut a: App, move m: Msg) needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.sys.Clock, std.Log } {
+    match move m {
         .Window { info } => a.resized(info)
         .Input { ev } => a.input(ev)
+        .Button { b } => match b {
+            .Commands => a.open_palette("")
+            .Browse => a.open_switcher("")
+            .New => a.new_note()
+            .Hide => a.summon(.Hide)
+        }
+        .Switcher { ev } => a.send_switcher(move ev)
+        .Palette { ev } => a.send_palette(move ev)
+        .Confirm { ev } => a.send_confirm(move ev)
     }
 }
 
-pub fn App.resized(mut a: App, info: ui.WindowInfo) needs { page.Type, vim.Clipboard, std.sys.Fs, std.Log } {
+pub fn App.resized(mut a: App, info: ui.WindowInfo) needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.Log } {
     a.window = info
     let size: f32 = 15.0 * a.prefs.text_size.scale().to_f32()
     a.send(.Resize { w: info.w, h: info.h - look.HEADER - look.STATUS, size })
 }
 
-priv fn App.input(mut a: App, ev: ui.InputEvent) needs { page.Type, vim.Clipboard, std.sys.Fs, std.Log } {
-    match ev.kind {
-        .Wheel { dy, .. } => a.send(.Wheel { dy })
-        _ => {}
+/// The window's one transition. True: tell the desktop.
+pub fn Shown.step(mut s: Shown, ev: Summon) -> bool {
+    let was = s
+    s = match (was, ev) {
+        (.Hidden, .Show | .Toggle) => .Shown
+        (.Shown, .Hide | .Toggle) => .Hidden
+        (_, _) => was
     }
+    // Showing again brings it forward (it may be behind another app).
+    s != was || ev is .Show
+}
+
+/// Shows, hides or toggles the window.
+pub fn App.summon(mut a: App, ev: Summon) needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.Log } {
+    if !a.shown.step(ev) { return }
+    // A fresh look at the folder: another editor may have changed the note.
+    if a.shown is .Shown { a.refresh() }
+    Desk.show(a.shown is .Shown)
 }

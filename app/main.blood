@@ -58,7 +58,7 @@ priv layer std.Log.Words: std.Log needs { std.sys.Stdio } {
 
 /// The system clipboard, through the window.
 priv layer vim.Clipboard.Window(host: u64): vim.Clipboard needs { ui.WindowHost } {
-    fn read() -> Option<str> { .None }
+    fn read() -> Option<str> { ui.engine.host_clipboard_read(host) }
     fn write(text: str) { let _ = ui.WindowHost.clipboard_write(host, std.bytes.of_str(text)) }
 }
 
@@ -74,8 +74,14 @@ priv fn shell(_a: App, mut sh: ui.app.Shell<Win, Msg>) {
 }
 
 /// One turn of the event loop: draws what changed, then hands on what happened. False: time to go.
-priv fn turn(mut r: ui.app.Runner<Win, Msg>, mut a: App) -> bool needs { page.Type, vim.Clipboard, std.sys.Fs, std.Log, ui.WindowHost } {
-    r.next(mut a, shell, { w, a, v => view(w, a, mut v) }) { a, move m, _ => a.update(m) }
+priv fn turn(mut r: ui.app.Runner<Win, Msg>, mut a: App) -> bool needs { page.Type, vim.Clipboard, Desk, std.sys.Fs, std.sys.Clock, std.Log, ui.WindowHost } {
+    let now = notes.wall_ms()
+    r.next(mut a, shell, { w, a, v => view(w, a, now, mut v) }) { a, move m, c =>
+        let own = m is .Input { .. }
+        a.update(move m)
+        // A press on a button takes the keyboard with it: give it back.
+        if !own { c.focus(root()) }
+    }
 }
 
 priv fn run(l: Launch) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Clock, std.Log, ui.WindowHost } {
@@ -86,9 +92,9 @@ priv fn run(l: Launch) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, s
     let a = App.load()
     // The window opens first: what the page measures with is its fonts.
     r.set_idle_wait_ms(0)
-    provide { page.Type = page.Type.Even, vim.Clipboard = vim.Clipboard.None } { let _ = turn(mut r, mut a) }
+    provide { page.Type = page.Type.Even, vim.Clipboard = vim.Clipboard.None, Desk = Desk.Headless(.None) } { let _ = turn(mut r, mut a) }
     let host = r.window_handle(.Notes)
-    provide { page.Type.Window(host), vim.Clipboard.Window(host) } {
+    provide { page.Type.Window(host), vim.Clipboard.Window(host), Desk.Window(host) } {
         a.start(dir)
         a.scene(l.scene)
         if !l.keys.is_empty() { a.type_keys(l.keys) }

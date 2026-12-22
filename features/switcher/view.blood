@@ -1,0 +1,50 @@
+/// The switcher's popover: the search field, then the notes as Rycast's rows.
+namespace switcher
+
+/// Notes, then the Markdown files opened from elsewhere (`rymi-blood ~/x.md`), each under a heading.
+priv fn Open.entries(o: Open) -> Vec<look.Entry> {
+    if o.results.is_empty() { return [.Empty] }
+    let out: Vec<look.Entry> = []
+    let section = ""
+    for i in 0..o.results.len() {
+        let heading = if notes.is_file_id(o.results[i].id) { "Recent Files" } else if o.query.value.trim().is_empty() { "Recent" } else { "Notes" }
+        if heading != section {
+            section = heading.clone()
+            out.push(.Heading { label: heading })
+        }
+        out.push(.Row { n: i })
+    }
+    out
+}
+
+fn Open.view_h(o: Open) -> f32 { look.entries_view(o.entries()) }
+fn Open.tall(o: Open) -> f32 { look.entries_h(o.entries()) }
+fn Open.reveal(mut o: Open) { o.scroll.reveal_row(o.entries(), o.picked) }
+
+/// `now_ms` is for "5m ago"; `delete` is the shortcut that deletes the picked note.
+pub fn view(p: Phase, now_ms: u64, delete: str, c: look.Palette, mut v: ui.View<Event>) needs { page.Type } {
+    let .Open(o) = p else { return }
+    let w = look.SWITCHER
+    let entries = o.entries()
+    let foot: f32 = if o.results.is_empty() { 0.0 } else { look.FOOT + 1.0 }
+    look.over_window(mut v, w, look.FIELD_BAR + 1.0 + look.entries_view(entries) + foot, false, c, .Close) { mut v =>
+        look.field_bar(mut v, .Search, o.query, "Search notes…", w, c)
+        look.rule(mut v, "rule", c)
+        if o.results.is_empty() {
+            let q = o.query.value.trim()
+            let (title, detail) = if q.is_empty() { ("No Notes", "${std.text.join(look.keys("⌘N"), "")} starts one.") } else { ("No Results", "Nothing matches “$q”") }
+            look.empty(mut v, .Search, title, detail, w, c)
+        } else {
+            look.list(mut v, entries, o.scroll, w, c) { mut v, n =>
+                let s = o.results[n]
+                let i: look.Icon = if notes.is_file_id(s.id) { .File } else { .FileText }
+                look.row(mut v, n, i, s.title, .None, n == o.picked, w - 12.0, .Words { text: ago(now_ms, s.modified_ms) }, c, .Pick { n })
+            }
+            look.rule(mut v, "foot-rule", c)
+            v.row("foot", ui.Box { w: .Fill, h: .Fixed { pt: look.FOOT }, gap: 6.0, align: .Center, justify: .End, pad: ui.Insets { left: 8.0, top: 0.0, right: 8.0, bottom: 0.0 } }) { mut v =>
+                look.hint(mut v, "open", "Open", ["↵"], c, .Submit)
+                if !notes.is_file_id(o.results[o.picked].id) { look.hint(mut v, "delete", "Delete", look.chord(delete), c, .Delete) }
+            }
+        }
+    }
+}
