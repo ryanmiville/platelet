@@ -98,6 +98,8 @@ pub mod metrics {
     /// The switcher's width and its list's tallest.
     pub const SWITCHER_WIDTH: f32 = 460.0;
     pub const SWITCHER_LIST_MAX: f32 = 340.0;
+    /// The dialog that asks before a note is deleted.
+    pub const DIALOG_WIDTH: f32 = 360.0;
     /// The Settings window (Rycast's is 860 × 560; rymi has fewer settings).
     pub const SETTINGS: (f32, f32) = (720.0, 480.0);
 }

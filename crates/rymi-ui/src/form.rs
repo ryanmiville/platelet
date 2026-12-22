@@ -113,7 +113,7 @@ pub fn segment(key: String, label: &str, on: bool, p: &Palette) -> El {
 /// A shortcut field, as macOS's Keyboard Shortcuts draw one: the chord as keycaps, or a ringed
 /// "Press keys…" while it listens. Pressing it records.
 pub fn shortcut_field(key: impl Into<String>, accelerator: &str, recording: bool, p: &Palette) -> El {
-    let f = row().key(key.into()).w(150.0).h(CONTROL_H).px(6.0).radius(CONTROL_H / 2.0).center();
+    let f = row().key(key.into()).min_w(150.0).h(CONTROL_H).px(8.0).radius(CONTROL_H / 2.0).center();
     let f = if recording {
         f.fill(p.accent.alpha(0.14)).border(1.5, p.focus).child(text("Press keys…").font(type_::LABEL).color(p.text))
     } else {
@@ -137,6 +137,7 @@ pub fn accelerator_keys(accelerator: &str, p: &Palette) -> El {
             (false, "alt" | "option") => "Alt".to_owned(),
             (false, "shift") => "Shift".to_owned(),
             (false, "ctrl" | "control") => "Ctrl".to_owned(),
+            (true, "backspace") => "⌫".to_owned(),
             (_, "space") => "Space".to_owned(),
             (_, k) => {
                 let mut c = k.chars();

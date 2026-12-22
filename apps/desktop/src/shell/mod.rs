@@ -156,6 +156,19 @@ pub fn palette(s: &App) -> Palette {
     Palette::base(dark(s))
 }
 
+/// Gives the keyboard to what's on top: the switcher or the palette while open, else the note.
+pub fn focus(s: &mut App, tx: &mut Tx) {
+    if s.switcher.is_open() {
+        tx.focus_when_shown(rymi_feature_switcher::QUERY_KEY, false);
+    } else if s.palette.is_open() {
+        tx.focus_when_shown(rymi_feature_palette::QUERY_KEY, false);
+    } else if s.editor.doc().is_some() {
+        crate::surfaces::editor::send(s, rymi_feature_editor::Event::Summoned, Some(tx));
+    } else {
+        tx.blur();
+    }
+}
+
 /// Shows, hides or toggles the window.
 pub fn window(s: &mut App, ev: WindowEvent, tx: &mut Tx) {
     let Some(fx) = window_step(&mut s.shell.window, ev) else { return };
@@ -165,11 +178,7 @@ pub fn window(s: &mut App, ev: WindowEvent, tx: &mut Tx) {
             notes::refresh(s, Some(tx));
             // Ready to type, whatever had focus before: the note loaded at launch couldn't take it
             // (there was no `tx` yet).
-            if s.switcher.is_open() {
-                tx.focus_when_shown(rymi_feature_switcher::QUERY_KEY, false);
-            } else {
-                crate::surfaces::editor::send(s, rymi_feature_editor::Event::Summoned, Some(tx));
-            }
+            focus(s, tx);
             if let Some(me) = &s.me {
                 me.show();
                 me.focus();
@@ -205,6 +214,7 @@ pub fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
     }
     crate::surfaces::editor::send(s, rymi_feature_editor::Event::Typed, Some(tx));
     crate::surfaces::switcher::send(s, rymi_feature_switcher::Event::Typed, tx);
+    crate::surfaces::palette::send(s, rymi_feature_palette::Event::Typed, tx);
     // A picture decoded off-thread woke the clock: draw it.
     redraw |= s.core.held.borrow().values().any(|(image, drawn)| !drawn && image.is_ready());
     let d = dark(s);

@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 /// Bumped on any breaking change to [`Command`] or [`Reply`]. An app and a CLI that disagree
 /// answer [`ErrorCode::Outdated`] instead of guessing.
-pub const CONTROL_VERSION: u32 = 2;
+pub const CONTROL_VERSION: u32 = 3;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Request {
@@ -95,6 +95,10 @@ pub enum Command {
     Browse { query: Option<String> },
     /// Closes the switcher.
     CloseBrowser,
+    /// Opens the command palette (⌘K), searching `query`.
+    Palette { query: Option<String> },
+    /// Closes the command palette.
+    ClosePalette,
     Theme { appearance: Appearance },
     /// Opens the Settings window (⌘,) on a page.
     Settings { tab: Option<SettingsTab> },
@@ -107,7 +111,7 @@ pub enum Command {
 impl Command {
     /// Whether only the running app can answer (it is about the window).
     pub fn needs_app(&self) -> bool {
-        matches!(self, Command::Status | Command::Show | Command::Hide | Command::Toggle | Command::Open { .. } | Command::Keys { .. } | Command::Browse { .. } | Command::CloseBrowser | Command::Settings { .. })
+        matches!(self, Command::Status | Command::Show | Command::Hide | Command::Toggle | Command::Open { .. } | Command::Keys { .. } | Command::Browse { .. } | Command::CloseBrowser | Command::Palette { .. } | Command::ClosePalette | Command::Settings { .. })
     }
 
     pub fn timeout(&self) -> Duration {
@@ -127,6 +131,10 @@ pub struct Status {
     pub pending: String,
     /// The switcher's query while it's open.
     pub browsing: Option<String>,
+    /// The command palette's query while it's open.
+    pub palette: Option<String>,
+    /// The note the window is asking whether to delete.
+    pub deleting: Option<String>,
     /// `system`, `light` or `dark`, and which one shows.
     pub appearance: Appearance,
     pub dark: bool,
@@ -142,6 +150,8 @@ pub struct Config {
     pub hotkey: String,
     /// Why the OS refused the hotkey, when it did (only the running app knows).
     pub hotkey_refused: Option<String>,
+    /// The shortcut that deletes a note, in the window.
+    pub delete_hotkey: String,
     pub theme: Appearance,
     pub text_size: TextSize,
     pub notes_folder: String,

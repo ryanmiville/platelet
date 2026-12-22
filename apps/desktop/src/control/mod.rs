@@ -13,7 +13,7 @@ use rymi_feature_editor::Event;
 
 use crate::App;
 use crate::shell::{Inbox, Msg, WindowEvent, notes, window};
-use crate::surfaces::{editor, switcher};
+use crate::surfaces::{editor, palette, switcher};
 
 /// The control server's lifecycle. Lives outside `App` because it starts before Rune does: a
 /// second `rymi` must find the first before opening a window of its own.
@@ -145,7 +145,7 @@ pub fn answer(s: &mut App, command: Command, tx: &mut Tx) -> Reply {
         }
         Command::Browse { query } => {
             window(s, WindowEvent::Show, tx);
-            switcher::send(s, rymi_feature_switcher::Event::Open { query: query.unwrap_or_default() }, tx);
+            switcher::open(s, query.unwrap_or_default(), tx);
             let n = match &s.switcher.phase {
                 rymi_feature_switcher::Phase::Open { results, .. } => results.len(),
                 rymi_feature_switcher::Phase::Closed => 0,
@@ -154,6 +154,18 @@ pub fn answer(s: &mut App, command: Command, tx: &mut Tx) -> Reply {
         }
         Command::CloseBrowser => {
             switcher::send(s, rymi_feature_switcher::Event::Close, tx);
+            Reply::ok("closed")
+        }
+        Command::Palette { query } => {
+            window(s, WindowEvent::Show, tx);
+            palette::open(s, query.unwrap_or_default(), tx);
+            Reply::ok(match s.palette.titles() {
+                found if found.is_empty() => "no commands found".to_owned(),
+                found => found.join("\n"),
+            })
+        }
+        Command::ClosePalette => {
+            palette::send(s, rymi_feature_palette::Event::Close, tx);
             Reply::ok("closed")
         }
         Command::Settings { tab } => {
@@ -189,6 +201,11 @@ fn status(s: &App) -> Status {
         vim_mode: vim.map(|v| rymi_feature_editor::mode_name(v.mode()).to_owned()),
         pending: vim.map(|v| rune_vim::notation(v.pending())).unwrap_or_default(),
         browsing: s.switcher.query().map(str::to_owned),
+        palette: s.palette.query().map(str::to_owned),
+        deleting: match &s.confirm {
+            rymi_feature_confirm::Phase::Asking { title, .. } => Some(title.clone()),
+            rymi_feature_confirm::Phase::Closed => None,
+        },
         appearance: s.core.prefs.appearance,
         dark: crate::shell::dark(s),
         notes: list.len(),

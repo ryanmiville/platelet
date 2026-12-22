@@ -60,12 +60,31 @@ pub enum Surface {
     InPanel,
 }
 
-/// The hotkey field: showing the chord, or listening for a new one.
+/// The shortcuts General records.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Chord {
+    /// Shows and hides rymi, from any app.
+    Summon,
+    /// Deletes a note, in the notes window.
+    Delete,
+}
+
+impl Chord {
+    /// The setting that changes it.
+    pub fn setting(self, chord: String) -> Setting {
+        match self {
+            Chord::Summon => Setting::Hotkey(chord),
+            Chord::Delete => Setting::DeleteHotkey(chord),
+        }
+    }
+}
+
+/// The shortcut fields: showing their chords, or one listening for a new one.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Recorder {
     #[default]
     Idle,
-    Recording,
+    Recording(Chord),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -81,8 +100,8 @@ pub enum Event {
     /// The window closed.
     Closed,
     Go(Tab),
-    /// The hotkey field was pressed: listen for a chord.
-    Record,
+    /// A shortcut field was pressed: listen for its chord.
+    Record(Chord),
     /// A chord was pressed while listening.
     Pressed(String),
     /// Esc while listening, or the field pressed again.
@@ -109,9 +128,9 @@ pub fn step(phase: &mut Phase, ev: Event) -> Vec<Effect> {
         }
         (Phase::Open { .. }, Event::Closed) => (Phase::Closed, vec![]),
         (Phase::Open { surface, .. }, Event::Go(tab)) => (Phase::Open { surface, tab, recorder: Recorder::Idle }, vec![]),
-        (Phase::Open { surface, tab, recorder: Recorder::Idle }, Event::Record) => (Phase::Open { surface, tab, recorder: Recorder::Recording }, vec![]),
-        (Phase::Open { surface, tab, recorder: Recorder::Recording }, Event::Pressed(chord)) => (Phase::Open { surface, tab, recorder: Recorder::Idle }, vec![Effect::Set(Setting::Hotkey(chord))]),
-        (Phase::Open { surface, tab, .. }, Event::StopRecording | Event::Record) => (Phase::Open { surface, tab, recorder: Recorder::Idle }, vec![]),
+        (Phase::Open { surface, tab, recorder: Recorder::Idle }, Event::Record(which)) => (Phase::Open { surface, tab, recorder: Recorder::Recording(which) }, vec![]),
+        (Phase::Open { surface, tab, recorder: Recorder::Recording(which) }, Event::Pressed(chord)) => (Phase::Open { surface, tab, recorder: Recorder::Idle }, vec![Effect::Set(which.setting(chord))]),
+        (Phase::Open { surface, tab, .. }, Event::StopRecording | Event::Record(_)) => (Phase::Open { surface, tab, recorder: Recorder::Idle }, vec![]),
         (p, _) => (p, vec![]),
     };
     *phase = next;
@@ -145,10 +164,10 @@ pub trait SettingsHost {
     fn pick_notes_folder(&mut self, tx: &mut Tx);
 }
 
-/// The Settings window's keys, before anything focused: a chord for the hotkey being recorded,
+/// The Settings window's keys, before anything focused: a chord for the shortcut being recorded,
 /// and ⌘W to close. `physical` is where the key sits (`Tx::physical_key`).
 pub fn on_key<H: SettingsHost>(h: &mut H, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    let recording = matches!(h.settings(), Phase::Open { recorder: Recorder::Recording, .. });
+    let recording = matches!(h.settings(), Phase::Open { recorder: Recorder::Recording(_), .. });
     if !recording {
         if ev.is_command('w') && !ev.mods.shift && !ev.mods.alt {
             tx.close_window();
@@ -187,6 +206,8 @@ fn chord_of(ev: &KeyEvent) -> Option<String> {
         Key::Text(t) => t.to_lowercase(),
         Key::Command(' ') => "space".to_owned(),
         Key::Command(c) => c.to_lowercase().to_string(),
+        Key::Backspace => "backspace".to_owned(),
+        Key::Delete => "delete".to_owned(),
         Key::Function(n) => format!("f{n}"),
         _ => return None,
     };

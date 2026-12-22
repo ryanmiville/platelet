@@ -141,6 +141,7 @@ pub fn config(store: &Store, prefs: &Prefs, hotkey_refused: Option<String>) -> C
     Config {
         hotkey: prefs.hotkey.clone(),
         hotkey_refused,
+        delete_hotkey: prefs.delete_hotkey.clone(),
         theme: prefs.appearance,
         text_size: prefs.text_size,
         notes_folder: store.dir().display().to_string(),

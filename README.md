@@ -16,15 +16,18 @@ write. Built in Rust on [Rune](https://github.com/anomalyco/rune), in the same l
 - **Your own Vim keys:** a line like `gl = "$"` in `~/.config/rune-vim/config.toml` works in every app
   built on rune-vim, without a restart ([how](https://github.com/ryanmiville/rune-vim#your-own-keys)).
   `rymi keymap` lists them and any line that can't be used.
-- **Quick:** `⌥⌘N` (or `rymi toggle`) shows and hides the window; `⌘P` finds a note; `⌘N` starts one.
+- **Quick:** `⌥⌘N` (or `rymi toggle`) shows and hides the window; `⌘P` finds a note; `⌘N` starts one;
+  `⌘K` finds any command.
 - **Agent-drivable:** everything is a command. `rymi help`, or [`docs/cli.md`](docs/cli.md).
 
 | Keys | Does |
 | --- | --- |
 | `⌥⌘N` | Show or hide rymi from anywhere (`hotkey` in `prefs.json`) |
 | `↵` | On a task: check or uncheck it. On a link: open it (Normal mode) |
-| `⌘P` | Find a note (↑↓ ↵, `⌘⌫` moves it to the trash) |
+| `⌘K` | Command palette: every action, by fuzzy search, with its shortcut |
+| `⌘P` | Find a note (↑↓ ↵) |
 | `⌘N` | New note |
+| `⇧⌘⌫` | Delete the open note, or the one picked in `⌘P` (asks first; it goes to the notes folder's `.trash/`). Change it in Settings, or with `rymi set delete-hotkey` |
 | `⌘W` | Hide the window |
 
 Off macOS, `⌘` is `Ctrl` and the hotkey is Super+Alt+N.
