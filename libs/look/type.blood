@@ -56,3 +56,6 @@ pub layer page.Type.Window(host: u64): page.Type needs { ui.WindowHost } {
         (slots[0] - slots[1]) / 2.0
     }
 }
+
+/// `y` on a Retina screen's pixels: text between two of them would blur or jump.
+pub fn snap(y: f32) -> f32 { std.f32.floor(y * 2.0 + 0.5) / 2.0 }

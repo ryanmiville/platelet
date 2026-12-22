@@ -61,13 +61,12 @@ priv fn corner(radius: f32, d: f32) -> f32 {
     radius - std.f32.sqrt(std.f32.max(radius * radius - up * up, 0.0))
 }
 
-/// Text in a box of the page, on its middle.
-priv fn Brush.write<Msg>(b: Brush, mut v: ui.View<Msg>, text: str, at: ui.Rect, color: ui.Color, font: ui.Font) {
-    let y = b.y + at.y
-    if y + at.h <= 0.0 || y >= b.h { return }
-    let fade_y = if y < b.over { b.over } else if y + at.h > b.h - b.under { b.under } else { 0.0 }
-    // A little more room than it was measured at, so it never wraps.
-    let _ = v.paint_text(text, .{ at: ui.Rect.new(b.x + at.x, y, at.w + 4.0, at.h), color, font, fade_y })
+/// Text on a baseline of the page.
+priv fn Brush.write<Msg>(b: Brush, mut v: ui.View<Msg>, text: str, x: f32, y: f32, w: f32, f: page.Font, color: ui.Color) needs { page.Type } {
+    let at = b.y + y
+    if at + f.size < 0.0 || at - f.size * 1.2 > b.h { return }
+    let fade_y = if at - f.size < b.over { b.over } else if at + f.size / 2.0 > b.h - b.under { b.under } else { 0.0 }
+    look.write(mut v, text, b.x + x, at, w, f, color, fade_y)
 }
 
 /// The note, in the box open now, which is `sheet.w` by `sheet.h` and clips. The cursor shows while
@@ -78,7 +77,7 @@ pub fn Editor.paint<Msg>(e: Editor, p: look.Palette, focused: bool, mut v: ui.Vi
     let b = Brush {
         p
         x: s.text_x()
-        y: look.PAGE_TOP - s.scroll
+        y: look.PAGE_TOP - look.snap(s.scroll)
         h: s.h
         over: std.f32.min(look.EDGE, s.scroll)
         under: std.f32.min(look.EDGE, s.furthest() - s.scroll)
@@ -93,7 +92,7 @@ pub fn Editor.paint<Msg>(e: Editor, p: look.Palette, focused: bool, mut v: ui.Vi
     for i in first..last { e.behind(b, i, focused, mut v) }
     for i in first..last {
         let row = s.page.rows[i]
-        if row.holds is .Text { runs } { for r in runs { b.run(mut v, text, r) } }
+        if row.holds is .Text { runs } { for r in runs { b.run(mut v, text, r, row.baseline) } }
     }
     if focused { e.caret(b, mut v) }
     e.names(b, mut v)
@@ -104,18 +103,18 @@ priv fn Editor.behind<Msg>(e: Editor, b: Brush, i: u64, focused: bool, mut v: ui
     let row = e.sheet.page.rows[i]
     let .Text { runs } = row.holds else { return }
     for r in runs {
-        if r.pill { b.fill(mut v, ui.Rect.new(r.x - 2.0, r.y + r.h / 2.0 - 9.0, r.w + 4.0, 18.0), b.p.control, 4.5) }
+        if r.pill { b.fill(mut v, ui.Rect.new(r.x - 2.0, row.baseline - r.font.rise() - 9.0, r.w + 4.0, 18.0), b.p.control, 4.5) }
     }
     if e.flash is .Lit { yank, age, .. } { e.flashed(b, i, yank, age, mut v) }
     let engine = e.vim.engine
     if !focused { return }
     let sel = engine.selection()
     if engine.mode.is_visual() {
-        if e.part(i, sel) is .Some((x, w)) { b.fill(mut v, ui.Rect.new(x, row.y, w, row.h), faded(b.p.accent, 0.3), 0.0) }
+        if e.part(i, sel) is .Some((x, w)) { b.fill(mut v, ui.Rect.new(x, row.y, w, row.h), b.p.tint(b.p.accent, 0.3), 0.0) }
     } else if engine.mode is .Normal && e.sheet.page.row_of(sel.from) == i {
         // A block over the character, a bar where there is none.
         let (x, w) = e.sheet.page.place(engine.text, i, sel.from)
-        b.fill(mut v, ui.Rect.new(x, row.y, if w > 0.0 { w } else { 2.0 }, row.h), faded(b.p.accent, if w > 0.0 { 0.6 } else { 1.0 }), 0.0)
+        b.fill(mut v, ui.Rect.new(x, row.y, if w > 0.0 { w } else { 2.0 }, row.h), b.p.tint(b.p.accent, if w > 0.0 { 0.6 } else { 1.0 }), 0.0)
     }
 }
 
@@ -138,7 +137,7 @@ priv fn Editor.flashed<Msg>(e: Editor, b: Brush, i: u64, yank: vim.Yank, age: f3
     let page = e.sheet.page
     let row = page.rows[i]
     let (light, grown) = Flash.look(age)
-    let fill = faded(b.p.flash, 0.36 * light)
+    let fill = b.p.tint(b.p.flash, 0.36 * light)
     if yank.linewise {
         // One shape over all its rows, drawn with the first of them in sight.
         let (from, to) = (page.row_of(yank.range.from), page.row_of(yank.range.to))
@@ -152,23 +151,21 @@ priv fn Editor.flashed<Msg>(e: Editor, b: Brush, i: u64, yank: vim.Yank, age: f3
     let .Some((x, w)) = e.part(i, yank.range) else { return }
     let (pad, tall) = (2.0 + grown, 1.0 + grown / 2.0)
     let at = ui.Rect.new(x - pad, row.y - tall, w + 2.0 * pad, row.h + 2.0 * tall)
-    let ring = faded(b.p.flash, 0.7 * light)
+    let ring = b.p.tint(b.p.flash, 0.7 * light)
     let y = b.y + at.y
     if y >= b.over && y + at.h <= b.h - b.under {
         let _ = v.paint_rect(.{ at: ui.Rect.new(b.x + at.x, y, at.w, at.h), fill, radius: 5.0, border_w: 1.0, border_color: ring })
     } else { b.fill(mut v, at, fill, 5.0) }
 }
 
-/// One run of text, with its underline or strike.
-priv fn Brush.run<Msg>(b: Brush, mut v: ui.View<Msg>, text: str, r: page.Run) {
+/// One run of text on the baseline `y`, with its underline or strike.
+priv fn Brush.run<Msg>(b: Brush, mut v: ui.View<Msg>, text: str, r: page.Run, y: f32) needs { page.Type } {
     let ink = b.p.ink(r.ink)
-    let at = ui.Rect.new(r.x, r.y, r.w, r.h)
-    if r.shown is .Some(s) { b.write(mut v, s, at, ink, look.font(r.font)) } else {
-        b.write(mut v, text[r.at.from..r.at.to], at, ink, look.font(r.font))
+    if r.shown is .Some(s) { b.write(mut v, s, r.x, y, r.w, r.font, ink) } else {
+        b.write(mut v, text[r.at.from..r.at.to].clone(), r.x, y, r.w, r.font, ink)
     }
-    let mid = r.y + r.h / 2.0
-    if r.ink is .Link { b.fill(mut v, ui.Rect.new(r.x, mid + r.font.size * 0.55, r.w, 1.0), faded(ink, 0.65), 0.0) }
-    if r.strike { b.fill(mut v, ui.Rect.new(r.x, mid + r.font.size * 0.05, r.w, 1.0), ink, 0.0) }
+    if r.ink is .Link { b.fill(mut v, ui.Rect.new(r.x, y + r.font.size * 0.17, r.w, 1.0), b.p.tint(ink, 0.65), 0.0) }
+    if r.strike { b.fill(mut v, ui.Rect.new(r.x, y - r.font.size * 0.31, r.w, 1.0), ink, 0.0) }
 }
 
 /// The thin caret while typing.
@@ -183,14 +180,14 @@ priv fn Editor.caret<Msg>(e: Editor, b: Brush, mut v: ui.View<Msg>) needs { page
 
 /// In the margin, who wrote each run of lines a person didn't: a bar beside them and the agent's
 /// name at their first, as grim's line authors (`anomalyco/grim` `native/crates/app/src/authors.rs`).
-priv fn Editor.names<Msg>(e: Editor, b: Brush, mut v: ui.View<Msg>) {
+priv fn Editor.names<Msg>(e: Editor, b: Brush, mut v: ui.View<Msg>) needs { page.Type } {
     let rows = e.sheet.page.rows
     for run in e.authors.runs(e.vim.engine.text) {
         let from = rows.view_of().partition_point({ r => r.line < run.from })
         let to = rows.view_of().partition_point({ r => r.line < run.to })
         if from >= to { continue }
         let (y, end) = (rows[from].y, rows[to - 1].y + rows[to - 1].h)
-        b.fill(mut v, ui.Rect.new(-12.0, y, 2.0, end - y), faded(b.p.tertiary, 0.45), 1.0)
-        b.write(mut v, run.name, ui.Rect.new(-(e.sheet.gutter + look.PAGE) + 10.0, y + 2.0, 48.0, 17.0), b.p.tertiary, look.caption())
+        b.fill(mut v, ui.Rect.new(-12.0, y, 2.0, end - y), b.p.tint(b.p.tertiary, 0.45), 1.0)
+        b.write(mut v, run.name, -(e.sheet.gutter + look.PAGE) + 10.0, y + 14.5, 48.0, .{ face: .Text, size: 11.5 }, b.p.tertiary)
     }
 }

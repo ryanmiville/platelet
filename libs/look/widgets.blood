@@ -2,21 +2,30 @@
 /// Each draws in the box open now, with its middle at `mid`, and says how wide it is.
 namespace look
 
+/// `text`, `w` wide, from `x` on the baseline `y`. Its box is centred wherever that puts the
+/// letters on that line, on whole pixels: between two of them text blurs, or jumps as it scrolls.
+pub fn write<Msg>(mut v: ui.View<Msg>, text: str, x: f32, y: f32, w: f32, f: page.Font, color: ui.Color, fade_y: f32 = 0.0) needs { page.Type } {
+    let h = page.leading(f.size)
+    // A little more room than it was measured at, so it never wraps.
+    let at = ui.Rect.new(x, snap(y) + 0.05 - page.Type.rise(f) - h / 2.0, w + 4.0, h)
+    let _ = v.paint_text(text, .{ at, color, font: font(f), fade_y })
+}
+
+/// `text` on one line, its middle at `mid`.
 pub fn words<Msg>(mut v: ui.View<Msg>, x: f32, mid: f32, text: str, f: page.Font, color: ui.Color) -> f32 needs { page.Type } {
     let w = page.Type.width(text, f)
-    let h = page.leading(f.size)
-    let _ = v.paint_text(text, .{ at: ui.Rect.new(x, mid - h / 2.0, w + 4.0, h), color, font: font(f) })
+    write(mut v, text, x, mid + f.rise(), w, f, color)
     w
 }
 
 /// A small label in a tinted capsule (the Vim mode), its letters spaced out.
-pub fn badge<Msg>(mut v: ui.View<Msg>, x: f32, mid: f32, label: str, tint: ui.Color) -> f32 needs { page.Type } {
+pub fn badge<Msg>(mut v: ui.View<Msg>, x: f32, mid: f32, label: str, ink: ui.Color, p: Palette) -> f32 needs { page.Type } {
     let f: page.Font = .{ face: .Strong, size: 11.0 }
     let w: f32 = 14.0
     for c in 0..label.len() { w += page.wide(label, c, c + 1, f) + TRACKING }
-    let _ = v.paint_rect(.{ at: ui.Rect.new(x, mid - 10.0, w, 20.0), fill: tint.with_alpha(0.18), radius: 10.0 })
+    let _ = v.paint_rect(.{ at: ui.Rect.new(x, mid - 10.0, w, 20.0), fill: p.tint(ink, 0.18), radius: 10.0 })
     let at = x + 7.0
-    for c in 0..label.len() { at += words(mut v, at, mid, label[c..c + 1].clone(), f, tint) + TRACKING }
+    for c in 0..label.len() { at += words(mut v, at, mid, label[c..c + 1].clone(), f, ink) + TRACKING }
     w
 }
 

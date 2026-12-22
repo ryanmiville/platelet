@@ -14,10 +14,10 @@ priv fn tint(m: vim.Mode, p: look.Palette) -> ui.Color {
 /// Draws it in the box open now, [[look.STATUS]] tall.
 pub fn Editor.status<Msg>(e: Editor, p: look.Palette, counts: bool, mut v: ui.View<Msg>) needs { page.Type } {
     if !e.is_open() { return }
-    let mid = (look.STATUS - 6.0) / 2.0
+    let mid = (look.STATUS - 6.0) / 2.0 - 0.25
     let engine = e.vim.engine
     let x = look.PAGE
-    x += look.badge(mut v, x, mid, mode_name(engine.mode), tint(engine.mode, p)) + 10.0
+    x += look.badge(mut v, x, mid, mode_name(engine.mode), tint(engine.mode, p), p) + 10.0
     let mono: page.Font = .{ face: .Mono, size: 12.0 }
     let pending = vim.notation(engine.pending)
     if !pending.is_empty() { x += look.words(mut v, x, mid, pending, mono, p.text) + 10.0 }

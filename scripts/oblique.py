@@ -27,6 +27,9 @@ for name in ("Regular", "SemiBold"):
         leaned[g] = out.glyph(dropImpliedOnCurves=False)
     for g, shape in leaned.items():
         glyf[g] = shape
+        # A glyph is drawn from its left bearing, which leaning moved.
+        shape.recalcBounds(glyf)
+        font["hmtx"][g] = (font["hmtx"][g][0], getattr(shape, "xMin", 0))
     for table in ("fpgm", "prep", "cvt ", "gasp"):
         if table in font:
             del font[table]

@@ -10,11 +10,18 @@ pub enum Face { Text, Label, Strong, Slant, StrongSlant, Mono }
 @derive(Copy, Eq, Show)
 pub struct Font { pub face: Face, pub size: f32 }
 
+/// How far below its line's middle a font's baseline is: its ascent and descent centred in the
+/// line, each in whole pixels of a Retina screen (Inter's own metrics, .96875 and .2412 of its size).
+pub fn Font.rise(f: Font) -> f32 {
+    if f.face is .Mono { return f.size * 0.3375 }
+    let (line, up, down) = (leading(f.size) * 2.0, std.f32.ceil(f.size * 1.9375), std.f32.ceil(f.size * 0.4824))
+    (std.f32.floor((line - up - down) / 2.0) + up - line / 2.0) / 2.0
+}
+
 pub service Type default Type.Even {
     /// How wide `text` is set on one line, in points.
     fn width(text: str, font: Font) -> f32;
-    /// How far below the middle of its line `font`'s baseline sits: half its ascent less half its
-    /// descent.
+    /// How far below the middle of a box the window puts `font`'s baseline when it centres text there.
     fn rise(font: Font) -> f32;
 }
 
@@ -39,13 +46,13 @@ pub struct Ruler {
 
 pub fn Ruler.new() -> Ruler { Ruler {} }
 
-struct Known { font: Font, widths: std.Map<str, f32>, rise: f32 }
+struct Known { font: Font, widths: std.Map<str, f32> }
 
 priv fn Ruler.font(mut r: Ruler, font: Font) -> u64 needs { Type } {
     for i in 0..r.known.len() {
         if r.known[i].font == font { return i }
     }
-    r.known.push(Known { font, widths: std.Map.new(), rise: Type.rise(font) })
+    r.known.push(Known { font, widths: std.Map.new() })
     r.known.len() - 1
 }
 
@@ -64,10 +71,6 @@ pub fn Ruler.width(mut r: Ruler, text: str, font: Font) -> f32 needs { Type } {
     w
 }
 
-pub fn Ruler.rise(mut r: Ruler, font: Font) -> f32 needs { Type } {
-    let i = r.font(font)
-    r.known[i].rise
-}
 
 /// Forgets every width: the fonts changed.
 pub fn Ruler.clear(mut r: Ruler) {

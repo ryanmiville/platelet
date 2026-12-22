@@ -41,9 +41,6 @@ pub struct Run {
     pub pill: bool = false
     pub x: f32 = 0.0
     pub w: f32 = 0.0
-    /// The box its text is centred in, so that it sits on the row's baseline.
-    pub y: f32 = 0.0
-    pub h: f32 = 0.0
 }
 
 /// What a row holds.
@@ -381,7 +378,7 @@ priv fn Set.row(s: Set, text: str, line: u64, at: notes.Span, atoms: [Atom], x0:
     }
     // The body's own line, then whatever stands taller or hangs lower.
     let body = Font { face: .Text, size: s.size }
-    let rise = ruler.rise(body)
+    let rise = body.rise()
     let above = leading(s.size) / 2.0 + rise
     let below = leading(s.size) / 2.0 - rise
     let x = x0
@@ -389,13 +386,10 @@ priv fn Set.row(s: Set, text: str, line: u64, at: notes.Span, atoms: [Atom], x0:
         r.x = x
         r.w = if r.shown is .Some(shown) { ruler.width(shown, r.font) } else { ruler.width(text[r.at.from..r.at.to], r.font) }
         x += r.w
-        let rise = ruler.rise(r.font)
-        r.h = leading(r.font.size)
-        r.y = y - rise - r.h / 2.0
-        above = std.f32.max(above, r.h / 2.0 + rise)
-        below = std.f32.max(below, r.h / 2.0 - rise)
+        let (rise, half) = (r.font.rise(), leading(r.font.size) / 2.0)
+        above = std.f32.max(above, half + rise)
+        below = std.f32.max(below, half - rise)
     }
-    for r in mut runs { r.y += above }
     page.rows.push(Row { line, at, y, h: above + below, baseline: y + above, x: x0, holds: .Text { runs } })
     y + above + below
 }

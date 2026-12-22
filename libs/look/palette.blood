@@ -55,6 +55,31 @@ pub struct Code {
     pub punct: ui.Color
 }
 
+/// `c` at `alpha` over `base`, looking as the design's mixing does. The window mixes colours in
+/// linear light, where a faint white wash over dark comes out far too bright, so this is the
+/// translucent colour that lands on the same place there: exactly over `base`, nearly elsewhere.
+pub fn over(c: ui.Color, alpha: f32, base: ui.Color) -> ui.Color {
+    let to = ui.Color.over_srgb(base, c, alpha)
+    // As much of it as the channel that moves the furthest needs.
+    let a = std.f32.max(part(c.r, base.r, to.r), std.f32.max(part(c.g, base.g, to.g), part(c.b, base.b, to.b)))
+    if a <= 0.001 { return c.with_alpha(0.0) }
+    ui.Color { r: ink_of(base.r, to.r, a), g: ink_of(base.g, to.g, a), b: ink_of(base.b, to.b, a), a }
+}
+
+/// How far `to` is from `base` on the way to `c`.
+priv fn part(c: f32, base: f32, to: f32) -> f32 {
+    if std.f32.abs(c - base) < 0.01 { 0.0 } else { std.f32.min((to - base) / (c - base), 1.0) }
+}
+
+/// The channel that, at `a` over `base`, is `to`.
+priv fn ink_of(base: f32, to: f32, a: f32) -> f32 { std.f32.max(0.0, std.f32.min(base + (to - base) / a, 1.0)) }
+
+/// `rgb` at `alpha` of 255 over `base`.
+priv fn wash(rgb: u32, alpha: u32, base: u32) -> ui.Color { over(hex(rgb, 0xff), alpha.to_f32() / 255.0, hex(base, 0xff)) }
+
+/// `c` at `alpha` over the window.
+pub fn Palette.tint(p: Palette, c: ui.Color, alpha: f32) -> ui.Color { over(c, alpha, p.background.with_alpha(1.0)) }
+
 /// `0xrrggbb` at `alpha` of 255.
 priv fn hex(rgb: u32, alpha: u32) -> ui.Color { ui.Color.from_rgb(rgb, alpha.to_f32() / 255.0) }
 
@@ -64,25 +89,25 @@ priv fn at_night() -> Palette {
     Palette {
         dark: true
         background: hex(0x0d0d0f, 0xf6)
-        border: hex(0xffffff, 0x24)
+        border: wash(0xffffff, 0x24, 0x0d0d0f)
         shadow: hex(0x000000, 0x80)
         raised: hex(0x1b1b1e, 0xff)
-        dim: hex(0x000000, 0x59)
+        dim: wash(0x000000, 0x59, 0xffffff)
         text: hex(0xececee, 0xff)
         secondary: hex(0x8e8e93, 0xff)
         tertiary: hex(0x6c6c70, 0xff)
-        separator: hex(0xffffff, 0x14)
-        selection: hex(0x5e6ad2, 0x2e)
+        separator: wash(0xffffff, 0x14, 0x0d0d0f)
+        selection: wash(0x5e6ad2, 0x2e, 0x0d0d0f)
         selection_text: hex(0xffffff, 0xff)
-        control: hex(0xffffff, 0x1c)
+        control: wash(0xffffff, 0x1c, 0x0d0d0f)
         accent: hex(0x5e6ad2, 0xff)
-        focus: hex(0x5e6ad2, 0xb3)
+        focus: wash(0x5e6ad2, 0xb3, 0x0d0d0f)
         danger: hex(0xff6961, 0xff)
         green: hex(0x4ac06c, 0xff)
         orange: hex(0xfa8927, 0xff)
         purple: hex(0xb180fc, 0xff)
         flash: hex(0xeebc4a, 0xff)
-        window_dot: hex(0xffffff, 0x2e)
+        window_dot: wash(0xffffff, 0x2e, 0x0d0d0f)
         close: hex(0xff5f57, 0xff)
         close_ink: hex(0x4d0000, 0xff)
         code: Code {
@@ -103,25 +128,25 @@ priv fn by_day() -> Palette {
     Palette {
         dark: false
         background: hex(0xf7f7f8, 0xf0)
-        border: hex(0x000000, 0x1f)
+        border: wash(0x000000, 0x1f, 0xf7f7f8)
         shadow: hex(0x000000, 0x4d)
         raised: hex(0xffffff, 0xff)
-        dim: hex(0x000000, 0x2e)
+        dim: wash(0x000000, 0x2e, 0xffffff)
         text: hex(0x1d1d1f, 0xff)
         secondary: hex(0x6e6e73, 0xff)
         tertiary: hex(0xa1a1a6, 0xff)
-        separator: hex(0x000000, 0x0f)
-        selection: hex(0x5e6ad2, 0x1a)
+        separator: wash(0x000000, 0x0f, 0xf7f7f8)
+        selection: wash(0x5e6ad2, 0x1a, 0xf7f7f8)
         selection_text: hex(0x1d1d1f, 0xff)
-        control: hex(0x000000, 0x0f)
+        control: wash(0x000000, 0x0f, 0xf7f7f8)
         accent: hex(0x5e6ad2, 0xff)
-        focus: hex(0x5e6ad2, 0x99)
+        focus: wash(0x5e6ad2, 0x99, 0xf7f7f8)
         danger: hex(0xd70015, 0xff)
         green: hex(0x20a04e, 0xff)
         orange: hex(0xd76900, 0xff)
         purple: hex(0x9260da, 0xff)
         flash: hex(0xedb417, 0xff)
-        window_dot: hex(0x000000, 0x26)
+        window_dot: wash(0x000000, 0x26, 0xf7f7f8)
         close: hex(0xff5f57, 0xff)
         close_ink: hex(0x4d0000, 0xff)
         code: Code {
