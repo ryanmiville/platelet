@@ -113,6 +113,7 @@ pub fn Editor.new() -> Editor {
     // Searches ignore case until a capital is typed, as in most editors' find.
     vim.engine.options.ignorecase = true
     vim.engine.options.smartcase = true
+    vim.engine.options.yank_to_clipboard = true
     vim.engine.set_has_view(true)
     Editor { vim }
 }

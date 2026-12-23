@@ -13,7 +13,7 @@ began as a Rust app, whose code ends at
   the line under the cursor shows its Markdown. There is no separate preview.
 - **Vim motions** in the editor ([`libs/vim`](libs/vim/README.md)): Normal, Insert, Visual and Visual
   Line modes, operators and text objects, counts, `.`, undo and registers. What you yank flashes
-  gold.
+  gold and goes on the clipboard.
 - **Getting around:** `<C-d>`/`<C-u>` and the other scrolling keys, `zz`, `/` search (its text shows
   in the status line), marks, and `gj`/`gk` through a wrapped paragraph's rows.
 - **Your own Vim keys:** a line like `gl = "$"` in `~/.config/rune-vim/config.toml` works in both

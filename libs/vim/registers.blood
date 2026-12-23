@@ -3,6 +3,9 @@ namespace vim
 
 priv fn is_clipboard(name: u32) -> bool { name == '+' || name == '*' }
 
+/// `r` as other programs take it: whole lines end in a line break.
+priv fn outside(r: Register) -> str { if r.linewise { "${r.text}\n" } else { r.text.clone() } }
+
 fn Engine.read_register(v: Engine, name: Option<u32>) -> Option<Register> needs { Clipboard } {
     let name = name ?? '"'
     if is_clipboard(name) && Clipboard.read() is .Some(text) {
@@ -21,6 +24,7 @@ fn Engine.write_register(mut v: Engine, name: Option<u32>, move r: Register, yan
     if name == '_' { return }
     if name == '"' {
         if yank {
+            if v.options.yank_to_clipboard { Clipboard.write(outside(r)) }
             v.registers.insert('0', r)
             v.unnamed = '0'
         } else if lines {
@@ -33,7 +37,7 @@ fn Engine.write_register(mut v: Engine, name: Option<u32>, move r: Register, yan
         return
     }
     if is_clipboard(name) {
-        Clipboard.write(if r.linewise { "${r.text}\n" } else { r.text.clone() })
+        Clipboard.write(outside(r))
         v.registers.insert(name, r)
         v.unnamed = name
         return

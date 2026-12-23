@@ -101,6 +101,12 @@ pub fn Palette.film(p: Palette, part: f32) -> ui.Color { over(p.washes.control, 
 /// `c` at `alpha` over the window.
 pub fn Palette.tint(p: Palette, c: ui.Color, alpha: f32) -> ui.Color { over(c, alpha, p.under) }
 
+/// The window's colour laid over the page so that `left` of what is under it still shows, by eye.
+/// Colours mix in linear light, where an even fade looks bunched up at one end.
+pub fn Palette.veil(p: Palette, left: f32) -> ui.Color {
+    p.background.with_alpha(if p.dark { 1.0 - std.f32.pow(left, 2.2) } else { std.f32.pow(1.0 - left, 2.2) })
+}
+
 /// A translucent `c` as the solid colour it makes there.
 pub fn Palette.solid(p: Palette, c: ui.Color) -> ui.Color {
     let b = p.under

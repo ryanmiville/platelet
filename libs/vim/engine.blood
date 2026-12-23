@@ -22,6 +22,9 @@ pub struct Options {
     /// Searches (`/`, `*`) ignore case; with `smartcase`, unless a `/` has a capital in it.
     pub ignorecase: bool = false
     pub smartcase: bool = false
+    /// A yank to no register in particular goes on the clipboard too, as one to `"+` does. (Neovim's
+    /// `clipboard=unnamedplus` sends deletes there as well, over what was copied.)
+    pub yank_to_clipboard: bool = false
 }
 
 /// A register's contents. Linewise ones (from `yy`, `dd`, `V`) are put above or below a line
