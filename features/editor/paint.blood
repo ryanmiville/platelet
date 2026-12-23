@@ -82,7 +82,7 @@ pub fn Editor.paint<Msg>(e: Editor, p: look.Palette, caret: look.Caret, half: st
     for i in first..last {
         let row = s.page.rows[i]
         match row.holds {
-            .Text { runs } => for r in runs { b.run(mut v, text, r, row.baseline) }
+            .Text { runs } => for r in runs { b.run(mut v, text, r, row.baseline()) }
             .Block { ix } => s.shapes(b, ix, row.y, text, mut v)
         }
     }
@@ -103,7 +103,7 @@ priv fn Editor.behind<Msg>(e: Editor, b: Brush, i: u64, focused: bool, mut v: ui
     let row = e.sheet.page.rows[i]
     let .Text { runs } = row.holds else { return }
     for r in runs {
-        b.pill(mut v, r, row.baseline)
+        b.pill(mut v, r, row.baseline())
     }
     if e.flash is .Lit { yank, age, .. } { e.flashed(b, i, yank, age, mut v) }
     let engine = e.vim.engine

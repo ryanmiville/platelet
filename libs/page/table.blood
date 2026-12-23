@@ -112,7 +112,6 @@ priv fn Set.spans(s: Set, text: str, mut ruler: Ruler) -> (f32, f32) needs { Typ
 priv fn Page.place_in(mut p: Page, text: str, align: notes.live.Align, x: f32, y: f32, mut ruler: Ruler) needs { Type } {
     for row in mut p.rows {
         row.y += y
-        row.baseline += y
         let .Text { runs } = row.holds.clone() else { continue }
         if runs.is_empty() { continue }
         let last = runs[runs.len() - 1].clone()

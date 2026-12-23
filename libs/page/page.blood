@@ -60,12 +60,15 @@ pub struct Row {
     pub at: notes.Span
     pub y: f32
     pub h: f32
-    /// Where text sits, from the page's top.
-    pub baseline: f32 = 0.0
+    /// How far below its top its text sits.
+    pub rise: f32 = 0.0
     /// Where its text starts: past a quote's bar or a code block's padding.
     pub x: f32 = 0.0
     pub holds: Holds
 }
+
+/// Where its text sits, from the page's top.
+pub fn Row.baseline(r: Row) -> f32 { r.y + r.rise }
 
 /// A panel behind whole rows: a code block's, or a quote's bar.
 @derive(Copy, Eq, Show)
@@ -114,7 +117,16 @@ fn quote_x(size: f32) -> f32 { std.f32.floor(size * 1.1 + 0.5) }
 pub fn lay(text: str, live: notes.live.Live, inks: [Inked], tall: [f32], s: Setting, mut ruler: Ruler) -> Page needs { Type }
     requires tall.len >= live.blocks.len()
 {
+    lay_again(Page {}, Was {}, text, live, inks, tall, s, mut ruler)
+}
+
+/// The same page, made from the one laid out just before under the same setting (`old`, of what `was`
+/// says): the lines a keystroke left as they were keep their rows, moved to where they are now.
+pub fn lay_again(move old: Page, was: Was, text: str, live: notes.live.Live, inks: [Inked], tall: [f32], s: Setting, mut ruler: Ruler) -> Page needs { Type }
+    requires tall.len >= live.blocks.len()
+{
     let page = Page { w: s.w }
+    let kept = Kept.new(move old, was, text, live.lines.len())
     let set = Set { size: s.size }
     let block: u64 = 0
     let y: f32 = 0.0
@@ -136,8 +148,10 @@ pub fn lay(text: str, live: notes.live.Live, inks: [Inked], tall: [f32], s: Sett
                 block += 1
             }
         } else {
-            set.line(text, at, kind, live, inks)
-            y = set.rows(text, i, at, kind, s.w, y, mut ruler, mut page)
+            y = if kept.take(was, i, text, at, live, inks, y, mut page) is .Some(end) { end } else {
+                set.line(text, at, kind, live, inks)
+                set.rows(text, i, at, kind, s.w, y, mut ruler, mut page)
+            }
             // A picture stays in sight under the source it is written in.
             while block < live.blocks.len() && live.blocks[block].at().from <= at.to {
                 page.rows.push(Row { line: i, at: .{ from: at.to, to: at.to }, y, h: tall[block], holds: .Block { ix: block } })
@@ -403,6 +417,7 @@ priv fn Set.row(s: Set, text: str, line: u64, at: notes.Span, atoms: [Atom], x0:
         above = std.f32.max(above, half + rise)
         below = std.f32.max(below, half - rise)
     }
-    page.rows.push(Row { line, at, y, h: above + below, baseline: y + above, x: x0, holds: .Text { runs } })
-    y + above + below
+    let h = above + below
+    page.rows.push(Row { line, at, y, h, rise: above, x: x0, holds: .Text { runs } })
+    y + h
 }

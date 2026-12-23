@@ -148,15 +148,12 @@ pub fn Store.write(s: Store, id: str, text: str) needs { std.sys.Fs } fails { Er
     save_file(path, text)?
 }
 
-/// Writes a file whole or not at all, making its folder if needed.
+/// Writes a file whole or not at all, making its folder if needed. It doesn't wait for the disk:
+/// a note is saved on every keystroke.
 pub fn save_file(path: str, bytes: [u8]) needs { std.sys.Fs } fails { Error } {
-    let dir = std.path.parent(path) ?? "."
-    let name = std.path.file_name(path) ?? "note.md"
-    let tmp = std.path.join(dir, ".$name.tmp")
     try {
-        std.sys.Fs.make_dir_all(dir)?
-        std.sys.Fs.write(tmp, std.slice.to_vec(bytes))?
-        std.sys.Fs.rename(tmp, path)?
+        std.sys.Fs.make_dir_all(std.path.parent(path) ?? ".")?
+        std.sys.Fs.write_atomic(path, bytes)?
     } catch { e => fail io("save", e) }
 }
 

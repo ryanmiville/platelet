@@ -75,7 +75,7 @@ fn Sheet.shapes<Msg>(s: Sheet, b: Brush, ix: u64, y: f32, text: str, mut v: ui.V
             let y = y + DIAGRAM_GAP
             b.fill(mut v, ui.Rect.new(0.0, y, page.w, page.h), b.p.control, 6.0)
             for row in page.rows {
-                if row.holds is .Text { runs } { for r in runs { b.run(mut v, text, r, y + row.baseline) } }
+                if row.holds is .Text { runs } { for r in runs { b.run(mut v, text, r, y + row.baseline()) } }
             }
         }
         .Picture { .. } | .Diagram { .. } => {}
@@ -125,8 +125,8 @@ priv fn Brush.table<Msg>(b: Brush, mut v: ui.View<Msg>, text: str, t: page.Table
             for row in cell.rows {
                 let .Text { runs } = row.holds else { continue }
                 for run in runs {
-                    b.pill(mut v, run, y + r.y + row.baseline)
-                    b.run(mut v, text, run, y + r.y + row.baseline)
+                    b.pill(mut v, run, y + r.y + row.baseline())
+                    b.run(mut v, text, run, y + r.y + row.baseline())
                 }
             }
         }

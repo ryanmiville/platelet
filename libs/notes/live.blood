@@ -449,6 +449,11 @@ priv fn inline(text: str, r: notes.Span, on: bool, mut out: Live) {
     let i = r.from
     while i < r.to {
         let b = text.byte(i)
+        // Most of a note is neither (nor is any byte inside a character).
+        if !begins_syntax(b) {
+            i += 1
+            continue
+        }
         let word_before = i > r.from && std.text.is_ascii_alnum(text.byte(i - 1))
         if b == '\\' && i + 1 < r.to && is_punct(text.byte(i + 1)) {
             out.syntax(.{ from: i, to: i + 1 }, on)
@@ -508,9 +513,14 @@ priv fn inline(text: str, r: notes.Span, on: bool, mut out: Live) {
             out.syntax(.{ from: to, to: to + width }, on)
             i = to + width
         } else {
-            i += std.text.scalar_len(b)
+            i += 1
         }
     }
+}
+
+/// Whether inline syntax, or an address, can start with `b`.
+priv fn begins_syntax(b: u8) -> bool {
+    b == '*' || b == '_' || b == '~' || b == '`' || b == '[' || b == '<' || b == '\\' || b == 'h'
 }
 
 /// Punctuation that ends a sentence, not the address before it.

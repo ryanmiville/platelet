@@ -54,3 +54,37 @@ test "headings are taller, code is padded, hidden syntax takes no room" {
         assert x == 0.0
     }
 }
+
+test "a page laid out again after a change is the page laid out afresh" {
+    verify.property(seed: 12, trials: 1500) { mut t =>
+        let bits: [str; 18] = ["a", "word ", "**bold** ", "`code` ", "\n", "\n\n", "- item ", "- [x] done\n", "# Head ", "> q ", "```rust\nlet a = 1\n", "```\n", "é", "[l](http://a.b)", "| a | b |\n|---|---|\n| c | d |\n", "\n![p](p.png)\n", "wwwwwwwwwwwwwwwwwwwwwww", " "]
+        let text = ""
+        for _i in 0..t.pick(40) { text.push(bits[t.pick(18)]) }
+        let w = 60.0 + t.pick(300).to_f32()
+        let ok = true
+        provide { page.Type.Even } {
+            let ruler = page.Ruler.new()
+            let was = page.Was {}
+            let old = page.Page {}
+            for _i in 0..4 {
+                let lines = text.split("\n").len()
+                let live = notes.live.of(text, if t.bool() { .Some(t.pick(lines)) } else { .None })
+                let tall = Vec.filled<f32>(live.blocks.len(), 50.0)
+                let inks: Vec<page.Inked> = []
+                for c in live.code { if c.source.to > c.source.from { inks.push(.{ at: .{ from: c.source.from, to: std.text.next_grapheme(text, c.source.from) }, token: .Keyword }) } }
+                let fresh = page.lay(text, live, inks, tall, .{ w }, mut ruler)
+                old = page.lay_again(move old, was, text, live, inks, tall, .{ w }, mut ruler)
+                ok = ok && old == fresh
+                was = .{ text: text.clone(), live, inks }
+                // Something typed over a few characters.
+                let from = t.pick(text.len() + 1)
+                while !text.is_char_boundary(from) { from -= 1 }
+                let to = std.num.min(from + t.pick(6), text.len())
+                while !text.is_char_boundary(to) { to -= 1 }
+                to = std.num.max(from, to)
+                text = "${text[..from]}${if t.bool() { bits[t.pick(18)] } else { "" }}${text[to..]}"
+            }
+        }
+        ok
+    }
+}
