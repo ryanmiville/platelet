@@ -1,7 +1,8 @@
 # Platelet
 
 Quick Markdown notes in a floating window you summon with a hotkey, with Vim motions when you
-write. Written in [Blood](https://github.com/anomalyco/blood).
+write, and room for your AI agent to work in the same note as you. Written in
+[Blood](https://github.com/anomalyco/blood).
 
 - **Notes are files:** one `.md` file per note in a folder you can open in anything. A note you
   haven't named shows its first line as its title.
@@ -19,7 +20,40 @@ write. Written in [Blood](https://github.com/anomalyco/blood).
   any line that can't be used.
 - **Quick:** `⌥⌘B` (or `platelet toggle`) shows and hides the window; `⌘P` finds a note; `⌘N`
   starts one; `⌘K` finds any command.
-- **Agent-drivable:** everything is a command. `platelet help`, or [`docs/cli.md`](docs/cli.md).
+- **Works with agents:** Claude Code, or any MCP client, reads and edits your notes while you type
+  ([below](#working-with-an-agent)).
+- **Scriptable:** everything is also a command. `platelet help`, or [`docs/cli.md`](docs/cli.md).
+
+## Working with an agent
+
+<img src="docs/agent.png" width="600" alt="A note Claude has just edited: the new section and the words it added glow gold, its named caret is at the end, and its badge is beside the title.">
+
+Bring the agent you already use. Platelet has an MCP server, so you can ask Claude to plan the trip in
+your note, tidy a list or pick up your open tasks, and carry on writing in that note while it works.
+
+- **It edits around you.** The agent sees the note as you've typed it so far, and its changes merge
+  into yours. The line you're on stays put. If you both changed the same place, its edit is refused
+  and it has to read the note again, so it never writes over your words.
+- **You see what it did.** New text fades in and glows gold for a few seconds. A badge beside the
+  title says an agent is here, a caret with its name shows where it last wrote, and a bar in the margin
+  stays beside its lines.
+- **You're in charge.** Each of its edits is one step to undo with `u`. It can't move your cursor,
+  switch the note you're looking at or show the window.
+- **It can follow you, too.** It can ask what you've written since its last edit, or wait for your next
+  change.
+- **Any Markdown file:** `platelet ~/code/app/PLAN.md` opens a file where it is, and you can work on it
+  together in the same way.
+
+To connect Claude Code:
+
+```sh
+claude mcp add platelet -- platelet mcp
+```
+
+For OpenCode, Claude Desktop, Cursor and others, `platelet agent` prints the setup (or pick **Copy Agent
+Setup** in `⌘K`). It works with the window closed too.
+
+## Keys
 
 | Keys | Does |
 | --- | --- |
