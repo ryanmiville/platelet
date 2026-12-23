@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         id: rust
         with:
           path: rust-app/rymi
@@ -41,6 +41,11 @@ jobs:
           cargo build --locked -p rymi-desktop
           mkdir -p "$GITHUB_WORKSPACE/rust-app"
           cp target/debug/rymi "$GITHUB_WORKSPACE/rust-app/rymi"
+      - uses: actions/cache/save@v4
+        if: steps.rust.outputs.cache-hit != 'true'
+        with:
+          path: rust-app/rymi
+          key: rust-app-${{ env.RUST_APP }}
       - uses: ./.github/mac/blood
       - name: Build
         run: scripts/build-app.sh
