@@ -1,6 +1,6 @@
 # Architecture
 
-rymi keeps Rycast's **progressive disclosure** layout: engines at the bottom, one package per feature
+Platelet keeps Rycast's **progressive disclosure** layout: engines at the bottom, one package per feature
 above them, and a thin app on top. Every package of the workspace (`workspace.blood`) is listed once
 below. Packages are folders with a `package.blood`, and a package's name is its folder's.
 
@@ -17,8 +17,8 @@ between them.
 | `editor` | The note: one live-preview editor. `libs/vim` holds the text and answers keys, `notes.live` decides which syntax hides, `libs/page` lays it out (`sheet.blood`), `paint.blood` draws it. ↵ checks a task or opens a link; image lines draw as their pictures (`album.blood`), Mermaid blocks as diagrams (`plate.blood`), fenced code in its language's colours; yanked text flashes (`flash.blood`); an agent's change comes in around the line you are on (`landing.blood`, `landing_paint.blood`), and the agent shows as a guest: a badge and a caret (`guest.blood`); scrolling (`scroll.blood`); the status line (`status.blood`); saving what changed | `app/notes.blood`, `keys.blood` |
 | `palette` | The command palette (⌘K): every `Action` with its shortcut, for what's showing (`actions.blood`), searched by name, then by the other words it answers to. Rename Note… asks for the new name in the same popover | `app/panels.blood` |
 | `switcher` | The note switcher (⌘P): its search field, rows, and the delete shortcut on the picked note | `app/panels.blood` |
-| `confirm` | The question before a note is deleted; it has the whole keyboard while it asks. `rymi-blood delete` doesn't ask | `app/panels.blood` |
-| `settings` | The Settings window (⌘,), after Rycast's: a floating sidebar and inset cards. General: the hotkey and the delete shortcut (recorded by pressing them), the folders. Appearance: theme, text size, counts, a preview. Every change is a `notes.Setting`, applied as `rymi-blood set` applies it | `app/settings.blood` |
+| `confirm` | The question before a note is deleted; it has the whole keyboard while it asks. `platelet delete` doesn't ask | `app/panels.blood` |
+| `settings` | The Settings window (⌘,), after Rycast's: a floating sidebar and inset cards. General: the hotkey and the delete shortcut (recorded by pressing them), the folders. Appearance: theme, text size, counts, a preview. Every change is a `notes.Setting`, applied as `platelet set` applies it | `app/settings.blood` |
 
 ### `libs/`: engines, and the look
 
@@ -26,8 +26,8 @@ None but `look` reaches the UI toolkit.
 
 | Package | Scope |
 | --- | --- |
-| `notes` | The notes folder (`store.blood`: one `.md` file per note, its name the id and title; atomic writes; trash to `.trash/`; a Markdown file elsewhere is a note whose id is its absolute path), derived titles, fuzzy search, Markdown edits (`edit.blood`), what the live preview hides and styles (`live.blood`), pictures beside notes (`attach.blood`), agents' edits (`merge.blood`: 3-way merges; `authors.blood`: who wrote each line; `journal.blood`: the versions agents read), and the prefs the app and the command line share (`prefs.json`). `paths.blood` is the one place that decides where rymi keeps things |
-| `vim` | The Vim engine, a port of [rune-vim](https://github.com/ryanmiville/rune-vim)'s, to become a library of its own: it depends on nothing of rymi's. [Its README](libs/vim/README.md) has the key list |
+| `notes` | The notes folder (`store.blood`: one `.md` file per note, its name the id and title; atomic writes; trash to `.trash/`; a Markdown file elsewhere is a note whose id is its absolute path), derived titles, fuzzy search, Markdown edits (`edit.blood`), what the live preview hides and styles (`live.blood`), pictures beside notes (`attach.blood`), agents' edits (`merge.blood`: 3-way merges; `authors.blood`: who wrote each line; `journal.blood`: the versions agents read), and the prefs the app and the command line share (`prefs.json`). `paths.blood` is the one place that decides where Platelet keeps things |
+| `vim` | The Vim engine, a port of [rune-vim](https://github.com/ryanmiville/rune-vim)'s, to become a library of its own: it depends on nothing of Platelet's. [Its README](libs/vim/README.md) has the key list |
 | `page` | A note laid out: every visual row, where each piece of text sits, which bytes it shows, tables included; and the way back, from a point to a byte. Draws nothing |
 | `code` | Fenced code's colours: Blood's lexers (`pkg/syntax`), and a plain one for the languages it hasn't |
 | `diagram` | Mermaid diagrams as plain shapes, lines and labels, after Rune's `rune-mermaid`. Boxes and arrows share one layout in ranks (`graph/`). A diagram that doesn't read shows as code |
@@ -37,7 +37,7 @@ None but `look` reaches the UI toolkit.
 
 ### `app/`
 
-The `rymi-blood` binary: a command, or the app. Wiring only.
+The `platelet` binary: a command, or the app. Wiring only.
 
 - `main.blood`: which of the two, the real layers, the windows, and the event loop (`turn`).
 - `app.blood`: `App`, everything the window is made of, and `App.update`, where every message arrives.
@@ -74,16 +74,17 @@ template, and `assets/` the fonts and the welcome note, which ship with the app.
   line or the width changed; so `<C-d>` or `gj`, which depend on it, get their answer at once. It is
   quick because `page.Ruler` keeps the width of every word it was asked, and a diagram is laid out
   again only when its source or the page's width changes.
-- **The command line with the app running:** `rymi-blood <command>` sends one JSON line over
+- **The command line with the app running:** `platelet <command>` sends one JSON line over
   `<data>/control.sock`. The loop wakes for the socket and answers between two turns
   (`Server.turn`), so a command never races a key, and there is no lock or queue. A client that sends
   half a line or stops reading is given up on in half a second.
 - **With the app closed:** commands about notes run the same `control.answer` in the command's own
-  process, on the same folder and `prefs.json`; commands about the window say rymi isn't running
+  process, on the same folder and `prefs.json`; commands about the window say Platelet isn't running
   (`show`, `toggle` and `open` start it).
-- **One app per data folder:** whoever holds the lock on `<data>/control.lock` is rymi; starting it
-  again shows the window of the one that runs.
-- **Agents:** an agent runs `rymi-blood mcp` (stdio) with the name it gives in `initialize`. Each tool
+- **One app per data folder:** whoever holds the lock on `<data>/control.lock` is Platelet; starting it
+  again shows the window of the one that runs. The first start also gives the data folder from when it
+  was called Rymi Blood its new name (`adopt.blood`).
+- **Agents:** an agent runs `platelet mcp` (stdio) with the name it gives in `initialize`. Each tool
   call is a command sent with `by: <name>`. `read` hands back a version; `write` with that `base` is
   merged onto the note as it is now, unsaved typing included, and refused when both touched the same
   lines. In the editor it lands as `Event.Outside`: one undo step, the cursor moved with its text,
@@ -91,9 +92,9 @@ template, and `assets/` the fonts and the welcome note, which ship with the app.
   second, with the cursor's line held still on the screen, and what is new is tinted for four. The
   same merge takes in what any other program writes to the open note's
   file; on a clash the typing wins and the file's text is kept in `.trash/`.
-- **Summoning:** the hotkey and `rymi-blood toggle` both step `Shown`. On macOS the window starts
+- **Summoning:** the hotkey and `platelet toggle` both step `Shown`. On macOS the window starts
   hidden, elsewhere shown. Showing it looks at the folder first.
-- **Settings:** the Settings window, the palette, `rymi-blood set` and `theme` all end in
+- **Settings:** the Settings window, the palette, `platelet set` and `theme` all end in
   `notes.Prefs.apply`; the app then follows the change (registers the hotkey, opens the new folder).
 - **Pictures:** the editor says which it wants; a worker (`work`, the app's one other thread) reads and
   decodes them, and wakes the window when one is ready to upload.
@@ -101,13 +102,13 @@ template, and `assets/` the fonts and the welcome note, which ship with the app.
 ## 4. Effects
 
 A Blood function declares in its `needs` row every service it may reach, and the compiler holds it
-to that. rymi leans on it in three ways.
+to that. Platelet leans on it in three ways.
 
 **The row says what a piece can do.** `editor.step` needs `{ page.Type, vim.Clipboard }`: it measures
 text and may use the clipboard, and it can't touch a file. `notes.edit` and `notes.merge` need nothing.
 The libs ask for `std.sys.Fs`, `Env` or `Clock`, not for the whole host.
 
-**What differs between runs is a layer, not a flag.** These are rymi's own services:
+**What differs between runs is a layer, not a flag.** These are Platelet's own services:
 
 | Service | Asks | Layers |
 | --- | --- | --- |
@@ -169,7 +170,7 @@ Why there are any, when the Rust repository has none, is in [`AGENTS.md`](AGENTS
 
 ## 7. Patches to Blood
 
-rymi is pinned to Blood 0.0.19. `scripts/deps.sh` copies the packages it uses from that release into
+Platelet is pinned to Blood 0.0.19. `scripts/deps.sh` copies the packages it uses from that release into
 `pkg/`, without the platforms and programs it has no use for, and applies `patches/*.patch` in order.
 Each patch is one concern and starts with why; all could go upstream, and each should be dropped when a
 release makes it needless.
@@ -192,7 +193,7 @@ To move to another release: change `tag` in `scripts/deps.sh`, run it, and mend 
 
 ```mermaid
 flowchart TB
-  APP["app (rymi-blood)"]
+  APP["app (platelet)"]
   EDITOR["features/editor"]
   OTHERS["features/ palette, switcher, confirm, settings"]
   LOOK["libs/look"]

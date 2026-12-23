@@ -11,7 +11,7 @@ fn seen(lang: str, line: str) -> str {
 test "words take the colours their place gives them" {
     assert seen("rust", "fn retry(") == "fn:Token.Keyword retry:Token.Function (:Token.Punct "
     assert seen("ts", "f(`a$${b}`, { m: 1 })") == "f:Token.Function (:Token.Punct `a:Token.String $${:Token.Keyword }:Token.Keyword `:Token.String ,:Token.Punct {:Token.Punct m:Token.Property ::Token.Punct 1:Token.Number }):Token.Punct "
-    assert seen("sh", "rymi new --all | grep x") == "rymi:Token.Function |:Token.Operator grep:Token.Function "
+    assert seen("sh", "platelet new --all | grep x") == "platelet:Token.Function |:Token.Operator grep:Token.Function "
     assert seen("lua", "local x = f(1) -- why") == "local:Token.Keyword =:Token.Operator f:Token.Function (:Token.Punct 1:Token.Number ):Token.Punct -- why:Token.Comment "
     assert seen("yaml", "name: yes") == "name:Token.Property ::Token.Punct yes:Token.Number "
 }

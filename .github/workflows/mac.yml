@@ -43,24 +43,30 @@ jobs:
         run: scripts/build-app.sh
       - name: Check
         run: |
-          scripts/smoke-app.sh "out/Rymi Blood.app"
-          otool -L "out/Rymi Blood.app/Contents/MacOS/rymi-blood"
-          vtool -show-build "out/Rymi Blood.app/Contents/MacOS/rymi-blood"
+          scripts/smoke-app.sh "out/Platelet.app"
+          otool -L "out/Platelet.app/Contents/MacOS/platelet"
+          vtool -show-build "out/Platelet.app/Contents/MacOS/platelet"
       - name: Scenes
         run: |
           mkdir -p out/pictures/scenes
           for scene in note agent insert visual table-off code diagram image switcher palette delete light settings settings-light large-text; do
-            RYMI_BLOOD_HOME=$(mktemp -d) RUNE_VIM_CONFIG=/dev/null "out/Rymi Blood.app/Contents/MacOS/rymi-blood" \
+            PLATELET_HOME=$(mktemp -d) RUNE_VIM_CONFIG=/dev/null "out/Platelet.app/Contents/MacOS/platelet" \
               --snap "out/pictures/scenes/$scene.png" --scene "$scene" --focus || echo "::warning::$scene drew nothing"
           done
       - name: Tour
         run: |
-          RYMI_CLI_DIR=$PWD/out/bin scripts/build-app.sh --install
-          "out/bin/rymi-blood" quit; sleep 1; rm -rf "$HOME/Library/Application Support/rymi-blood"
-          .github/mac/tour.sh out/pictures/tour "/Applications/Rymi Blood.app"
+          PLATELET_CLI_DIR=$PWD/out/bin scripts/build-app.sh --install
+          "out/bin/platelet" quit; sleep 1
+          # What Rymi Blood, its name before, left: the first start has to take it over.
+          data="$HOME/Library/Application Support"
+          rm -rf "$data/platelet"; mkdir -p "$data/rymi-blood/notes"; echo "# Kept" > "$data/rymi-blood/notes/Kept.md"
+          open "/Applications/Platelet.app"; sleep 4
+          ls -l "$data" | grep -E 'platelet|rymi'; out/bin/platelet read Kept
+          out/bin/platelet quit; sleep 1; rm -rf "$data/rymi-blood" "$data/platelet"
+          .github/mac/tour.sh out/pictures/tour "/Applications/Platelet.app"
       - name: Package
         if: always()
-        run: RYMI_DRY_RUN=1 scripts/release.sh
+        run: PLATELET_DRY_RUN=1 scripts/release.sh
       # For who can read a run's log and not its artifacts: .github/mac/pictures.py takes them out.
       - name: Pictures, in the log
         if: always()
@@ -75,5 +81,5 @@ jobs:
         with:
           name: app
           path: |
-            out/rymi-blood.zip
-            out/rymi-blood.rb
+            out/platelet.zip
+            out/platelet.rb

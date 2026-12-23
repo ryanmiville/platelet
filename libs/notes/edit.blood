@@ -1,5 +1,5 @@
 /// Markdown edits the editor and the CLI share: toggling a GFM task's box (by its byte when a
-/// checkbox is clicked, by its number from `rymi-blood task`), listing tasks, and counting words.
+/// checkbox is clicked, by its number from `platelet task`), listing tasks, and counting words.
 namespace notes.edit
 
 /// One task item: where its `[` is, whether it's checked, and its text.
@@ -54,7 +54,7 @@ pub fn set_task(text: str, at: u64, checked: bool) -> Option<notes.merge.Splice>
     .Some(notes.merge.Splice { at: at + 1, del: 1, ins: if checked { "x" } else { " " } })
 }
 
-/// The change that toggles task number `n` (from 1, as `rymi-blood tasks` lists them).
+/// The change that toggles task number `n` (from 1, as `platelet tasks` lists them).
 pub fn toggle_task(text: str, n: u64) -> Option<notes.merge.Splice> {
     if n == 0 { return .None }
     let all = tasks(text)

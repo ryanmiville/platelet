@@ -1,7 +1,7 @@
 /// The switcher's popover: the search field, then the notes as Rycast's rows.
 namespace switcher
 
-/// Notes, then the Markdown files opened from elsewhere (`rymi-blood ~/x.md`), each under a heading.
+/// Notes, then the Markdown files opened from elsewhere (`platelet ~/x.md`), each under a heading.
 priv fn Open.entries(o: Open) -> Vec<look.Entry> {
     if o.results.is_empty() { return [.Empty] }
     let out: Vec<look.Entry> = []

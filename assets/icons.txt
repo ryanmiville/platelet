@@ -1,6 +1,6 @@
-# The icons rymi draws, one a line: name, view box, SVG shapes. Lucide's (https://lucide.dev, ISC)
+# The icons Platelet draws, one a line: name, view box, SVG shapes. Lucide's (https://lucide.dev, ISC)
 # from Rycast's bundled set, stroked at Rycast's lighter 1.75; the last three are Rycast's own.
-# `scripts/icons.py` makes assets/fonts/rymi-icons.ttf and libs/look/icons.blood of them.
+# `scripts/icons.py` makes assets/fonts/platelet-icons.ttf and libs/look/icons.blood of them.
 x 24 <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
 plus 24 <path d="M5 12h14"/><path d="M12 5v14"/>
 pencil 24 <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>

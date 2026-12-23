@@ -1,6 +1,6 @@
 `WindowInfo.system_light`: an app whose theme follows the system couldn't ask what that is, as a
 window's own appearance is its theme's. macOS tells of a change at once.
-Upstream it also needs a stub in the hosts rymi doesn't stage; Linux says dark for now.
+Upstream it also needs a stub in the hosts Platelet doesn't stage; Linux says dark for now.
 
 --- a/ui/app/runner.blood
 +++ b/ui/app/runner.blood

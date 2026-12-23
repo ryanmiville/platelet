@@ -1,5 +1,5 @@
 The X11 host can't watch a descriptor, so the runner asks every few milliseconds and draws a frame each
-time: rymi's command socket kept a core and more busy with nothing happening. Watch them in the same
+time: Platelet's command socket kept a core and more busy with nothing happening. Watch them in the same
 poll() as the window's connection, one-shot, as the Mac host does.
 
 --- a/ui/linux/shell_linux.c

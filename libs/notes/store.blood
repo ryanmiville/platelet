@@ -1,10 +1,10 @@
 /// The notes folder: one regular, non-hidden `.md` file is one note, and its file name without
 /// the extension is its id and title. No database and no sidecar: the files are the source, so
-/// any editor (or `rymi-blood read` / `write`) sees the same text. After Tinycast's
+/// any editor (or `platelet read` / `write`) sees the same text. After Tinycast's
 /// `NotesRepository`. Deleting moves a note to the folder's hidden `.trash/`, never removes it.
 ///
 /// A Markdown file anywhere else opens too: its id is its absolute path ([[is_file_id]]). It is
-/// read and saved in place, never copied into the folder, isn't listed with the notes, and rymi
+/// read and saved in place, never copied into the folder, isn't listed with the notes, and Platelet
 /// neither renames nor deletes it: it belongs to whatever folder it lives in.
 ///
 /// Every operation names the one service it uses, `std.sys.Fs`, so tests run the whole store on
@@ -171,7 +171,7 @@ pub fn Store.create(s: Store, name: Option<str>, text: str) -> str needs { std.s
 
 /// Renames the note, returning its new id (the same if nothing changed).
 pub fn Store.rename(s: Store, id: str, to: str) -> str needs { std.sys.Fs } fails { Error } {
-    if is_file_id(id) { fail .Invalid("$id isn't in the notes folder: rymi doesn't rename it") }
+    if is_file_id(id) { fail .Invalid("$id isn't in the notes folder: Platelet doesn't rename it") }
     let from = s.path(id)?
     if !is_file(from) { fail .NotFound(id.clone()) }
     let base = notes.title.sanitize(to) ?? fail .Invalid("“$to” can't be a note's title")
@@ -184,7 +184,7 @@ pub fn Store.rename(s: Store, id: str, to: str) -> str needs { std.sys.Fs } fail
 
 /// Moves the note into the folder's `.trash/`.
 pub fn Store.trash(s: Store, id: str) needs { std.sys.Fs } fails { Error } {
-    if is_file_id(id) { fail .Invalid("$id isn't in the notes folder: rymi doesn't delete it") }
+    if is_file_id(id) { fail .Invalid("$id isn't in the notes folder: Platelet doesn't delete it") }
     let from = s.path(id)?
     if !is_file(from) { fail .NotFound(id.clone()) }
     let bin = std.path.join(s.dir, TRASH)

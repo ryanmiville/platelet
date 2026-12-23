@@ -2,7 +2,7 @@
 /// a delete. Each feature says what it wants as effects; here they run.
 namespace app
 
-/// ⌘P and `rymi-blood browse`: the switcher on `query`, in place of the palette.
+/// ⌘P and `platelet browse`: the switcher on `query`, in place of the palette.
 pub fn App.open_switcher(mut a: App, query: str) needs { Ground } {
     a.palette = .Closed
     a.send_switcher(.Open { query: query.clone() })
@@ -27,7 +27,7 @@ fn App.search(a: App, q: str) -> Vec<notes.Summary> needs { std.sys.Fs } {
     found
 }
 
-/// ⌘K and `rymi-blood palette`: the palette on `query`, in place of the switcher.
+/// ⌘K and `platelet palette`: the palette on `query`, in place of the switcher.
 pub fn App.open_palette(mut a: App, query: str) needs { Ground } {
     a.switcher = .Closed
     a.send_palette(.Open { items: palette.actions(a.showing()), query: query.clone() })
@@ -106,7 +106,7 @@ const VIM_KEYS: str = r#"# Your own Vim keys, in every app built on rune-vim. Sa
 # gl = "$"
 "#
 
-/// Edit Vim Keys…: opens the file `rymi-blood keymap` names, starting it if there is none.
+/// Edit Vim Keys…: opens the file `platelet keymap` names, starting it if there is none.
 priv fn App.vim_keys(_a: App) needs { Ground } {
     let .Some(path) = vim.config_path() else { return }
     if !(std.sys.Fs.exists(path) ?? false) {
@@ -130,7 +130,7 @@ pub fn App.ask_delete(mut a: App) needs { Ground } {
     }
     a.palette = .Closed
     let .Some(d) = a.editor.doc() else { return }
-    // A Markdown file from outside the notes folder isn't rymi's to delete.
+    // A Markdown file from outside the notes folder isn't Platelet's to delete.
     if !notes.is_file_id(d.id) { a.send_confirm(.Ask { id: d.id, title: d.title }) }
 }
 

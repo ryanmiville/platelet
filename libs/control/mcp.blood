@@ -1,4 +1,4 @@
-/// `rymi-blood mcp`: the way agents work with rymi. A Model Context Protocol server on stdin and
+/// `platelet mcp`: the way agents work with Platelet. A Model Context Protocol server on stdin and
 /// stdout (JSON-RPC, one message a line) whose tools are the note commands the table marks for
 /// agents: reading, searching, creating and editing notes alongside the person. Nothing that drives
 /// the window (keys, the switcher, settings, opening a note) is a tool, so an agent never takes the
@@ -6,21 +6,21 @@
 /// the person is typing.
 ///
 /// Each tool call is the CLI's own ([[dispatch]]): sent to the running app, or answered in this
-/// process when rymi is closed. Notes are resources too (`rymi://note/<id>`), and a client can
+/// process when Platelet is closed. Notes are resources too (`platelet://note/<id>`), and a client can
 /// subscribe to one to hear when it changes.
 namespace control
 
 /// The protocol versions this server speaks, newest first.
 const PROTOCOLS: [str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"]
 
-const INSTRUCTIONS: str = "rymi is the user's Markdown notes app: one note per file, edited with Vim motions in a floating window. These tools read and change the notes while the user works in them. Notes are named by their id (from list_notes), their title, or a search that finds only one; leave `note` out for the note open in the user's window. read_note returns the note as the user has typed it, even before it is saved, with its version. For a small change, edit_note with `old` (text that appears exactly once) and `new`. To rewrite a note, edit_note with `text` and the `base` version you read: only your change is made, and what the user typed meanwhile is kept. If an edit is refused because the user changed the same place, read the note again and redo it. Your edits are marked as yours in the user's window, and the user can undo them. note_changes shows what the user wrote since your last edit; watch_note waits for the user to change a note."
+const INSTRUCTIONS: str = "Platelet is the user's Markdown notes app: one note per file, edited with Vim motions in a floating window. These tools read and change the notes while the user works in them. Notes are named by their id (from list_notes), their title, or a search that finds only one; leave `note` out for the note open in the user's window. read_note returns the note as the user has typed it, even before it is saved, with its version. For a small change, edit_note with `old` (text that appears exactly once) and `new`. To rewrite a note, edit_note with `text` and the `base` version you read: only your change is made, and what the user typed meanwhile is kept. If an edit is refused because the user changed the same place, read the note again and redo it. Your edits are marked as yours in the user's window, and the user can undo them. note_changes shows what the user wrote since your last edit; watch_note waits for the user to change a note."
 
-/// The text `rymi-blood agent` prints: how to add this server to agents.
+/// The text `platelet agent` prints: how to add this server to agents.
 pub fn setup() -> str needs { std.sys.Process } {
     let exe = std.sys.Process.self_path() ?? PROGRAM
     let quoted = std.json.encode(exe)
     """
-    Agents work with rymi through its MCP server, `$PROGRAM mcp`: they read, search, create and edit your notes,
+    Agents work with Platelet through its MCP server, `$PROGRAM mcp`: they read, search, create and edit your notes,
     and their edits merge into what you're typing. They never move your cursor or switch the note you see.
 
     Claude Code:
@@ -32,7 +32,7 @@ pub fn setup() -> str needs { std.sys.Process } {
     Claude Desktop, Cursor and other clients (mcpServers):
       "$PROGRAM": { "command": $quoted, "args": ["mcp"] }
 
-    Add `--as <name>` after `mcp` to choose the name rymi shows beside the agent's lines.
+    Add `--as <name>` after `mcp` to choose the name Platelet shows beside the agent's lines.
     """
 }
 
@@ -156,10 +156,10 @@ fn text_of(r: Reply) -> str {
     std.text.join(lines, "\n")
 }
 
-fn note_uri(id: str) -> str { "rymi://note/${id.replace("%", "%25").replace(" ", "%20")}" }
+fn note_uri(id: str) -> str { "platelet://note/${id.replace("%", "%25").replace(" ", "%20")}" }
 
 fn uri_note(uri: str) -> Option<str> {
-    let head = "rymi://note/"
+    let head = "platelet://note/"
     if !uri.starts_with(head) { return .None }
     .Some(uri[head.len()..].clone().replace("%20", " ").replace("%25", "%"))
 }
@@ -223,7 +223,7 @@ priv fn Session.outcome(mut s: Session, method: str, params: std.json.Value, ask
             .Result { json: object([
                 ("protocolVersion", json(protocol))
                 ("capabilities", object([("tools", "{}"), ("resources", object([("subscribe", "true")]))]))
-                ("serverInfo", object([("name", json("rymi")), ("version", json(s.version))]))
+                ("serverInfo", object([("name", json(PROGRAM)), ("version", json(s.version))]))
                 ("instructions", json(INSTRUCTIONS))
             ]) }
         }

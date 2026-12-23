@@ -1,5 +1,5 @@
 /// Who wrote each line of a note: the agents that edited it (by name), or nobody in particular
-/// (the person, another editor, before rymi kept track). Lines keep their author through edits
+/// (the person, another editor, before Platelet kept track). Lines keep their author through edits
 /// by a line diff of the text before and after, as grim's line authors do: lines an edit left
 /// alone keep theirs, lines it changed or added become the editor's.
 namespace notes

@@ -3,7 +3,7 @@
 /// pressing them) and the folders; Appearance the theme and the note's text size, with a preview.
 ///
 /// An explicit state machine ([[Phase]], [[Event]], [[Effect]], [[step]]). Every change is a
-/// [[notes.Setting]] the app applies with the function `rymi-blood set` uses, so the window and the
+/// [[notes.Setting]] the app applies with the function `platelet set` uses, so the window and the
 /// command line can't drift apart.
 namespace settings
 
@@ -16,7 +16,7 @@ pub fn Page.title(p: Page) -> str { match p { .General => "General", .Appearance
 /// The shortcuts General records.
 @derive(Copy, Eq, Show)
 pub enum Chord {
-    /// Shows and hides rymi, from any app.
+    /// Shows and hides Platelet, from any app.
     Summon
     /// Deletes a note, in the notes window.
     Delete
@@ -44,7 +44,7 @@ pub enum Phase {
 }
 
 pub enum Event {
-    /// ⌘, or `rymi-blood settings`: opens Settings (or brings it forward) on `page`, else where it
+    /// ⌘, or `platelet settings`: opens Settings (or brings it forward) on `page`, else where it
     /// was.
     Open { page: Option<Page> }
     Close

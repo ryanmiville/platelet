@@ -1,6 +1,6 @@
-/// The local transport: a Unix socket in rymi's data folder, owner-only, one JSON line each way. A
+/// The local transport: a Unix socket in Platelet's data folder, owner-only, one JSON line each way. A
 /// lock file beside it makes the app single-instance, requests are size- and time-bounded, and a
-/// handful of clients at most are read at once, so a stuck one never blocks `rymi-blood status`.
+/// handful of clients at most are read at once, so a stuck one never blocks `platelet status`.
 ///
 /// The app serves it from its own event loop ([[Server.turn]]), with no thread: the loop wakes when
 /// one of [[Server.fds]] has something to read. Sockets and the lock are linear values, so the
@@ -25,7 +25,7 @@ linear struct Client {
     since: u64
 }
 
-/// The bound socket, and the lock that says this is the one rymi of its data folder.
+/// The bound socket, and the lock that says this is the one Platelet of its data folder.
 pub linear struct Server {
     priv listener: std.os.Fd
     priv lock: std.os.Fd
@@ -36,7 +36,7 @@ pub linear struct Server {
 /// What came of [[bind]].
 pub enum Bind {
     Bound { server: Server }
-    /// Another rymi holds the lock: talk to it instead.
+    /// Another Platelet holds the lock: talk to it instead.
     Running
     Unbound { why: str }
 }
@@ -92,7 +92,7 @@ pub fn Server.turn(mut s: Server, answer: |Request| -> Reply) -> bool needs { st
             .Ok(fd) => {
                 let _ = try std.sys.Net.set_nonblocking(fd, true)
                 if s.clients.len_linear() < MAX_CLIENTS { s.clients.push_linear(Client { fd, line: std.bytes.Bytes.new(), since: now }) } else {
-                    reply_and_close(move fd, .Error { code: .Busy, message: "rymi is busy; retry shortly" })
+                    reply_and_close(move fd, .Error { code: .Busy, message: "Platelet is busy; retry shortly" })
                 }
             }
             .Err(_) => break
@@ -109,7 +109,7 @@ pub fn Server.turn(mut s: Server, answer: |Request| -> Reply) -> bool needs { st
             .Whole => {
                 let reply: Reply = match (try decode_request(c.line.view_of())) {
                     .Ok(r) => if r.envelope.protocol == VERSION { answer(r) } else {
-                        .Error { code: .Outdated, message: "this rymi speaks control protocol $VERSION, the command sent ${r.envelope.protocol}" }
+                        .Error { code: .Outdated, message: "this Platelet speaks control protocol $VERSION, the command sent ${r.envelope.protocol}" }
                     }
                     .Err(_) => .Error { code: .Invalid, message: "not a control request" }
                 }
@@ -165,26 +165,26 @@ fn reply_and_close(move fd: std.os.Fd, reply: Reply) needs { std.sys.Net, std.sy
 /// Lets the socket and the lock go as the app leaves.
 pub fn Server.close(move s: Server) needs { std.sys.Fs, std.sys.Net, std.sys.Clock } {
     let Server { listener, lock, path, clients } = move s
-    clients.drain_with { move c => c.close_with(.Error { code: .NotRunning, message: "rymi is quitting" }) }
+    clients.drain_with { move c => c.close_with(.Error { code: .NotRunning, message: "Platelet is quitting" }) }
     std.sys.Net.close_quiet(move listener)
     let _ = try std.sys.Fs.remove(path)
     std.sys.Fs.close_quiet(move lock)
 }
 
 /// Sends one command to the running app, from the agent `by`, and waits for its reply. Never starts
-/// rymi.
+/// Platelet.
 pub fn send(socket: str, c: Command, by: Option<str>) -> Reply needs { std.sys.Unix, std.sys.Net, std.sys.Poll, std.sys.Clock } {
     let fd = match (try std.sys.Unix.connect(socket)) {
         .Ok(fd) => fd
-        .Err(_) => return .Error { code: .NotRunning, message: "rymi isn't running" }
+        .Err(_) => return .Error { code: .NotRunning, message: "Platelet isn't running" }
     }
     defer std.sys.Net.close_quiet(move fd)
     if (try std.sys.Net.send(fd, std.bytes.of_str("${encode_request(c, by)}\n"))).is_err() {
         return .Error { code: .Failed, message: "can't send the command" }
     }
     let line = std.bytes.Bytes.new()
-    if !read_all(fd, mut line) { return .Error { code: .Timeout, message: "no answer from rymi" } }
-    std.json.decode_bytes<Reply>(line.view_of()) ?? .Error { code: .Outdated, message: "can't read rymi's answer" }
+    if !read_all(fd, mut line) { return .Error { code: .Timeout, message: "no answer from Platelet" } }
+    std.json.decode_bytes<Reply>(line.view_of()) ?? .Error { code: .Outdated, message: "can't read Platelet's answer" }
 }
 
 /// Reads until the other end closes. False when it takes too long.

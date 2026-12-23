@@ -1,4 +1,4 @@
-/// Pictures in notes: a pasted image (or an image file given to `rymi-blood attach`) is saved
+/// Pictures in notes: a pasted image (or an image file given to `platelet attach`) is saved
 /// into the notes folder's `attachments/` and the note gets a Markdown image line,
 /// `![](attachments/…)`, relative to the note so any Markdown editor opening the folder shows it
 /// too. A Markdown file opened from outside the folder keeps its pictures beside it.

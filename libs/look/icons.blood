@@ -1,4 +1,4 @@
-/// The icons, as the letters of rymi-icons.ttf. Made by scripts/icons.py from assets/icons.txt.
+/// The icons, as the letters of platelet-icons.ttf. Made by scripts/icons.py from assets/icons.txt.
 namespace look
 
 @derive(Copy, Eq, Show)

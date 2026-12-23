@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# The live loop: the real window, built and started again as you save. rymi writes a note as you
+# The live loop: the real window, built and started again as you save. Platelet writes a note as you
 # type and remembers which one showed, so it comes back where it was. A build that fails leaves the
 # running one alone.
 #   scripts/dev.sh                     # the window
 #   scripts/dev.sh --scene insert      # extra flags for each run
-# It has notes of its own (RYMI_BLOOD_HOME, default /tmp/rymi-blood-dev): never yours, and it runs
-# beside an installed rymi. The hotkey is theirs both, so drive this one from a shell:
-#   RYMI_BLOOD_HOME=/tmp/rymi-blood-dev /tmp/rymi-blood-dev/rymi-blood toggle
+# It has notes of its own (PLATELET_HOME, default /tmp/platelet-dev): never yours, and it runs
+# beside an installed Platelet. The hotkey is theirs both, so drive this one from a shell:
+#   PLATELET_HOME=/tmp/platelet-dev /tmp/platelet-dev/platelet toggle
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export RYMI_BLOOD_HOME=${RYMI_BLOOD_HOME:-/tmp/rymi-blood-dev}
-mkdir -p "$RYMI_BLOOD_HOME"
-bin="$RYMI_BLOOD_HOME/rymi-blood"
-seen="$RYMI_BLOOD_HOME/.built"
+export PLATELET_HOME=${PLATELET_HOME:-/tmp/platelet-dev}
+mkdir -p "$PLATELET_HOME"
+bin="$PLATELET_HOME/platelet"
+seen="$PLATELET_HOME/.built"
 pid=
 stop() { if [ -n "$pid" ]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi; }
 trap stop EXIT

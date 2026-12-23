@@ -51,7 +51,7 @@ pub enum Event {
     Read { by: str, now: u64 }
     /// There is no note to show.
     Clear
-    /// Keys, as typed at `now` (nanoseconds) or sent by `rymi-blood keys`.
+    /// Keys, as typed at `now` (nanoseconds) or sent by `platelet keys`.
     Keys { keys: Vec<vim.Key>, now: u64 }
     /// Text from an input method or a paste, typed where the cursor is.
     Insert { text: str }

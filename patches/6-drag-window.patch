@@ -1,7 +1,7 @@
 `Window.start_drag`: a window that draws its own title bar is moved by it (macOS, X11, Wayland), and
 off macOS sized by its edges. Asked for from a press; the system has the pointer from there, so the
 app hears the release at once.
-Upstream it also needs a stub in `win/` and in the web, iOS and Android hosts, which rymi doesn't
+Upstream it also needs a stub in `win/` and in the web, iOS and Android hosts, which Platelet doesn't
 stage.
 
 --- a/ui/host/abi.blood

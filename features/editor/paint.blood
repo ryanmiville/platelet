@@ -79,7 +79,7 @@ pub fn Editor.paint<Msg>(e: Editor, p: look.Palette, caret: look.Caret, half: st
     let s = e.sheet
     if !e.is_open() {
         v.col("none", ui.Box { w: .Fill, h: .Fill, justify: .Center }) { mut v =>
-            look.empty(mut v, .Sticky, "No Notes", "Press ⌘N, or run `rymi-blood new`, to start one.", s.w, look.EMPTY_H, p)
+            look.empty(mut v, .Sticky, "No Notes", "Press ⌘N, or run `platelet new`, to start one.", s.w, look.EMPTY_H, p)
         }
         return
     }

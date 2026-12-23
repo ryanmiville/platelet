@@ -23,7 +23,7 @@ pub fn Frame.corner(f: Frame) -> Option<ui.app.Point> {
 }
 
 /// Writes the window's place down if it changed since: looked at now and then while the window
-/// shows, as it hides and as rymi quits, so a drag isn't a write a step.
+/// shows, as it hides and as Platelet quits, so a drag isn't a write a step.
 fn App.keep_frame(mut a: App) needs { Desk, std.sys.Fs } {
     let now = Frame { w: a.window.w, h: a.window.h }
     if Desk.corner() is .Some(c) {

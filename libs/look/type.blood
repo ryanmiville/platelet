@@ -13,7 +13,7 @@ pub const FIGURES: u8 = 22
 pub const STRONG_FIGURES: u8 = 23
 
 /// The files in `assets/fonts` for [[TEXT]] and on, in order.
-pub const FILES: [str; 8] = ["Inter-Regular.ttf", "Inter-Medium.ttf", "Inter-SemiBold.ttf", "Inter-RegularOblique.ttf", "Inter-SemiBoldOblique.ttf", "rymi-icons.ttf",
+pub const FILES: [str; 8] = ["Inter-Regular.ttf", "Inter-Medium.ttf", "Inter-SemiBold.ttf", "Inter-RegularOblique.ttf", "Inter-SemiBoldOblique.ttf", "platelet-icons.ttf",
     "Figures-Regular.ttf", "Figures-SemiBold.ttf"]
 
 pub fn face(f: page.Face) -> u8 {

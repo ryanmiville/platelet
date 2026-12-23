@@ -1,4 +1,4 @@
-/// rymi's look: the only place colours, type and sizes are chosen, so the Blood app looks as the
+/// Platelet's look: the only place colours, type and sizes are chosen, so the Blood app looks as the
 /// Rust one does, and both as Rycast does. The palettes are Rycast's default themes exactly
 /// (`ryanmiville/rycast` `crates/rycast-ui/src/theme.rs`, `Palette::base`): neutral translucent
 /// surfaces and macOS's greys, with iris as the accent. Kept in step by hand.

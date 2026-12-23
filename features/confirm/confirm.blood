@@ -1,6 +1,6 @@
 /// The question before a note is deleted: a small dialog over everything, naming the note. ↵
 /// deletes, Esc (or a press outside) keeps it. While it asks it has the whole keyboard, so what is
-/// open behind it carries on when it closes. Every delete in the window asks; `rymi-blood delete`
+/// open behind it carries on when it closes. Every delete in the window asks; `platelet delete`
 /// doesn't (a script has nobody to ask).
 namespace confirm
 

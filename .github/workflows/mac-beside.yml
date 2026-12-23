@@ -5,12 +5,6 @@ name: Beside the Rust app
 # pictures in its log (.github/mac/pictures.py takes them out). Judges and publishes nothing.
 on:
   workflow_dispatch:
-  push:
-    branches: [rymi-blood]
-    paths:
-      - "patches/**"
-      - ".github/mac/beside.sh"
-      - ".github/workflows/mac-beside.yml"
 
 permissions:
   contents: read
@@ -53,7 +47,7 @@ jobs:
       - name: Build
         run: scripts/build-app.sh
       - name: Draw
-        run: .github/mac/beside.sh rust-app/rymi "out/Rymi Blood.app/Contents/MacOS/rymi-blood" out/beside
+        run: .github/mac/beside.sh rust-app/rymi "out/Platelet.app/Contents/MacOS/platelet" out/beside
       - name: Pictures, in the log
         if: always()
         run: .github/mac/pictures.sh out/beside 92

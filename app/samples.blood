@@ -31,13 +31,13 @@ flowchart LR
 
 ```mermaid
 sequenceDiagram
-  participant rymi
+  participant Platelet
   participant Disk
   participant Agent
-  rymi->>Disk: save note
+  Platelet->>Disk: save note
   Agent->>Disk: edit note
-  Disk-->>rymi: changed
-  rymi->>rymi: merge both edits
+  Disk-->>Platelet: changed
+  Platelet->>Platelet: merge both edits
 ```
 "##
 
@@ -62,7 +62,7 @@ if (!res.ok) throw new Error("not saved");
 ```
 
 ```sh
-rymi new --title Ideas "# Ideas" | grep -v '^$'
+platelet new --title Ideas "# Ideas" | grep -v '^$'
 ```
 
 ```

@@ -3,13 +3,13 @@
 #   scripts/look.sh                    # all scenes (SCENES in app/scenes.blood)
 #   scripts/look.sh insert switcher    # just these
 #   scripts/look.sh note -- --keys "3jV" --focus   # extra flags for each run
-# PNGs land in $LOOK_DIR (default /tmp/rymi-blood-look). Each scene starts from a fresh scratch
+# PNGs land in $LOOK_DIR (default /tmp/platelet-look). Each scene starts from a fresh scratch
 # folder (the welcome note), so your own notes are never touched and every look is the same.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # The scenes type built-in Vim keys: your own mappings stay out of them.
 export RUNE_VIM_CONFIG=/dev/null
-out=${LOOK_DIR:-/tmp/rymi-blood-look}
+out=${LOOK_DIR:-/tmp/platelet-look}
 scenes=() extra=()
 while (($#)); do
   if [[ $1 == -- ]]; then shift; extra=("$@"); break; fi
@@ -22,14 +22,14 @@ fi
 mkdir -p "$out"
 scripts/deps.sh
 start=$SECONDS
-blood build app --dev -o "$out/.rymi-blood"
+blood build app --dev -o "$out/.platelet"
 built=$SECONDS
 
 draw() {
   local home log="$out/$1.log"
   home=$(mktemp -d)
   rm -f "$out/$1.png"
-  if RYMI_BLOOD_HOME="$home" "$out/.rymi-blood" --snap "$out/$1.png" --scene "$1" ${extra[@]+"${extra[@]}"} >"$log" 2>&1; then
+  if PLATELET_HOME="$home" "$out/.platelet" --snap "$out/$1.png" --scene "$1" ${extra[@]+"${extra[@]}"} >"$log" 2>&1; then
     echo "$out/$1.png"
   else
     echo "$1 failed:"; tail -5 "$log"

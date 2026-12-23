@@ -2,14 +2,14 @@
 # Checks a packaged app before it ships: the command line answers, and scenes draw headless,
 # against a throwaway data folder. scripts/release.sh runs it before it publishes.
 #
-#   scripts/smoke-app.sh "out/Rymi Blood.app"
+#   scripts/smoke-app.sh "out/Platelet.app"
 set -euo pipefail
 [ "$#" -eq 1 ] || { echo "usage: $0 <app>" >&2; exit 2; }
-exe="$1/Contents/MacOS/rymi-blood"
+exe="$1/Contents/MacOS/platelet"
 [ -x "$exe" ] || { echo "smoke: no executable at $exe" >&2; exit 1; }
-home=$(mktemp -d "${TMPDIR:-/tmp}/rymi-smoke.XXXXXX")
+home=$(mktemp -d "${TMPDIR:-/tmp}/platelet-smoke.XXXXXX")
 trap 'rm -rf "$home"' EXIT
-export RYMI_BLOOD_HOME="$home/data" RUNE_VIM_CONFIG=/dev/null
+export PLATELET_HOME="$home/data" RUNE_VIM_CONFIG=/dev/null
 
 fail() { echo "smoke: $1" >&2; exit 1; }
 version=$("$exe" --version) || fail "--version failed"

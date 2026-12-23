@@ -27,7 +27,7 @@ pub fn display(stem: str, text: str) -> str {
     derived(text) ?? stem.clone()
 }
 
-/// A Markdown file outside the notes folder, as rymi names it: its folder and file name
+/// A Markdown file outside the notes folder, as Platelet names it: its folder and file name
 /// (`rycast/README.md`), since many folders hold a README.
 pub fn of_file(path: str) -> str {
     let name = std.path.file_name(path) ?? path.clone()

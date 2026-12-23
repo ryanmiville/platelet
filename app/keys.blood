@@ -1,4 +1,4 @@
-/// The window's keys. While rymi asks before deleting a note, that question has them all. Else
+/// The window's keys. While Platelet asks before deleting a note, that question has them all. Else
 /// chords (⌘N, ⌘P, ⌘K, ⌘W, ⌘, and the delete shortcut, which Settings can change) come before
 /// what is open, so Vim never sees them, and so does ↵ on a task or a link in Normal mode (check
 /// it, open it, as a click does in Obsidian). Esc hides the window when nothing took it. After

@@ -1,7 +1,7 @@
 /// What the app and the CLI share besides the notes: the note showing and the settings
 /// (appearance, text size, hotkeys, notes folder), in `<data>/prefs.json`. The app writes it on
 /// change; a CLI command run with the app closed reads and writes it too. Every setting changes
-/// through [[Prefs.apply]], whoever asks: the Settings window, `rymi-blood set`.
+/// through [[Prefs.apply]], whoever asks: the Settings window, `platelet set`.
 namespace notes
 
 /// Light, dark, or whatever the system shows.
@@ -50,7 +50,7 @@ pub fn TextSize.scale(t: TextSize) -> f64 {
     match t { .Small => 13.0 / 15.0, .Default => 1.0, .Large => 17.0 / 15.0, .XLarge => 19.0 / 15.0 }
 }
 
-/// One setting changed: what the Settings window and `rymi-blood set` send.
+/// One setting changed: what the Settings window and `platelet set` send.
 @derive(Eq, std.Json)
 @std.Json(tag: "key", rename_all: "kebab-case")
 pub enum Setting {
@@ -76,7 +76,7 @@ pub fn setting_keys() -> str {
     std.text.join(all, ", ")
 }
 
-/// The hotkey a first run gets. rymi's own is ⌥⌘N; this one leaves it alone, so both can run.
+/// The hotkey a first run gets. The Rust rymi's is ⌥⌘N; this one leaves it alone, so both can run.
 pub const DEFAULT_HOTKEY: str = "cmd+alt+b"
 /// How many outside Markdown files ⌘P remembers.
 const RECENT_FILES: u64 = 12
@@ -138,7 +138,7 @@ pub fn Prefs.apply(mut p: Prefs, setting: Setting) -> str needs { std.sys.Fs } f
         }
         .DeleteHotkey(typed) => {
             let c = chord(typed)?
-            if is_built_in(c) { fail .Invalid("$c already does something else in rymi") }
+            if is_built_in(c) { fail .Invalid("$c already does something else in Platelet") }
             p.delete_hotkey = c
             "delete hotkey: ${p.delete_hotkey}"
         }
