@@ -1,0 +1,210 @@
+Nothing painted over a translucent window can bring its background back: a fade of the window's colour
+piles up to opaque, a dark band at the edge of a page. Add a rectangle that takes away what is under it
+by its alpha and leaves its colour at the surface's own opacity.
+
+--- a/ui/gpu/abi.blood
++++ b/ui/gpu/abi.blood
+@@ -202,6 +202,9 @@ pub const QUAD_GLASS_PILL: u32 = 3u32
+ pub const QUAD_GLOW: u32 = 4u32
+ /// Rounded 2-stop linear gradient quad (`fill` -> `second_ink`, `shadow.x > 0.5` vertical, `border.x` + `shadow.y` optional inner rim).
+ pub const QUAD_GRADIENT: u32 = 5u32
++/// A rectangle that covers what is under it by `fill`'s alpha and leaves its colour there at the
++/// opacity in `second_ink.w`. (The X11 and Wayland hosts draw it as a `QUAD_RECT`.)
++pub const QUAD_VEIL: u32 = 6u32
+ /// Base `QuadInst.kind` for user-registered per-material fragment pipelines (`1..=MAX_MATERIALS`).
+ pub const QUAD_MATERIAL_BASE: u32 = 64u32
+ /// Maximum custom per-material fragment pipeline slots (`1..=8`).
+--- a/ui/gpu/paint_rect.blood
++++ b/ui/gpu/paint_rect.blood
+@@ -16,6 +16,9 @@ pub struct PaintRect {
+     pin_y: Pin = .Start
+     border_w: f32 = 0.0
+     border_color: Color = Color.clear()
++    /// How opaque the surface is that the fill brings back. Under 1, over a translucent window, the
++    /// fill's alpha says how much of what is there it takes away, not how much it adds.
++    surface: f32 = 1.0
+ }
+ 
+ @budget(max_heap_allocs: 0)
+@@ -48,7 +51,7 @@ fn normalized_border(p: PaintRect) -> (f32, Color) {
+ 
+ @budget(max_heap_allocs: 0)
+ fn PaintRect.valid(p: PaintRect) -> bool {
+-    p.radius >= 0.0 && p.radius <= PAINT_HALF_MAX && paint_bounds_ok(p.at)
++    p.surface >= 0.0 && p.surface <= 1.0 && p.radius >= 0.0 && p.radius <= PAINT_HALF_MAX && paint_bounds_ok(p.at)
+         && paint_color_ok(p.fill, 1.0) && paint_color_ok(p.border_color, 1.0)
+ }
+ 
+@@ -82,7 +85,11 @@ fn emit_paint_rect(p: ui.PaintRect, i: u64, s: ui.engine.Shown, own_clip: bool,
+     // current band instead of bumping subsequent text runs past band 0.
+     let flags = quad_band_flags(mut bands, s.style[i].overlay, rect, clip, !own_clip)
+         | (if own_clip { ui.engine.QUAD_FIELD_MARK } else { 0u32 })
+-    let q = quad(rect, clip, QUAD_RECT, flags, p.radius, border_w, p.fill, border_col, 0.0, 0.0, 0.0, alpha)
++    let q = if p.surface < 1.0 {
++        quad(rect, clip, QUAD_VEIL, flags, p.radius, 0.0, p.fill, ui.Color { a: p.surface, ..ui.Color.clear() }, 0.0, 0.0, 0.0, 1.0)
++    } else {
++        quad(rect, clip, QUAD_RECT, flags, p.radius, border_w, p.fill, border_col, 0.0, 0.0, 0.0, alpha)
++    }
+     fb.quads.push(apply_quad_clip(q, clip, clip_r, mut fb))
+ }
+ 
+--- a/ui/mac/metal_mac.m
++++ b/ui/mac/metal_mac.m
+@@ -101,6 +101,7 @@ _Static_assert(MAX_CLIPS == UI_CLIP_CAP, "MAX_CLIPS must match ui_clips.h UI_CLI
+ // Overlay quads flagged QUAD_FROST that get a frosted backdrop in one frame; the rest draw unfrosted.
+ #define MAX_FROSTED      8
+ #define QUAD_FROST       16u
++#define QUAD_VEIL        6u
+ 
+ typedef struct {
+     uint64_t key;
+@@ -307,7 +308,7 @@ typedef struct {
+ } UiLastFrame;
+ 
+ typedef enum {
+-    PIPE_QUAD, PIPE_TRI, PIPE_GLYPH, PIPE_ICON, PIPE_STROKE, PIPE_IMAGE, PIPE_BLUR, PIPE_FROST, PIPE_COUNT
++    PIPE_QUAD, PIPE_TRI, PIPE_GLYPH, PIPE_ICON, PIPE_STROKE, PIPE_IMAGE, PIPE_BLUR, PIPE_FROST, PIPE_VEIL, PIPE_COUNT
+ } UiPipeline;
+ 
+ // One retained snapshot per encode: a frame never mixes a reloaded shader with an old one.
+@@ -538,7 +539,7 @@ struct UiMetal {
+     atomic_bool                has_icon_ready_cb;
+ 
+     // Async serial-queue shader reloader: compiles off the render thread and swaps
+-    // the library and all eight pipelines atomically under pso_mu. Errors keep the live set.
++    // the library and all nine pipelines atomically under pso_mu. Errors keep the live set.
+     pthread_mutex_t            pso_mu;
+     bool                       pso_mu_init;
+     dispatch_queue_t           shader_reload_q;
+@@ -4735,6 +4736,7 @@ static bool build_pipeline(UiMetalPipelines *p, UiPipeline pass, char *diag, siz
+         [PIPE_IMAGE]  = { @"image_vs", @"image_fs" },
+         [PIPE_BLUR]   = { @"vs_fullscreen", @"fs_blur" },
+         [PIPE_FROST]  = { @"vs_frosted", @"fs_frosted" },
++        [PIPE_VEIL]   = { @"quad_vs", @"quad_fs" },
+     };
+     MTLRenderPipelineDescriptor *pd = [MTLRenderPipelineDescriptor new];
+     pd.vertexFunction = [p->library newFunctionWithName:names[pass][0]];
+@@ -4748,11 +4750,13 @@ static bool build_pipeline(UiMetalPipelines *p, UiPipeline pass, char *diag, siz
+     color.pixelFormat = MTLPixelFormatBGRA8Unorm_sRGB;
+     if (pass != PIPE_BLUR) {
+         // Premultiplied source-over except for the dual-source mask of vibrancy
+-        // quads (punch a hole) and the alpha of a frosted composite.
+-        MTLBlendFactor dst = pass == PIPE_QUAD ? MTLBlendFactorOneMinusSource1Alpha : MTLBlendFactorOneMinusSourceAlpha;
++        // quads (punch a hole), the alpha of a frosted composite, and a veil, which covers by its
++        // alpha and leaves its colour at the opacity set with setBlendColor.
++        MTLBlendFactor dst = pass == PIPE_QUAD || pass == PIPE_VEIL ? MTLBlendFactorOneMinusSource1Alpha : MTLBlendFactorOneMinusSourceAlpha;
+         color.blendingEnabled = YES;
+-        color.sourceRGBBlendFactor = MTLBlendFactorOne;
+-        color.sourceAlphaBlendFactor = pass == PIPE_FROST ? MTLBlendFactorSource1Alpha : MTLBlendFactorOne;
++        color.sourceRGBBlendFactor = pass == PIPE_VEIL ? MTLBlendFactorBlendAlpha : MTLBlendFactorOne;
++        color.sourceAlphaBlendFactor = pass == PIPE_FROST ? MTLBlendFactorSource1Alpha
++            : pass == PIPE_VEIL ? MTLBlendFactorBlendAlpha : MTLBlendFactorOne;
+         color.destinationRGBBlendFactor = dst;
+         color.destinationAlphaBlendFactor = dst;
+     }
+@@ -4786,7 +4790,7 @@ static bool open_ui_pipelines(UiMetal *m, char *diag, size_t cap) {
+     return p->library && build_pipeline(p, PIPE_QUAD, diag, cap);
+ }
+ 
+-// Reload validates all eight stages, including effects the current window hasn't used.
++// Reload validates all nine stages, including effects the current window hasn't used.
+ static bool build_ui_pipelines(id<MTLDevice> dev, const char *src, size_t len,
+                                UiMetalPipelines *out, char *diag, size_t cap) {
+     out->library = source_library(dev, src, len, diag, cap);
+@@ -4797,7 +4801,13 @@ static bool build_ui_pipelines(id<MTLDevice> dev, const char *src, size_t len,
+     return true;
+ }
+ 
++static bool any_veil(const QuadInst *quads, uint32_t start, uint32_t count) {
++    for (uint32_t i = start; i < start + count; i++) if (quads[i].kind == QUAD_VEIL) return true;
++    return false;
++}
++
+ static bool frame_pipelines(UiMetal *m, const UiLastFrame *f, bool frost, UiMetalPipelines *out) {
++    const QuadInst *quads = m->slots[f->ri].quads.items;
+     const bool needed[PIPE_COUNT] = {
+         [PIPE_TRI] = f->base_t_count || f->ov_t_count,
+         [PIPE_GLYPH] = f->base_g_count || f->ov_g_count,
+@@ -4807,6 +4817,7 @@ static bool frame_pipelines(UiMetal *m, const UiLastFrame *f, bool frost, UiMeta
+         [PIPE_IMAGE] = f->base_i_count || f->ov_i_count,
+         [PIPE_BLUR] = frost,
+         [PIPE_FROST] = frost,
++        [PIPE_VEIL] = quads && (any_veil(quads, 0u, f->base_q_end) || any_veil(quads, f->ov_q_start, f->ov_q_count)),
+     };
+     pthread_mutex_lock(&m->pso_mu);
+     *out = m->pipelines;
+@@ -4996,6 +5007,14 @@ static inline uint32_t quad_material_slot(uint32_t kind) {
+     return 0u;
+ }
+ 
++static id<MTLRenderPipelineState> quad_pipeline(
++    const QuadInst *q, id<MTLRenderPipelineState> default_pso, id<MTLRenderPipelineState> veil_pso, const UiMaterialPipelines *mats
++) {
++    if (q->kind == QUAD_VEIL && veil_pso) return veil_pso;
++    uint32_t slot = mats && mats->any ? quad_material_slot(q->kind) : 0u;
++    return slot > 0u && mats->state[slot - 1u] ? mats->state[slot - 1u] : default_pso;
++}
++
+ static void draw_quads_range(
+     id<MTLRenderCommandEncoder> enc,
+     const QuadInst *quads,
+@@ -5003,6 +5022,7 @@ static void draw_quads_range(
+     id<MTLBuffer> clip_buf,
+     const FrameUniforms *u,
+     id<MTLRenderPipelineState> default_pso,
++    id<MTLRenderPipelineState> veil_pso,
+     const UiMaterialPipelines *mats,
+     uint32_t start,
+     uint32_t count
+@@ -5013,28 +5033,23 @@ static void draw_quads_range(
+     [enc setFragmentBuffer:quad_buf offset:0 atIndex:0];
+     [enc setFragmentBytes:u length:sizeof(*u) atIndex:1];
+     [enc setFragmentBuffer:clip_buf offset:0 atIndex:2];
+-    if (!mats || !mats->any) {
+-        [enc setRenderPipelineState:default_pso];
+-        [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:6 instanceCount:count baseInstance:start];
+-        return;
+-    }
+     id<MTLRenderPipelineState> bound = nil;
+     uint32_t run_start = start;
+     uint32_t limit = start + count;
+     while (run_start < limit) {
+-        uint32_t s0 = quad_material_slot(quads[run_start].kind);
+-        id<MTLRenderPipelineState> pso = (s0 > 0u && mats->state[s0 - 1u]) ? mats->state[s0 - 1u] : default_pso;
++        id<MTLRenderPipelineState> pso = quad_pipeline(&quads[run_start], default_pso, veil_pso, mats);
+         uint32_t run_end = run_start + 1u;
+         while (run_end < limit) {
+-            uint32_t sn = quad_material_slot(quads[run_end].kind);
+-            id<MTLRenderPipelineState> npso = (sn > 0u && mats->state[sn - 1u]) ? mats->state[sn - 1u] : default_pso;
+-            if (npso != pso) break;
++            if (quad_pipeline(&quads[run_end], default_pso, veil_pso, mats) != pso) break;
++            // Veils of one opacity go together.
++            if (pso == veil_pso && quads[run_end].second_ink[3] != quads[run_start].second_ink[3]) break;
+             run_end++;
+         }
+         if (pso != bound) {
+             [enc setRenderPipelineState:pso];
+             bound = pso;
+         }
++        if (pso == veil_pso) [enc setBlendColorRed:0 green:0 blue:0 alpha:(float)quads[run_start].second_ink[3]];
+         [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:6 instanceCount:run_end - run_start baseInstance:run_start];
+         run_start = run_end;
+     }
+@@ -5441,7 +5456,7 @@ static void draw_layer(
+     const ImageInst *idst = slot->images.items;
+     const StrokeInst *sdst = slot->strokes.items;
+     if (max_band == 0u) {
+-        draw_quads_range(enc, qdst, slot->quads.buffer, slot->clips.buffer, u, psos->state[PIPE_QUAD], mats, q_start, q_count);
++        draw_quads_range(enc, qdst, slot->quads.buffer, slot->clips.buffer, u, psos->state[PIPE_QUAD], psos->state[PIPE_VEIL], mats, q_start, q_count);
+         draw_tris(m, psos->state[PIPE_TRI], enc, ri, t_start, t_count, u);
+         draw_images(m, psos->state[PIPE_IMAGE], enc, slot->images.buffer, idst, i_start, i_count, slot->clips.buffer, u);
+         draw_strokes(m, psos->state[PIPE_STROKE], enc, ri, s_start, s_count, u);
+@@ -5457,7 +5472,7 @@ static void draw_layer(
+         if (qi < qe) {
+             uint32_t q_end = ui_quad_band_end(qdst, qi, qe, b);
+             if (q_end > qi) {
+-                draw_quads_range(enc, qdst, slot->quads.buffer, slot->clips.buffer, u, psos->state[PIPE_QUAD], mats, qi, q_end - qi);
++                draw_quads_range(enc, qdst, slot->quads.buffer, slot->clips.buffer, u, psos->state[PIPE_QUAD], psos->state[PIPE_VEIL], mats, qi, q_end - qi);
+                 qi = q_end;
+             }
+         }

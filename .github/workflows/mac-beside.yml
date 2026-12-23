@@ -15,6 +15,9 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: beside
+
 env:
   # The last commit of the Rust app.
   RUST_APP: 0bb9126

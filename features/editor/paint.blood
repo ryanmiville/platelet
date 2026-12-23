@@ -53,8 +53,8 @@ priv fn Brush.veil<Msg>(b: Brush, w: f32, mut v: ui.View<Msg>) {
     let y: f32 = 0.0
     while y < look.EDGE {
         let c = y + 0.5
-        if c < b.over { let _ = v.paint_rect(.{ at: ui.Rect.new(0.0, y, w, 1.0), fill: b.p.veil(c / b.over) }) }
-        if c < b.under { let _ = v.paint_rect(.{ at: ui.Rect.new(0.0, b.h - y - 1.0, w, 1.0), fill: b.p.veil(c / b.under) }) }
+        if c < b.over { let _ = v.paint_rect(.{ at: ui.Rect.new(0.0, y, w, 1.0), fill: b.p.veil(c / b.over), surface: b.p.background.a }) }
+        if c < b.under { let _ = v.paint_rect(.{ at: ui.Rect.new(0.0, b.h - y - 1.0, w, 1.0), fill: b.p.veil(c / b.under), surface: b.p.background.a }) }
         y += 1.0
     }
 }
