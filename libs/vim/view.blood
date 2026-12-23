@@ -1,0 +1,46 @@
+/// What scrolling and screen-line commands need from the view drawing the text. The engine
+/// knows lines of text, not where they are drawn, so `<C-d>`, `zz`, `H` or `gj` stop at a
+/// [[ViewRequest]] until the view answers with a [[ViewRow]]. Keys typed meanwhile wait their
+/// turn.
+namespace vim
+
+/// A place in the view.
+@derive(Copy, Eq, Show)
+pub enum Place { Top, Middle, Bottom }
+
+/// How far a scroll that carries the cursor goes.
+@derive(Copy, Eq, Show)
+pub enum ScrollBy {
+    /// `<C-d>`, `<C-u>`: half the view, or the count's rows.
+    Half { rows: Option<u64> }
+    /// `<C-f>`, `<C-b>`: this many views, less two rows each.
+    Pages { n: u64 }
+}
+
+/// What the view should do or find before the waiting command runs.
+@derive(Copy, Eq, Show)
+pub enum ViewRequest {
+    /// Scroll, and answer with the row as far from the cursor's as the scroll goes.
+    Scroll { by: ScrollBy, down: bool }
+    /// `<C-e>`, `<C-y>`: scroll by rows, and answer with the cursor's row, or the nearest one
+    /// still showing.
+    Nudge { rows: u64, down: bool }
+    /// `zt`, `zz`, `zb`: scroll the row holding this byte to a place. The answer isn't read.
+    Place { at: Place, byte: u64 }
+    /// `H`, `M`, `L`: answer with the row there, `count - 1` rows in from the edge.
+    Edge { at: Place, count: u64 }
+    /// `gj`, `gk`: answer with the row this many rows away (the cursor's own when there's none).
+    Rows { count: u64, down: bool }
+    /// `g0`, `g$`: answer with the cursor's row.
+    Row
+}
+
+/// A row on screen (a wrapped line has several), as bytes of the text.
+@derive(Copy, Eq, Show)
+pub struct ViewRow {
+    /// Where the row the cursor was on starts.
+    pub from: u64
+    /// The row asked for: up to the next row's start, or to the end of its line. Empty only when
+    /// the line is.
+    pub row: vim.text.Range
+}

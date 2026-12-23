@@ -1,0 +1,79 @@
+name: Mac
+
+# Builds and looks at the app on a real Mac: bundles it, runs its command line, draws every scene
+# headless, then opens it and drives its window (.github/mac/tour.sh). The pictures and the app
+# are the run's artifacts. Publishes nothing.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      # What a Mac does differently; for the rest, run it by hand.
+      - "app/desk.blood"
+      - "app/frame.blood"
+      - "app/hotkey.blood"
+      - "app/main.blood"
+      - "app/view.blood"
+      - "patches/**"
+      - "packaging/**"
+      - "scripts/build-app.sh"
+      - "scripts/release.sh"
+      - "scripts/smoke-app.sh"
+      - "scripts/deps.sh"
+      - ".github/mac/**"
+      - ".github/workflows/mac.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  look:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/mac/blood
+      - name: Build
+        run: scripts/build-app.sh
+      - name: Check
+        run: |
+          scripts/smoke-app.sh "out/Rymi Blood.app"
+          otool -L "out/Rymi Blood.app/Contents/MacOS/rymi-blood"
+          vtool -show-build "out/Rymi Blood.app/Contents/MacOS/rymi-blood"
+      - name: Scenes
+        run: |
+          mkdir -p out/pictures/scenes
+          for scene in note agent insert visual table-off code diagram image switcher palette delete light settings settings-light large-text; do
+            RYMI_BLOOD_HOME=$(mktemp -d) RUNE_VIM_CONFIG=/dev/null "out/Rymi Blood.app/Contents/MacOS/rymi-blood" \
+              --snap "out/pictures/scenes/$scene.png" --scene "$scene" --focus || echo "::warning::$scene drew nothing"
+          done
+      - name: Tour
+        run: |
+          RYMI_CLI_DIR=$PWD/out/bin scripts/build-app.sh --install
+          "out/bin/rymi-blood" quit; sleep 1; rm -rf "$HOME/Library/Application Support/rymi-blood"
+          .github/mac/tour.sh out/pictures/tour "/Applications/Rymi Blood.app"
+      - name: Package
+        if: always()
+        run: RYMI_DRY_RUN=1 scripts/release.sh
+      # For who can read a run's log and not its artifacts: .github/mac/pictures.py takes them out.
+      - name: Pictures, in the log
+        if: always()
+        run: .github/mac/pictures.sh out/pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: out/pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: app
+          path: |
+            out/rymi-blood.zip
+            out/rymi-blood.rb

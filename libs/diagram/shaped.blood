@@ -1,0 +1,230 @@
+/// A node of any shape, drawn with its label.
+///
+/// After Rune's `rune-mermaid/src/canvas/shape.rs`. What is a round box or a circle is a card, whose
+/// edge is one smooth line; the rest are filled outlines.
+namespace diagram.shape
+
+/// What a node is painted with.
+@derive(Copy)
+pub struct Coat {
+    pub fill: diagram.Ink = .Node
+    pub edge: diagram.Ink = .Border
+    pub text: diagram.Ink = .Text
+    /// How thick its outline is.
+    pub width: f32 = 1.0
+    /// How round a plain box's corners are.
+    pub radius: f32 = 3.0
+}
+
+/// Draws `s` in the box `r` around its label.
+pub fn diagram.Canvas.shape(mut c: diagram.Canvas, s: Shape, r: diagram.Rect, label: diagram.Words, of: diagram.Type, coat: Coat) {
+    let (x0, y0, x1, y1) = (r.x0, r.y0, r.x1, r.y1)
+    let mid = r.mid()
+    let edge = diagram.pen(coat.edge, coat.width)
+    let at = mid
+    match s {
+        .Text => {}
+        .Rect | .Round | .Stadium | .Circle | .TaggedRect | .Subroutine | .LinedRect | .DividedRect | .WindowPane | .DoubleCircle | .CrossedCircle | .FramedCircle | .FilledCircle | .SmallCircle | .Fork | .StackedRect => {
+            at = c.boxed(s, r, coat)
+        }
+        .BraceLeft | .BraceRight | .Braces => {
+            let pen = diagram.pen(coat.edge, 1.25)
+            if !(s is .BraceRight) { c.brace(x0 + 6.0, y0 + 2.0, y1 - 2.0, -1.0, pen) }
+            if !(s is .BraceLeft) { c.brace(x1 - 6.0, y0 + 2.0, y1 - 2.0, 1.0, pen) }
+            at.x += if s is .BraceLeft { 3.0 } else if s is .BraceRight { -3.0 } else { 0.0 }
+        }
+        .Hourglass => {
+            let (left, right) = (mid.x - GLYPH / 2.0, mid.x + GLYPH / 2.0)
+            let waist = diagram.pt(mid.x, y0 + GLYPH / 2.0)
+            c.polygon([diagram.pt(left, y0), diagram.pt(right, y0), waist], .Some(coat.fill), edge)
+            c.polygon([waist, diagram.pt(right, y0 + GLYPH), diagram.pt(left, y0 + GLYPH)], .Some(coat.fill), edge)
+            at.y = y0 + GLYPH + 6.0 + label.h / 2.0
+        }
+        .Bolt => {
+            let (x, g) = (mid.x - GLYPH / 2.0, GLYPH)
+            c.star(diagram.pt(x + 0.485 * g, y0 + 0.49 * g), points([x + 0.6 * g, y0, x + 0.15 * g, y0 + 0.58 * g, x + 0.45 * g, y0 + 0.58 * g, x + 0.35 * g, y0 + g, x + 0.85 * g, y0 + 0.4 * g, x + 0.55 * g, y0 + 0.4 * g, x + 0.75 * g, y0]), .Some(coat.fill), .Some(edge))
+            at.y = y0 + g + 6.0 + label.h / 2.0
+        }
+        .Cylinder | .LinedCylinder => {
+            let (deep, half) = (rim(r.w()), r.w() / 2.0)
+            c.star(mid, s.outline(r, 0.0), .Some(coat.fill), .None)
+            c.line(diagram.pt(x0, y0 + deep), diagram.pt(x0, y1 - deep), edge)
+            c.line(diagram.pt(x1, y0 + deep), diagram.pt(x1, y1 - deep), edge)
+            c.arc_line(diagram.pt(mid.x, y1 - deep), half, deep, 0.0, 2, edge)
+            // The open end is a shade off the side, so that the shape reads without a heavy rim.
+            let top = diagram.pt(mid.x, y0 + deep)
+            c.lid(top, half, deep, coat)
+            at.y += deep / 2.0
+            if s is .LinedCylinder {
+                c.arc_line(diagram.pt(mid.x, top.y + LINED), half, deep, 0.0, 2, edge)
+                at.y += LINED / 2.0
+            }
+        }
+        .HCylinder => {
+            let half = r.h() / 2.0
+            c.star(mid, s.outline(r, 0.0), .Some(coat.fill), .None)
+            c.line(diagram.pt(x0 + 8.0, y0), diagram.pt(x1 - 8.0, y0), edge)
+            c.line(diagram.pt(x0 + 8.0, y1), diagram.pt(x1 - 8.0, y1), edge)
+            c.arc_line(diagram.pt(x0 + 8.0, mid.y), 8.0, half, 90.0, 2, edge)
+            let end = diagram.pt(x1 - 8.0, mid.y)
+            c.lid(end, 8.0, half, coat)
+            at.x -= 4.0
+        }
+        .Note => {
+            c.polygon(s.outline(r, 0.0), .Some(.Note), edge)
+            c.path([diagram.pt(x1 - 10.0, y0), diagram.pt(x1 - 10.0, y0 + 10.0), diagram.pt(x1, y0 + 10.0)], false, edge)
+        }
+        .Document | .LinedDocument | .TaggedDocument => {
+            c.sheet(r, coat.fill, edge)
+            at.y -= 3.0
+            if s is .LinedDocument {
+                c.line(diagram.pt(x0 + 8.0, y0), diagram.pt(x0 + 8.0, y1 - 6.0), edge)
+                at.x += 4.0
+            }
+            if s is .TaggedDocument { c.line(diagram.pt(x1 - 14.0, y1 - 4.0), diagram.pt(x1, y1 - 16.0), edge) }
+        }
+        .Documents => {
+            for back in [2.0f32, 1.0, 0.0] { c.sheet(behind(r, back), coat.fill, edge) }
+            at = diagram.pt(mid.x - STACK, mid.y + STACK - 3.0)
+        }
+        .Flag | .BowRect => {
+            // Between two like edges: its top and bottom, or its left and right.
+            let p = s.outline(r, 0.0)
+            let half = p.len() / 2
+            let other = p[half..].to_vec()
+            other.reverse()
+            c.band(p[..half].to_vec(), other, coat.fill)
+            c.path(p, true, edge)
+        }
+        _ => {
+            c.polygon(s.outline(r, coat.radius), .Some(coat.fill), edge)
+            match s {
+                .SlopedRect => at.y += 6.0
+                .CurvedTrapezoid => at.x -= r.h() / 8.0
+                .Delay => at.x -= r.h() / 6.0
+                .Card => at.x += 4.0
+                .Triangle => at.y = y0 + 0.68 * r.h()
+                .FlippedTriangle => at.y = y0 + 0.32 * r.h()
+                _ => {}
+            }
+        }
+    }
+    if !s.mute() { c.words_at(label, at.x, at.y, of, coat.text) }
+}
+
+/// The shapes that are a box or a circle with something in it. Says where the label's middle goes.
+priv fn diagram.Canvas.boxed(mut c: diagram.Canvas, s: Shape, r: diagram.Rect, coat: Coat) -> diagram.Pt {
+    let (x0, y0, x1, y1) = (r.x0, r.y0, r.x1, r.y1)
+    let (mid, at) = (r.mid(), r.mid())
+    let edge = diagram.pen(coat.edge, coat.width)
+    // Markers are drawn in the lines' colour.
+    let strong = diagram.pen(.Muted, 1.5)
+    let radius: f32 = match s {
+        .Rect => coat.radius
+        .Round => 10.0
+        .Fork => 2.0
+        .TaggedRect | .Subroutine | .LinedRect | .DividedRect | .WindowPane => 3.0
+        .StackedRect => 0.0
+        _ => r.h() / 2.0
+    }
+    if s is .StackedRect {
+        for back in [2.0f32, 1.0, 0.0] {
+            let b = behind(r, back)
+            c.card(b.x0, b.y0, b.w(), b.h(), 0.0, .Some(coat.fill), .Some(edge))
+        }
+        return diagram.pt(mid.x - STACK, mid.y + STACK)
+    }
+    if s is .FilledCircle | .SmallCircle | .Fork {
+        let start = s is .SmallCircle
+        c.card(x0, y0, r.w(), r.h(), radius, .Some(if start { coat.fill } else { .Muted }), if start { .Some(edge) } else { .None })
+        return at
+    }
+    c.card(x0, y0, r.w(), r.h(), radius, .Some(coat.fill), .Some(if s is .FramedCircle { strong } else { edge }))
+    match s {
+        .FramedCircle => c.circle(mid, 5.5, .Some(.Muted), .None)
+        .DoubleCircle => c.circle(mid, r.w() / 2.0 - 5.0, .None, .Some(edge))
+        .CrossedCircle => {
+            let k = r.w() / 2.0 * 0.707_106_8
+            c.line(diagram.pt(mid.x - k, mid.y - k), diagram.pt(mid.x + k, mid.y + k), edge)
+            c.line(diagram.pt(mid.x - k, mid.y + k), diagram.pt(mid.x + k, mid.y - k), edge)
+        }
+        .Subroutine => {
+            c.line(diagram.pt(x0 + 8.0, y0), diagram.pt(x0 + 8.0, y1), edge)
+            c.line(diagram.pt(x1 - 8.0, y0), diagram.pt(x1 - 8.0, y1), edge)
+        }
+        .LinedRect => {
+            c.line(diagram.pt(x0 + 8.0, y0), diagram.pt(x0 + 8.0, y1), edge)
+            at.x += 4.0
+        }
+        .DividedRect => {
+            c.line(diagram.pt(x0, y0 + 10.0), diagram.pt(x1, y0 + 10.0), edge)
+            at.y += 5.0
+        }
+        .WindowPane => {
+            c.line(diagram.pt(x0 + 10.0, y0), diagram.pt(x0 + 10.0, y1), edge)
+            c.line(diagram.pt(x0, y0 + 10.0), diagram.pt(x1, y0 + 10.0), edge)
+            at = diagram.pt(at.x + 5.0, at.y + 5.0)
+        }
+        .TaggedRect => c.line(diagram.pt(x1 - 12.0, y1), diagram.pt(x1, y1 - 12.0), edge)
+        _ => {}
+    }
+    at
+}
+
+/// A cylinder's open end. Its rim is as much off it as the border is off the page.
+priv fn diagram.Canvas.lid(mut c: diagram.Canvas, at: diagram.Pt, rx: f32, ry: f32, coat: Coat) {
+    let around = diagram.ellipse(at, rx, ry)
+    for ink in [coat.fill, diagram.Ink.Faint { alpha: 0.06 }] { c.fan(at, around, true, ink) }
+    c.arc_line(at, rx, ry, 0.0, 4, diagram.pen(coat.edge, coat.width))
+    if coat.edge is .Border { c.arc_line(at, rx, ry, 0.0, 4, .{ ink: .Faint { alpha: 0.05 }, width: coat.width, cut: true }) }
+}
+
+/// The copy `back` places behind the front one of a stack.
+priv fn behind(r: diagram.Rect, back: f32) -> diagram.Rect {
+    let (f, by) = (front(r), back * STACK)
+    diagram.Rect { x0: f.x0 + by, y0: f.y0 - by, x1: f.x1 + by, y1: f.y1 - by }
+}
+
+/// A sheet of paper, its bottom edge a wave.
+priv fn diagram.Canvas.sheet(mut c: diagram.Canvas, r: diagram.Rect, fill: diagram.Ink, edge: diagram.Pen) {
+    let p = paper(r)
+    let wave = p[2..].to_vec()
+    let top: Vec<diagram.Pt> = [diagram.pt(q.x, r.y0) for q in wave]
+    c.band(top, wave, fill)
+    c.path(p, true, edge)
+}
+
+/// A curly brace down the line `x`, its point toward `side` (-1 left, 1 right).
+priv fn diagram.Canvas.brace(mut c: diagram.Canvas, x: f32, y0: f32, y1: f32, side: f32, pen: diagram.Pen) {
+    let (by, mid) = (6.0 * side, (y0 + y1) / 2.0)
+    let p = bend(diagram.pt(x - by, y0), diagram.pt(x, y0), diagram.pt(x, y0 + 6.0))
+    p.append_copy(bend(diagram.pt(x, mid - 6.0), diagram.pt(x, mid), diagram.pt(x + by, mid)))
+    p.append_copy(bend(diagram.pt(x + by, mid), diagram.pt(x, mid), diagram.pt(x, mid + 6.0)))
+    p.append_copy(bend(diagram.pt(x, y1 - 6.0), diagram.pt(x, y1), diagram.pt(x - by, y1)))
+    c.path(p, false, pen)
+}
+
+/// `quarters` of an ellipse clockwise from `from` degrees (0 is at its right), as smooth curves.
+pub fn diagram.Canvas.arc_line(mut c: diagram.Canvas, mid: diagram.Pt, rx: f32, ry: f32, from: f32, quarters: u64, pen: diagram.Pen) {
+    // How long a quarter's handles are, for a radius of one.
+    let k: f32 = 0.552_284_8
+    let ends = diagram.arc(mid, rx, ry, from, from + 90.0 * quarters.to_f32(), quarters)
+    for i in 0..quarters {
+        let (sin, cos) = std.f32.sin_cos((from + 90.0 * i.to_f32()) * std.f32.PI / 180.0)
+        let (p, q) = (ends[i], ends[i + 1])
+        c.curve(p, diagram.pt(p.x - rx * sin * k, p.y + ry * cos * k), diagram.pt(q.x + rx * cos * k, q.y + ry * sin * k), q, pen)
+    }
+}
+
+/// A filled outline whose middle sees all of it.
+pub fn diagram.Canvas.polygon(mut c: diagram.Canvas, points: [diagram.Pt], fill: Option<diagram.Ink>, edge: diagram.Pen) {
+    let mid = diagram.Pt {}
+    for p in points { mid = diagram.pt(mid.x + p.x / points.len().to_f32(), mid.y + p.y / points.len().to_f32()) }
+    c.star(mid, points, fill, .Some(edge))
+}
+
+/// The same, seen from `hub`.
+fn diagram.Canvas.star(mut c: diagram.Canvas, hub: diagram.Pt, points: [diagram.Pt], fill: Option<diagram.Ink>, edge: Option<diagram.Pen>) {
+    if fill is .Some(ink) { c.fan(hub, points, true, ink) }
+    if edge is .Some(pen) { c.path(points, true, pen) }
+}

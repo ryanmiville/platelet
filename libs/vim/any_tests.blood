@@ -1,0 +1,199 @@
+/// Whatever is typed on whatever text, with a view, mappings and other programs' edits in between:
+/// nothing traps, every position stays on a character, and undo and redo walk the same texts.
+namespace vim.any_tests
+
+/// Texts mix what the commands look for: words, brackets, quotes, numbers, blanks, and characters
+/// of one to four bytes, some of which change length with their case.
+const PIECES: [str; 40] = [
+    "a", " ", "\n", "é", "word", "(", ")", "\"", "'", "\\", "\t", "12", "-7", "0x1f", ".", "! ", "日本", "👍", "e\u{301}", "ß",
+    "İ", "ŉ", "\u{a0}", "[", "]", "{", "}", "<", ">", "`", "_", "\r", "  ", "\n\n", "\n  ", "99", "/", "%", "ǅ", "K"
+]
+
+/// Every key a command starts or goes on with. The digits are few, so counts stay small.
+const TYPED: str = "aiu.xdhjklwbeoIAOrRsScCDpPyYvVJgGzZmnNfFtTqQHLMWBEXKU0123^$$_-+|;,*#%(){}[]<>'`\"/?~=&:@! é\u{301}日👍"
+
+const PRESSED: [vim.Key; 40] = [
+    .Esc, .Enter, .Backspace, .Delete, .Tab, .Left, .Right, .Up, .Down, .Home, .End, .PageUp, .PageDown, .AltLeft, .AltRight,
+    .AltUp, .AltDown, .AltBackspace, .AltDelete, .CmdLeft, .CmdRight, .CmdUp, .CmdDown, .CmdBackspace, .Ctrl('r'), .Ctrl('a'),
+    .Ctrl('x'), .Ctrl('w'), .Ctrl('u'), .Ctrl('d'), .Ctrl('f'), .Ctrl('b'), .Ctrl('e'), .Ctrl('y'), .Ctrl('h'), .Ctrl('c'),
+    .Ctrl('o'), .Ctrl('v'), .Ctrl('m'), .Ctrl('n')
+]
+
+const KEYMAP: str = """
+    [keys]
+    gl = "$$"
+    Q = "xixy<Esc>"
+    [keys.visual]
+    w = "e"
+    [keys.operator]
+    w = "iw"
+    [keys.insert]
+    jk = "<Esc>"
+    jjj = "é<BS>"
+    """
+
+priv fn any_text(mut t: std.Tape, most: u64) -> str {
+    let s = ""
+    for _ in 0..t.pick(most) { s.push(PIECES[t.pick(PIECES.len())]) }
+    s
+}
+
+/// A character boundary of `s`.
+priv fn any_place(mut t: std.Tape, s: str) -> u64 { s.floor_char_boundary(t.pick(s.len() + 1)) }
+
+priv fn any_key(mut t: std.Tape) -> vim.Key {
+    if t.pick(4) == 3 { return PRESSED[t.pick(PRESSED.len())] }
+    .Char(std.text.decode_char(TYPED, any_place(mut t, TYPED[..TYPED.len() - 4])).c)
+}
+
+priv fn any_edits(mut t: std.Tape, s: str) -> Vec<vim.Edit> {
+    let out: Vec<vim.Edit> = []
+    let from: u64 = 0
+    for _ in 0..t.pick(4) {
+        let at = from + any_place(mut t, s[from..])
+        let del = any_place(mut t, s[at..])
+        out.push(.{ at, del, ins: any_text(mut t, 3) })
+        from = at + del
+    }
+    out
+}
+
+/// A row as a view may answer with: the cursor's row starts at or before it, and the row asked for
+/// is part of one line.
+priv fn any_row(mut t: std.Tape, v: vim.Engine) -> Option<vim.ViewRow> {
+    if t.pick(5) == 4 { return .None }
+    let start = vim.text.line_start(v.text, v.cursor)
+    let from = start + any_place(mut t, v.text[start..v.cursor])
+    let asked = if v.view_request() is .Some(.Row) { vim.text.line_of(v.text, v.cursor) } else { t.pick(vim.text.line_count(v.text)) }
+    let line = vim.text.line_range(v.text, asked)
+    let a = line.from + any_place(mut t, v.text[line.from..vim.text.last_char(v.text, line.from)])
+    let rest = vim.text.next_char(v.text, a)
+    let b = if line.is_empty() { a } else { rest + any_place(mut t, v.text[rest..line.to]) }
+    .Some(.{ from, row: .{ from: a, to: b } })
+}
+
+priv fn on_character(s: str, pos: u64) -> bool { pos <= s.len() && s.is_char_boundary(pos) }
+
+priv fn is_sound(v: vim.Engine) -> bool {
+    let s: view str = v.text
+    if !on_character(s, v.cursor) || !on_character(s, v.anchor() ?? 0) { return false }
+    let r = v.selection()
+    if r.from > r.to || !on_character(s, r.from) || !on_character(s, r.to) { return false }
+    if v.yanked is .Some(y) && (y.range.from > y.range.to || !on_character(s, y.range.from) || !on_character(s, y.range.to)) {
+        return false
+    }
+    // Normal mode's cursor is on a character, or on an empty line.
+    !(v.mode is .Normal) || v.cursor == vim.text.clamp_normal(s, v.cursor)
+}
+
+priv fn any_vim(mut t: std.Tape) -> vim.Vim {
+    let v = vim.Vim.new(any_text(mut t, 14))
+    v.set_cursor(t.pick(v.engine.text.len() + 1))
+    v.engine.set_has_view(t.pick(3) == 2)
+    if t.pick(3) == 2 {
+        let (keymap, _) = vim.Keymap.parse(KEYMAP)
+        v.set_keymap(keymap)
+    }
+    if t.pick(4) == 3 {
+        v.engine.options = .{
+            tabstop: 1 + t.pick(8)
+            shiftwidth: t.pick(9)
+            expandtab: t.bool()
+            autoindent: t.bool()
+            startofline: t.bool()
+            ignorecase: t.bool()
+            smartcase: t.bool()
+        }
+    }
+    v
+}
+
+/// One thing that happens to an editor: mostly a key.
+priv fn anything(mut t: std.Tape, mut v: vim.Vim) needs { vim.Clipboard } {
+    match t.pick(24) {
+        20 => v.set_cursor(t.pick(v.engine.text.len() + 2))
+        21 => v.apply_outside(any_edits(mut t, v.engine.text))
+        22 => v.set_text(any_text(mut t, 10))
+        23 => v.settle()
+        _ => {
+            let k = any_key(mut t)
+            t.show("key", vim.notation([k]))
+            let _ = v.feed(k)
+        }
+    }
+    while v.engine.view_request().is_some() {
+        let row = any_row(mut t, v.engine)
+        v.answer(row)
+    }
+}
+
+test "every position stays on a character, whatever happens" {
+    verify.property(seed: 11, trials: 3000) { mut t =>
+        let v = any_vim(mut t)
+        t.show("text", v.engine.text)
+        let sound = is_sound(v.engine)
+        provide { vim.Clipboard.None } {
+            for _ in 0..t.pick(30) {
+                if !sound { break }
+                anything(mut t, mut v)
+                sound = is_sound(v.engine)
+            }
+        }
+        sound
+    }
+}
+
+test "undo goes back through the texts to the first, and redo through the same ones again" {
+    verify.property(seed: 12, trials: 1500) { mut t =>
+        let v = any_vim(mut t)
+        let first = v.engine.text.clone()
+        t.show("text", first)
+        let right = true
+        provide { vim.Clipboard.None } {
+            for _ in 0..t.pick(30) { anything(mut t, mut v) }
+            v.feed_all([vim.Key.Esc, vim.Key.Esc])
+            let seen: Vec<str> = [v.engine.text.clone()]
+            while !v.engine.undo.is_empty() {
+                let _ = v.feed_builtin(.Char('u'))
+                seen.push(v.engine.text.clone())
+                right = right && is_sound(v.engine)
+            }
+            right = right && v.engine.text == first
+            for i in 1..seen.len() {
+                let _ = v.feed_builtin(.Ctrl('r'))
+                right = right && v.engine.text == seen[seen.len() - 1 - i] && is_sound(v.engine)
+            }
+        }
+        right
+    }
+}
+
+test "one command is one undo" {
+    verify.property(seed: 13, trials: 3000) { mut t =>
+        let v = any_vim(mut t).engine
+        let right = true
+        t.show("text", v.text)
+        v.set_has_view(false)
+        provide { vim.Clipboard.None } {
+            for _ in 0..1 + t.pick(4) {
+                let before = v.text.clone()
+                let steps = v.undo.len()
+                // Until the command is done, and the typing it started.
+                for _ in 0..12 {
+                    let k = any_key(mut t)
+                    t.show("key", vim.notation([k]))
+                    let _ = v.feed(k)
+                    if v.mode is .Normal && v.pending.is_empty() { break }
+                }
+                v.feed_all([vim.Key.Esc, vim.Key.Esc])
+                if v.undo.len() != steps + 1 { continue }
+                let after = v.text.clone()
+                let _ = v.feed(.Char('u'))
+                right = right && v.text == before && is_sound(v)
+                let _ = v.feed(.Ctrl('r'))
+                right = right && v.text == after && is_sound(v)
+            }
+        }
+        right
+    }
+}

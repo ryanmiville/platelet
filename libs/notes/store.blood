@@ -1,0 +1,301 @@
+/// The notes folder: one regular, non-hidden `.md` file is one note, and its file name without
+/// the extension is its id and title. No database and no sidecar: the files are the source, so
+/// any editor (or `rymi-blood read` / `write`) sees the same text. After Tinycast's
+/// `NotesRepository`. Deleting moves a note to the folder's hidden `.trash/`, never removes it.
+///
+/// A Markdown file anywhere else opens too: its id is its absolute path ([[is_file_id]]). It is
+/// read and saved in place, never copied into the folder, isn't listed with the notes, and rymi
+/// neither renames nor deletes it: it belongs to whatever folder it lives in.
+///
+/// Every operation names the one service it uses, `std.sys.Fs`, so tests run the whole store on
+/// `std.sys.MemFs` and the type of a function says whether it can touch the disk.
+namespace notes
+
+/// The extensions a Markdown file opened from outside the notes folder may have.
+const MARKDOWN: [str; 4] = [".md", ".markdown", ".mdown", ".mkd"]
+/// How much of an unnamed note is read to find its title.
+const HEAD_BYTES: u64 = 4096
+const TRASH: str = ".trash"
+
+/// A note as lists show it.
+@derive(Eq, std.Json)
+pub struct Summary {
+    /// Its file name without `.md`, or the absolute path of a Markdown file outside the folder.
+    pub id: str
+    /// What surfaces show: the id, or the first line of an unnamed note.
+    pub title: str
+    /// Last change, in milliseconds since the Unix epoch.
+    pub modified_ms: u64
+}
+
+@derive(Eq)
+pub enum Error {
+    NotFound { query: str }
+    /// More than one note fits: their ids.
+    Ambiguous { query: str, ids: Vec<str> }
+    Invalid { why: str }
+    Io { why: str }
+}
+
+pub fn Error.message(e: Error) -> str {
+    match e {
+        .NotFound(query) => "no note matches “$query”",
+        .Ambiguous { query, ids } => "“$query” matches ${ids.len()} notes: ${std.text.join(ids, ", ")}",
+        .Invalid(why) => why.clone(),
+        .Io(why) => why.clone(),
+    }
+}
+
+priv fn io(what: str, e: std.sys.IoError) -> Error {
+    .Io("can't $what ${e.path}: ${std.sys.IoKind.message(e.kind)}")
+}
+
+/// Whether `id` is a Markdown file outside the notes folder (its absolute path), not a note.
+pub fn is_file_id(id: str) -> bool { std.path.is_abs(id) && has_markdown_ext(id) }
+
+/// Whether a typed note name is a path to a Markdown file (`~/x.md`, `./plan.md`, `/a/b.md`),
+/// which the CLI makes absolute before sending.
+pub fn looks_like_file(typed: str) -> bool {
+    let t = typed.trim()
+    (t.starts_with("/") || t.starts_with("~") || t.starts_with(".")) && t.contains("/") || has_markdown_ext(t)
+}
+
+priv fn has_markdown_ext(path: str) -> bool {
+    let lower = std.text.ascii_lower_str(path)
+    for ext in MARKDOWN {
+        if lower.ends_with(ext) { return true }
+    }
+    false
+}
+
+/// The notes folder.
+@derive(Eq)
+pub struct Store { pub dir: str }
+
+/// The store over `dir`. Nothing is touched until the first write.
+pub fn Store.open(dir: str) -> Store { Store { dir: dir.clone() } }
+
+/// The folder note `id` lives in: the notes folder, or a Markdown file's own folder. Its
+/// pictures go in `attachments/` there.
+pub fn Store.folder(s: Store, id: str) -> str {
+    if is_file_id(id) { std.path.parent(id) ?? s.dir.clone() } else { s.dir.clone() }
+}
+
+/// The file holding note `id`.
+pub fn Store.path(s: Store, id: str) -> str fails { Error } {
+    if is_file_id(id) { return id.clone() }
+    if !is_name(id) { fail .Invalid("“$id” is not a note id") }
+    std.path.join(s.dir, "$id.md")
+}
+
+/// Whether `id` can be a file's name in the folder: it never leaves the folder, never hides.
+pub fn is_name(id: str) -> bool {
+    !id.is_empty() && !id.starts_with(".") && !id.contains("/") && !id.contains("\\") && !id.contains("\0")
+}
+
+/// Every note, most recently changed first.
+pub fn Store.list(s: Store) -> Vec<Summary> needs { std.sys.Fs } fails { Error } {
+    let entries = try { std.sys.Fs.list(s.dir)? } catch {
+        std.sys.IoError { kind, .. } if kind is .NotFound => return [],
+        e => fail io("list", e),
+    }
+    let out: Vec<Summary> = []
+    for entry in entries {
+        // Symlinks and folders aren't notes.
+        if !(entry.kind is .File) || !entry.name.ends_with(".md") || entry.name.starts_with(".") { continue }
+        let id = entry.name[..entry.name.len() - 3].clone()
+        if id.is_empty() { continue }
+        let path = std.path.join(s.dir, entry.name)
+        let shown = if notes.title.is_untitled(id) { notes.title.display(id, head(path)) } else { id.clone() }
+        out.push(Summary { modified_ms: modified_ms(path), title: shown, id })
+    }
+    out.sort_by { a, b =>
+        match b.modified_ms.cmp(a.modified_ms) {
+            .Equal => std.text.lower(a.title).cmp(std.text.lower(b.title)),
+            other => other,
+        }
+    }
+    out
+}
+
+/// When the file last changed, in milliseconds since the Unix epoch (0 when it can't be read).
+pub fn modified_ms(path: str) -> u64 needs { std.sys.Fs } {
+    try { std.num.max(std.sys.Fs.stat(path)?.modified.ns, 0).to_u64() / 1_000_000 } catch { std.sys.IoError { .. } => 0 }
+}
+
+/// Whether `path` is a regular file.
+pub fn is_file(path: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.stat(path)?.kind is .File } catch { std.sys.IoError { .. } => false }
+}
+
+pub fn Store.exists(s: Store, id: str) -> bool needs { std.sys.Fs } {
+    is_file(s.path(id) ?? { return false })
+}
+
+pub fn Store.read(s: Store, id: str) -> str needs { std.sys.Fs } fails { Error } {
+    let path = s.path(id)?
+    try { std.sys.Fs.read_text(path)? } catch {
+        std.sys.IoError { kind, .. } if kind is .NotFound => fail .NotFound(id.clone()),
+        std.sys.IoError { kind, path } => fail io("read", std.sys.IoError { kind, path }),
+        std.Malformed { .. } => fail .Io("can't read $path: it isn't UTF-8 text"),
+    }
+}
+
+/// Replaces the note's text (creating it if needed), atomically: a crash leaves the old text
+/// or the new, never half of one.
+pub fn Store.write(s: Store, id: str, text: str) needs { std.sys.Fs } fails { Error } {
+    let path = s.path(id)?
+    save_file(path, text)?
+}
+
+/// Writes a file whole or not at all, making its folder if needed. It doesn't wait for the disk:
+/// a note is saved on every keystroke.
+pub fn save_file(path: str, bytes: [u8]) needs { std.sys.Fs } fails { Error } {
+    try {
+        std.sys.Fs.make_dir_all(std.path.parent(path) ?? ".")?
+        std.sys.Fs.write_atomic(path, bytes)?
+    } catch { e => fail io("save", e) }
+}
+
+/// A new note holding `text`, named `name` (or `Untitled`, `Untitled 2`, … when `None`): a
+/// name another note has gets a number.
+pub fn Store.create(s: Store, name: Option<str>, text: str) -> str needs { std.sys.Fs } fails { Error } {
+    let base = match name {
+        .Some(t) => notes.title.sanitize(t) ?? fail .Invalid("“$t” can't be a note's title"),
+        .None => notes.title.UNTITLED,
+    }
+    let id = s.claim(base, .None)?
+    s.write(id, text)?
+    id
+}
+
+/// Renames the note, returning its new id (the same if nothing changed).
+pub fn Store.rename(s: Store, id: str, to: str) -> str needs { std.sys.Fs } fails { Error } {
+    if is_file_id(id) { fail .Invalid("$id isn't in the notes folder: rymi doesn't rename it") }
+    let from = s.path(id)?
+    if !is_file(from) { fail .NotFound(id.clone()) }
+    let base = notes.title.sanitize(to) ?? fail .Invalid("“$to” can't be a note's title")
+    if base == id { return id.clone() }
+    let new = s.claim(base, .Some(id.clone()))?
+    let path = s.path(new)?
+    try { std.sys.Fs.rename(from, path)? } catch { e => fail io("rename", e) }
+    new
+}
+
+/// Moves the note into the folder's `.trash/`.
+pub fn Store.trash(s: Store, id: str) needs { std.sys.Fs } fails { Error } {
+    if is_file_id(id) { fail .Invalid("$id isn't in the notes folder: rymi doesn't delete it") }
+    let from = s.path(id)?
+    if !is_file(from) { fail .NotFound(id.clone()) }
+    let bin = std.path.join(s.dir, TRASH)
+    try {
+        std.sys.Fs.make_dir_all(bin)?
+        let to = std.path.join(bin, "$id.md")
+        let n: u64 = 2
+        while std.sys.Fs.exists(to)? {
+            to = std.path.join(bin, "$id $n.md")
+            n += 1
+        }
+        std.sys.Fs.rename(from, to)?
+    } catch { e => fail io("trash", e) }
+}
+
+/// A free name from `base`: itself, else `base 2`, `base 3`, … A note never collides with
+/// itself (`except`), and collisions ignore case, as macOS's file system does.
+priv fn Store.claim(s: Store, base: str, except: Option<str>) -> str needs { std.sys.Fs } fails { Error } {
+    let taken: Set<str> = Set.new()
+    for n in s.list()? {
+        if except is .Some(own) && own == n.id { continue }
+        let _ = taken.insert(std.text.lower(n.id))
+    }
+    numbered(base, taken)
+}
+
+/// `base`, or `base 2`, `base 3`, … : the first `taken` (lowercased names) doesn't have.
+pub fn numbered(base: str, taken: Set<str>) -> str {
+    let name = base.clone()
+    let n: u64 = 2
+    while taken.contains(std.text.lower(name)) {
+        name = "$base $n"
+        n += 1
+    }
+    name
+}
+
+@derive(Copy, Eq)
+priv struct Hit { score: u64, at: u64 }
+
+/// Notes matching `query`, best first (all of them, by recency, for an empty query).
+pub fn Store.search(s: Store, query: str) -> Vec<Summary> needs { std.sys.Fs } fails { Error } {
+    let all = s.list()?
+    if query.trim_view().is_empty() { return all }
+    let hits: Vec<Hit> = []
+    for i in 0..all.len() {
+        let body = s.read(all[i].id) ?? ""
+        if notes.search.score(query, all[i].title, body) is .Some(score) { hits.push(Hit { score, at: i }) }
+    }
+    // `all` is by recency already, so a tie keeps the newer first.
+    hits.sort_by { a, b =>
+        match b.score.cmp(a.score) {
+            .Equal => a.at.cmp(b.at),
+            other => other,
+        }
+    }
+    [all[h.at].clone() for h in hits]
+}
+
+/// The note `query` names: its id, its title (ignoring case), or the only note a search finds.
+/// How the CLI takes `<note>`.
+pub fn Store.resolve(s: Store, query: str) -> str needs { std.sys.Fs } fails { Error } {
+    let q = query.trim()
+    if is_file_id(q) {
+        // A path into the notes folder is that note.
+        if (std.path.parent(q) ?? "") == s.dir && q.ends_with(".md") {
+            let name = std.path.file_name(q) ?? ""
+            let stem = name[..name.len() - 3].clone()
+            if s.exists(stem) { return stem }
+        }
+        if is_file(q) { return q }
+        fail .NotFound(q)
+    }
+    let all = s.list()?
+    for n in all {
+        if n.id == q { return q }
+    }
+    let lower = std.text.lower(q)
+    let named: Vec<str> = [n.id.clone() for n in all if std.text.lower(n.id) == lower || std.text.lower(n.title) == lower]
+    if named.len() == 1 { return named[0].clone() }
+    if named.len() > 1 { fail .Ambiguous { query: q, ids: named } }
+    let titled: Vec<str> = [n.id.clone() for n in all if notes.search.fuzzy(q, n.title).is_some()]
+    if titled.len() == 1 { return titled[0].clone() }
+    if titled.is_empty() { fail .NotFound(q) }
+    fail .Ambiguous { query: q, ids: titled }
+}
+
+/// The Markdown files outside the notes folder that `ids` name and still exist, as ⌘P lists
+/// them (in `ids`' order, the most recently opened first), those matching `query` if it has any.
+pub fn files(ids: [str], query: str) -> Vec<Summary> needs { std.sys.Fs } {
+    let q = query.trim()
+    let out: Vec<Summary> = []
+    for id in ids {
+        if !is_file_id(id) || !is_file(id) { continue }
+        let shown = notes.title.of_file(id)
+        if !q.is_empty() && notes.search.fuzzy(q, shown).is_none() && notes.search.fuzzy(q, id).is_none() { continue }
+        out.push(Summary { id: id.clone(), title: shown, modified_ms: modified_ms(id) })
+    }
+    out
+}
+
+/// The start of a file, for an unnamed note's title: whole lines only.
+priv fn head(path: str) -> str needs { std.sys.Fs } {
+    let bytes = std.bytes.Bytes.new()
+    try {
+        let fd = std.sys.Fs.open(path, .Read)?
+        defer std.sys.Fs.close_quiet(move fd)
+        let _ = std.sys.Fs.read_at(fd, 0, HEAD_BYTES, mut bytes)?
+    } catch { std.sys.IoError { .. } => return "" }
+    let text = std.text.from_utf8_lossy(bytes)
+    if bytes.len() < HEAD_BYTES { return text }
+    let end = text.rfind("\n") ?? text.len()
+    text[..end].clone()
+}

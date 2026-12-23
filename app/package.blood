@@ -1,0 +1,23 @@
+Package {
+    name: "app"
+    entry: "app.main"
+    ffi: .Some { value: Ffi { symbols: ["blood_ui_post_event"] } }
+    deps: [
+        Dep { name: "image" }
+        Dep { name: "pictures" }
+        Dep { name: "ui", allow_ffi: true }
+        Dep { name: "ui.app", allow_ffi: true }
+        Dep { name: "ui.desktop", allow_ffi: true }
+        Dep { name: "ui.tokens" }
+        Dep { name: "control", allow_ffi: true }
+        Dep { name: "confirm", allow_ffi: true }
+        Dep { name: "editor", allow_ffi: true }
+        Dep { name: "look", allow_ffi: true }
+        Dep { name: "notes", allow_ffi: true }
+        Dep { name: "page" }
+        Dep { name: "palette", allow_ffi: true }
+        Dep { name: "settings", allow_ffi: true }
+        Dep { name: "switcher", allow_ffi: true }
+        Dep { name: "vim" }
+    ]
+}

@@ -1,0 +1,65 @@
+/// Registers: where yanks and deletes go, and what puts read.
+namespace vim
+
+priv fn is_clipboard(name: u32) -> bool { name == '+' || name == '*' }
+
+fn Engine.read_register(v: Engine, name: Option<u32>) -> Option<Register> needs { Clipboard } {
+    let name = name ?? '"'
+    if is_clipboard(name) && Clipboard.read() is .Some(text) {
+        let linewise = text.ends_with("\n")
+        let end = if linewise { text.len() - 1 } else { text.len() }
+        return .Some(.{ text: text[..end].clone(), linewise })
+    }
+    v.register(name)
+}
+
+/// Stores yanked or deleted text: `"0` for yanks, `"1`-`"9` for deletes of a line or more, `"-`
+/// for smaller deletes, or the named register.
+fn Engine.write_register(mut v: Engine, name: Option<u32>, move r: Register, yank: bool) needs { Clipboard } {
+    let name = name ?? '"'
+    let lines = r.linewise || r.text.contains("\n")
+    if name == '_' { return }
+    if name == '"' {
+        if yank {
+            v.registers.insert('0', r)
+            v.unnamed = '0'
+        } else if lines {
+            v.shift_numbered(r)
+            v.unnamed = '1'
+        } else {
+            v.registers.insert('-', r)
+            v.unnamed = '-'
+        }
+        return
+    }
+    if is_clipboard(name) {
+        Clipboard.write(if r.linewise { "${r.text}\n" } else { r.text.clone() })
+        v.registers.insert(name, r)
+        v.unnamed = name
+        return
+    }
+    let low = lower(name)
+    v.unnamed = low
+    if low != name {
+        // A capital adds to what the register holds.
+        if v.registers.remove(low) is .Some(old) {
+            let linewise = old.linewise || r.linewise
+            let text = if linewise { "${old.text}\n${r.text}" } else { "${old.text}${r.text}" }
+            r = Register { text, linewise }
+        }
+        v.registers.insert(low, r)
+        return
+    }
+    // A named delete still shifts the numbered registers when it's a line or more.
+    if !yank && lines && !(name >= '0' && name <= '9') { v.shift_numbered(r.clone()) }
+    v.registers.insert(name, r)
+}
+
+priv fn Engine.shift_numbered(mut v: Engine, move r: Register) {
+    let to: u32 = '9'
+    while to > '1' {
+        if v.registers.remove(to - 1) is .Some(old) { v.registers.insert(to, old) }
+        to -= 1
+    }
+    v.registers.insert('1', r)
+}

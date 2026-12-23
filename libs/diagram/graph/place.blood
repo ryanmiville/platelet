@@ -1,0 +1,320 @@
+/// Where everything on the ranks goes: along each rank by pulling every node toward its neighbours
+/// without breaking the room between them, across by how deep each rank is. Then cluster boxes
+/// around their members, and what runs into one is moved out of its way.
+namespace diagram.graph
+
+fn place(p: Plan) -> Option<Laid> {
+    let r = rank(p)?
+    let now = order(p, r)
+    let gaps = gaps(p, r, now)
+    let x = settle(r, now, gaps)
+    let y = depths(p, r, now, x)
+    if !p.groups.is_empty() { part(p, r, now, gaps, y, mut x) }
+    let boxes = boxes(p, r, x, y)
+    let nodes: Vec<diagram.Pt> = []
+    for v in 0..p.sizes.len() { nodes.push(.{ x: x[v], y: y[r.spots[v].rank] }) }
+    let paths: Vec<Vec<diagram.Pt>> = []
+    let labels: Vec<Option<diagram.Pt>> = []
+    for i in 0..r.ways.len() {
+        let path: Vec<diagram.Pt> = []
+        let label: Option<diagram.Pt> = .None
+        for v in r.ways[i] {
+            let at = diagram.pt(x[v], y[r.spots[v].rank])
+            path.push(at)
+            if r.spots[v].kind is .Tag { .. } { label = .Some(at) }
+        }
+        if r.back[i] { path.reverse() }
+        paths.push(path)
+        labels.push(label)
+    }
+    Option.Some(Laid { nodes, paths, labels, boxes })
+}
+
+/// The least distance between the middles of neighbours on each rank, with room for the borders
+/// and titles of the clusters that end or start between them.
+priv fn gaps(p: Plan, r: Ranked, now: Vec<Vec<u64>>) -> Vec<Vec<f32>> {
+    let out: Vec<Vec<f32>> = []
+    for rank in now {
+        let row: Vec<f32> = []
+        for i in 1..rank.len() {
+            let (a, b) = (rank[i - 1], rank[i])
+            let gap = if r.spots[a].kind.solid() && r.spots[b].kind.solid() { p.gap } else { p.gap / 2.0 }
+            let (from, to) = (p.around(r.spots[a].home), p.around(r.spots[b].home))
+            let both = shared(from, to)
+            gap += (from.len() - both).to_f32() * p.pad
+            for k in both..to.len() { gap += p.pad + p.groups[to[k]].lead.w }
+            row.push((r.spots[a].size.w + r.spots[b].size.w) / 2.0 + gap)
+        }
+        out.push(row)
+    }
+    out
+}
+
+/// Packs each rank, then goes over them 24 times, moving every spot toward the middle of those it
+/// is joined to. An edge's points pull harder, so long edges come out straight.
+priv fn settle(r: Ranked, now: Vec<Vec<u64>>, gaps: Vec<Vec<f32>>) -> Vec<f32> {
+    let x: Vec<f32> = Vec.filled(r.spots.len(), 0.0)
+    for k in 0..now.len() {
+        let at: f32 = 0.0
+        for i in 0..now[k].len() {
+            if i > 0 { at += gaps[k][i - 1] }
+            x[now[k][i]] = at
+        }
+    }
+    let want: Vec<f32> = []
+    let pull: Vec<f32> = []
+    for turn in 0..24 {
+        for step in 0..now.len() {
+            let k = if turn % 2 == 0 { step } else { now.len() - 1 - step }
+            want.clear()
+            pull.clear()
+            for v in now[k] {
+                let sum: f32 = 0.0
+                let count: f32 = 0.0
+                if turn % 3 != 1 {
+                    for u in r.spots[v].before {
+                        sum += x[u]
+                        count += 1.0
+                    }
+                }
+                if turn % 3 != 0 {
+                    for u in r.spots[v].after {
+                        sum += x[u]
+                        count += 1.0
+                    }
+                }
+                want.push(if count == 0.0 { x[v] } else { sum / count })
+                pull.push(if count == 0.0 { 0.1 } else if r.spots[v].kind is .Node { count } else { 4.0 * count })
+            }
+            apart(now[k], want, pull, gaps[k], mut x)
+        }
+    }
+    x
+}
+
+/// Puts a rank's spots as near to where they want to be as their gaps allow: neighbours that would
+/// come too close move as one, to their weighted mean.
+priv fn apart(rank: Vec<u64>, want: Vec<f32>, pull: Vec<f32>, gaps: Vec<f32>, mut x: Vec<f32>) {
+    // Each run that moves as one: where its first would be, its weight, and how many it is.
+    let runs: Vec<(f32, f32, u64)> = []
+    let off: f32 = 0.0
+    for i in 0..rank.len() {
+        if i > 0 { off += gaps[i - 1] }
+        let (at, weight, count) = (want[i] - off, std.f32.max(pull[i], 0.001), 1u64)
+        while !runs.is_empty() {
+            let (a, w, n) = runs[runs.len() - 1]
+            if a <= at { break }
+            let _ = runs.try_pop()
+            at = (a * w + at * weight) / (w + weight)
+            weight += w
+            count += n
+        }
+        runs.push((at, weight, count))
+    }
+    let i: u64 = 0
+    off = 0.0
+    for run in runs {
+        for _ in 0..run.2 {
+            if i > 0 { off += gaps[i - 1] }
+            x[rank[i]] = run.0 + off
+            i += 1
+        }
+    }
+}
+
+/// The first and last rank each cluster has a node on.
+priv fn spans(p: Plan, r: Ranked) -> Vec<Option<(u64, u64)>> {
+    let out: Vec<Option<(u64, u64)>> = Vec.filled(p.groups.len(), .None)
+    for v in 0..p.sizes.len() {
+        let k = r.spots[v].rank
+        for c in p.around(p.homes[v]) {
+            out[c] = if out[c] is .Some(s) { .Some((std.num.min(s.0, k), std.num.max(s.1, k))) } else { .Some((k, k)) }
+        }
+    }
+    out
+}
+
+/// The middle of each rank.
+priv fn depths(p: Plan, r: Ranked, now: Vec<Vec<u64>>, x: Vec<f32>) -> Vec<f32> {
+    let spans = spans(p, r)
+    let high: Vec<f32> = []
+    for rank in now {
+        let most: f32 = 0.0
+        for v in rank { most = std.f32.max(most, r.spots[v].size.h) }
+        high.push(most)
+    }
+    let y: Vec<f32> = []
+    let at: f32 = 0.0
+    for k in 0..now.len() {
+        if k > 0 { at += high[k - 1] / 2.0 + p.rank_gap / 2.0 }
+        for c in 0..spans.len() {
+            let .Some(s) = spans[c] else { continue }
+            if k > 0 && s.1 == k - 1 { at += p.pad }
+            if s.0 == k { at += p.pad + p.groups[c].lead.h }
+        }
+        at += high[k] / 2.0
+        y.push(at)
+    }
+    // A gap that an edge crosses far sideways grows, by another gap at most, until the edge runs
+    // twice as far down as across: it then leaves its nodes steeply.
+    let grown: f32 = 0.0
+    let flat = y.clone()
+    for k in 1..now.len() {
+        let need: f32 = 0.0
+        for v in now[k] {
+            if !r.spots[v].kind.solid() { continue }
+            for u in r.spots[v].before {
+                if !r.spots[u].kind.solid() { continue }
+                let aside = std.f32.abs(x[u] - x[v]) - slide(p, r.spots[u]) - slide(p, r.spots[v])
+                let down = flat[k] - r.spots[v].size.h / 2.0 - flat[k - 1] - r.spots[u].size.h / 2.0
+                need = std.f32.max(need, 2.0 * aside - down)
+            }
+        }
+        grown += std.f32.min(need, p.rank_gap)
+        y[k] += grown
+    }
+    y
+}
+
+/// How far an edge's end can slide along a node toward the other end.
+priv fn slide(p: Plan, s: Spot) -> f32 { if !p.level && s.kind is .Node { s.size.w / 4.0 } else { 0.0 } }
+
+/// Each cluster's box: around its members, with their room, its title and the boxes inside it.
+priv fn boxes(p: Plan, r: Ranked, x: Vec<f32>, y: Vec<f32>) -> Vec<Option<diagram.Rect>> {
+    let out: Vec<Option<diagram.Rect>> = Vec.filled(p.groups.len(), .None)
+    for v in 0..r.spots.len() {
+        if !r.spots[v].kind.solid() { continue }
+        let .Some(c) = r.spots[v].home else { continue }
+        out[c] = joined(out[c], spot_box(r, v, x, y))
+    }
+    // The innermost first, so each is done before the one around it.
+    let turns: Vec<u64> = [c for c in 0..p.groups.len()]
+    turns.sort_by { a, b => p.chains[b].len().cmp(p.chains[a].len()) }
+    for c in turns {
+        let .Some(b) = out[c] else { continue }
+        let g = p.groups[c]
+        let r = diagram.Rect { x0: b.x0 - p.pad - g.lead.w, y0: b.y0 - p.pad - g.lead.h, x1: b.x1 + p.pad, y1: b.y1 + p.pad }
+        let (more, taller) = (std.f32.max(g.least.w - r.w(), 0.0) / 2.0, std.f32.max(g.least.h - r.h(), 0.0) / 2.0)
+        r = .{ x0: r.x0 - more, y0: r.y0 - taller, x1: r.x1 + more, y1: r.y1 + taller }
+        out[c] = .Some(r)
+        if g.parent is .Some(up) { out[up] = joined(out[up], r) }
+    }
+    out
+}
+
+priv fn joined(b: Option<diagram.Rect>, r: diagram.Rect) -> Option<diagram.Rect> { if b is .Some(b) { .Some(b.join(r)) } else { .Some(r) } }
+
+priv fn spot_box(r: Ranked, v: u64, x: Vec<f32>, y: Vec<f32>) -> diagram.Rect {
+    diagram.Rect.around(.{ x: x[v], y: y[r.spots[v].rank] }, r.spots[v].size.w, r.spots[v].size.h)
+}
+
+/// Something that can be in a box's way: a cluster, or a node beside it.
+@derive(Copy)
+priv enum Thing { Group { at: u64 }, Node { at: u64 } }
+
+/// What [[part]] knows of who is where.
+priv struct Seats {
+    /// Each spot's place along its rank.
+    place: Vec<u64>
+    /// Every spot of each cluster, and its first on each rank.
+    members: Vec<Vec<u64>>
+    firsts: Vec<std.Map<u64, u64>>
+    /// How far each spot is to move.
+    shift: Vec<f32>
+    moved: bool
+}
+
+/// Pushes sibling clusters and the nodes between them apart, and takes edges round the clusters
+/// they only pass.
+priv fn part(p: Plan, r: Ranked, now: Vec<Vec<u64>>, gaps: Vec<Vec<f32>>, y: Vec<f32>, mut x: Vec<f32>) {
+    let n = r.spots.len()
+    let seats = Seats { place: Vec.filled(n, 0), members: Vec.filled(p.groups.len(), []), firsts: Vec.filled(p.groups.len(), std.Map.new()), shift: [], moved: false }
+    for rank in now {
+        for i in 0..rank.len() { seats.place[rank[i]] = i }
+    }
+    for v in 0..n {
+        for c in p.around(r.spots[v].home) {
+            seats.members[c].push(v)
+            let _ = seats.firsts[c].ensure(r.spots[v].rank, v)
+        }
+    }
+    let spans = spans(p, r)
+    let even: Vec<f32> = Vec.filled(n, 1.0)
+    for _ in 0..12 {
+        let boxes = boxes(p, r, x, y)
+        seats.shift = Vec.filled(n, 0.0)
+        seats.moved = false
+        for a in 0..p.groups.len() {
+            let .Some(box_a) = boxes[a] else { continue }
+            for b in a + 1..p.groups.len() {
+                if p.groups[a].parent != p.groups[b].parent { continue }
+                if boxes[b] is .Some(box_b) { seats.push_apart(r, .Group(a), box_a, .Group(b), box_b, p.gap / 2.0) }
+            }
+            for v in 0..p.sizes.len() {
+                if p.homes[v] == p.groups[a].parent { seats.push_apart(r, .Group(a), box_a, .Node(v), spot_box(r, v, x, y), p.gap / 2.0) }
+            }
+        }
+        for c in 0..p.groups.len() {
+            if boxes[c] is .Some(b) && spans[c] is .Some(s) { seats.go_round(p, r, now, c, b.x0 - p.gap / 2.0, b.x1 + p.gap / 2.0, s, x) }
+        }
+        if !seats.moved { break }
+        for v in 0..n { x[v] += seats.shift[v] }
+        for k in 0..now.len() {
+            let want = [x[v] for v in now[k]]
+            apart(now[k], want, even[..now[k].len()].to_vec(), gaps[k], mut x)
+        }
+    }
+}
+
+/// The spots a thing is made of on `rank`: a cluster's first there, or the node itself.
+priv fn Seats.first(s: Seats, r: Ranked, t: Thing, rank: u64) -> Option<u64> {
+    match t {
+        .Group(c) => s.firsts[c].get_cloned(rank)
+        .Node(v) => if r.spots[v].rank == rank { .Some(v) } else { .None }
+    }
+}
+
+/// Moves two boxes that are over each other half the way each, the one that is first along their
+/// ranks to the left.
+priv fn Seats.push_apart(mut s: Seats, r: Ranked, a: Thing, box_a: diagram.Rect, b: Thing, box_b: diagram.Rect, gap: f32) {
+    if box_a.y0 >= box_b.y1 || box_b.y0 >= box_a.y1 { return }
+    let first = box_a.x0 + box_a.x1 <= box_b.x0 + box_b.x1
+    let parts: Vec<u64> = if a is .Group(c) { s.members[c].clone() } else if a is .Node(v) { [v] } else { [] }
+    for u in parts {
+        if s.first(r, b, r.spots[u].rank) is .Some(w) {
+            first = s.place[u] < s.place[w]
+            break
+        }
+    }
+    let over = if first { box_a.x1 + gap - box_b.x0 } else { box_b.x1 + gap - box_a.x0 }
+    if over <= 0.5 { return }
+    s.push(a, if first { -over / 2.0 } else { over / 2.0 })
+    s.push(b, if first { over / 2.0 } else { -over / 2.0 })
+    s.moved = true
+}
+
+priv fn Seats.push(mut s: Seats, t: Thing, by: f32) {
+    match t {
+        .Group(c) => for i in 0..s.members[c].len() { s.shift[s.members[c][i]] += by }
+        .Node(v) => s.shift[v] += by
+    }
+}
+
+/// The points of long edges that pass cluster `c` go to its nearer side, `lo` or `hi`: those on its
+/// ranks, and on one more either way so that the curve doesn't cut a corner.
+priv fn Seats.go_round(mut s: Seats, p: Plan, r: Ranked, now: Vec<Vec<u64>>, c: u64, lo: f32, hi: f32, span: (u64, u64), x: Vec<f32>) {
+    for k in std.num.max(span.0, 1) - 1..std.num.min(span.1 + 2, now.len()) {
+        for v in now[k] {
+            let edge: u64 = match r.spots[v].kind {
+                .Node => continue
+                .Bend(e) | .Tag(e) => e
+            }
+            if x[v] <= lo || x[v] >= hi { continue }
+            let l = p.links[edge]
+            if p.inside(p.homes[l.from], c) || p.inside(p.homes[l.to], c) { continue }
+            let left = if s.firsts[c].get_cloned(k) is .Some(w) { s.place[v] < s.place[w] } else { x[v] < (lo + hi) / 2.0 }
+            s.shift[v] += if left { lo - x[v] } else { hi - x[v] }
+            s.moved = true
+        }
+    }
+}

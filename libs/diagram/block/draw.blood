@@ -1,0 +1,189 @@
+/// A block diagram laid out on its grid and drawn.
+namespace diagram.block
+
+const GAP: f32 = 10.0
+const PAD: f32 = 10.0
+/// The gap between rows when lines run between blocks, so that an arrow and its label show.
+const LINE_GAP: f32 = 40.0
+
+/// Each row of a group, a child and the column it starts at, and how many columns there are.
+priv fn rows(c: Chart, group: u64) -> (u64, Vec<Vec<(u64, u64)>>) {
+    let children = c.blocks[group].children.clone()
+    let all: u64 = 0
+    for k in children { all += c.blocks[k].span }
+    let across = std.num.max(c.blocks[group].columns ?? all, 1)
+    let out: Vec<Vec<(u64, u64)>> = []
+    let row: Vec<(u64, u64)> = []
+    let at: u64 = 0
+    for k in children {
+        let span = std.num.min(c.blocks[k].span, across)
+        if at > 0 && at + span > across {
+            out.push(row.clone())
+            row.truncate(0)
+            at = 0
+        }
+        row.push((k, at))
+        at += span
+    }
+    out.push(move row)
+    (across, out)
+}
+
+priv struct Grid {
+    labels: Vec<diagram.Words>
+    /// How big each block is by itself, and where it was put.
+    natural: Vec<diagram.Size>
+    at: Vec<diagram.Rect>
+    row_gap: f32
+}
+
+/// Measures block `i`, and what is in it.
+priv fn Grid.measure(mut g: Grid, c: Chart, i: u64) -> diagram.Size {
+    let t = diagram.Size { w: g.labels[i].w, h: g.labels[i].h }
+    g.natural[i] = match c.blocks[i].kind {
+        .Space => .{}
+        .Node(shape) => shape.size(t)
+        .Arrow(p) => if p is .Up | .Down | .Along { diagram.Size { w: t.w + 40.0, h: t.h + 56.0 } } else { diagram.Size { w: t.w + 64.0, h: t.h + 36.0 } }
+        .Group => {
+            let (across, all) = rows(c, i)
+            let (cell, high): (f32, f32) = (0.0, 0.0)
+            for row in all {
+                let tall: f32 = 0.0
+                for (k, _) in row {
+                    let s = g.measure(c, k)
+                    let span = std.num.min(c.blocks[k].span, across).to_f32()
+                    cell = std.f32.max(cell, (s.w - (span - 1.0) * GAP) / span)
+                    tall = std.f32.max(tall, s.h)
+                }
+                high += tall
+            }
+            let (n, pad) = (across.to_f32(), 2.0 * pad_of(i))
+            diagram.Size { w: n * cell + (n - 1.0) * GAP + pad, h: high + (all.len() - 1).to_f32() * g.row_gap + pad }
+        }
+    }
+    g.natural[i]
+}
+
+priv fn pad_of(i: u64) -> f32 { if i == 0 { 0.0 } else { PAD } }
+
+/// Puts block `i` in `r`, and what is in it where it goes there.
+priv fn Grid.place(mut g: Grid, c: Chart, i: u64, r: diagram.Rect) {
+    g.at[i] = r
+    if !(c.blocks[i].kind is .Group) { return }
+    let (across, all) = rows(c, i)
+    let (n, pad) = (across.to_f32(), pad_of(i))
+    let cell = (r.w() - 2.0 * pad - (n - 1.0) * GAP) / n
+    let y = r.y0 + pad + std.f32.max(r.h() - g.natural[i].h, 0.0) / 2.0
+    for row in all {
+        let tall: f32 = 0.0
+        for (k, _) in row { tall = std.f32.max(tall, g.natural[k].h) }
+        for (k, at) in row {
+            let span = std.num.min(c.blocks[k].span, across).to_f32()
+            let x = r.x0 + pad + at.to_f32() * (cell + GAP)
+            g.place(c, k, diagram.Rect { x0: x, y0: y, x1: x + span * cell + (span - 1.0) * GAP, y1: y + tall })
+        }
+        y += tall + g.row_gap
+    }
+}
+
+/// Where block `i` is drawn: as wide as its cells, but for what has a size of its own.
+priv fn Grid.frame(g: Grid, c: Chart, i: u64) -> diagram.Rect {
+    let (r, n) = (g.at[i], g.natural[i])
+    match c.blocks[i].kind {
+        .Group => r
+        .Arrow(_) | .Node(.Circle | .DoubleCircle) => diagram.Rect.around(r.mid(), n.w, n.h)
+        _ => diagram.Rect.around(r.mid(), r.w(), n.h)
+    }
+}
+
+pub fn draw(s: diagram.source.Source, set: diagram.Setting, mut ruler: page.Ruler) -> Option<diagram.Drawing> needs { page.Type } {
+    let chart = read(s)?
+    let n = chart.blocks.len()
+    let text = diagram.plain(set.size)
+    let g = Grid {
+        labels: [diagram.wrap(b.label, text, 180.0, mut ruler) for b in chart.blocks]
+        natural: [diagram.Size {} for _ in 0..n]
+        at: [diagram.Rect { x0: 0.0, y0: 0.0, x1: 0.0, y1: 0.0 } for _ in 0..n]
+        row_gap: if chart.wires.is_empty() { GAP } else { LINE_GAP }
+    }
+    let all = g.measure(chart, 0)
+    g.place(chart, 0, diagram.Rect { x0: 0.0, y0: 0.0, x1: all.w, y1: all.h })
+
+    let c = diagram.Canvas.new(set)
+    for i in 1..n {
+        if !(chart.blocks[i].kind is .Group) { continue }
+        let (r, p) = (g.at[i], chart.sheet.of(chart.blocks[i].id))
+        c.card(r.x0, r.y0, r.w(), r.h(), 6.0, .Some(if p.fill.is_some() { p.coat().fill } else { .Cluster }), .Some(diagram.pen(.Frame, 1.0)))
+    }
+    for w in chart.wires { c.link(w, chart, g, set, mut ruler) }
+    for i in 1..n {
+        let (r, coat) = (g.frame(chart, i), chart.sheet.of(chart.blocks[i].id).coat())
+        match chart.blocks[i].kind {
+            .Node(shape) => c.shape(shape, r, g.labels[i], text, coat)
+            .Arrow(p) => {
+                c.block_arrow(p, r, coat)
+                c.words_at(g.labels[i], r.mid().x, r.mid().y, text, coat.text)
+            }
+            .Space | .Group => {}
+        }
+    }
+    c.done(chart.title, mut ruler)
+}
+
+/// A straight line from one block's outline to another's, its label on a chip halfway.
+priv fn diagram.Canvas.link(mut c: diagram.Canvas, w: diagram.wires.Wire, chart: Chart, g: Grid, set: diagram.Setting, mut ruler: page.Ruler) needs { page.Type } {
+    let (a, b) = (g.frame(chart, w.from), g.frame(chart, w.to))
+    let (from, to) = (edge_of(chart.blocks[w.from].kind, a, b.mid()), edge_of(chart.blocks[w.to].kind, b, a.mid()))
+    let way = from.facing(to)
+    let back = diagram.pt(-way.x, -way.y)
+    let line = diagram.Cubic.line(from.along(way, w.start.gap()), to.along(back, w.end.gap()))
+    c.wire(w, .{ line: [line], start: from, start_way: back, end: to, end_way: way, label: .None })
+    let m = diagram.wrap(w.label, diagram.small(set.size), 160.0, mut ruler)
+    if m.is_empty() { return }
+    let (mid, wide, high) = (from.toward(to, 0.5), m.w + 12.0, m.h + 6.0)
+    c.card(mid.x - wide / 2.0, mid.y - high / 2.0, wide, high, 4.0, .Some(.Page), .None)
+    c.words_at(m, mid.x, mid.y, diagram.small(set.size), .Text)
+}
+
+/// Where the line from the middle of a block toward `to` leaves it.
+priv fn edge_of(kind: Kind, r: diagram.Rect, to: diagram.Pt) -> diagram.Pt {
+    let shape: diagram.shape.Shape = if kind is .Node(s) { s } else { .Rect }
+    let points = shape.outline(r, 3.0)
+    let mid = r.mid()
+    let best: f32 = 0.0
+    let (dx, dy) = (to.x - mid.x, to.y - mid.y)
+    for i in 0..points.len() {
+        let (p, q) = (points[i], points[(i + 1) % points.len()])
+        let (ex, ey) = (q.x - p.x, q.y - p.y)
+        let across = dx * ey - dy * ex
+        if std.f32.abs(across) < 1.0e-6 { continue }
+        let t = ((p.x - mid.x) * ey - (p.y - mid.y) * ex) / across
+        let u = ((p.x - mid.x) * dy - (p.y - mid.y) * dx) / across
+        if t >= 0.0 && t <= 1.0 && u >= 0.0 && u <= 1.0 { best = std.f32.max(best, t) }
+    }
+    mid.toward(to, best)
+}
+
+/// A block arrow: a shaft with a head at one end, or at both.
+priv fn diagram.Canvas.block_arrow(mut c: diagram.Canvas, p: Point, r: diagram.Rect, coat: diagram.shape.Coat) {
+    let upright = p is .Up | .Down | .Along
+    let (long, thick) = if upright { (r.h(), r.w()) } else { (r.w(), r.h()) }
+    let (tip, half) = (long / 2.0, thick / 2.0)
+    let head = std.f32.min(thick * 0.55, long * 0.4)
+    let shaft = half * 0.62
+    let both = p is .Across | .Along
+    let turn: f32 = if p is .Left | .Up { -1.0 } else { 1.0 }
+    let mid = r.mid()
+    // One side of it from the tail to the tip; the other is its mirror image.
+    let half_of: Vec<(f32, f32)> = if both { [(-tip, 0.0), (head - tip, half), (head - tip, shaft)] } else { [(-tip, shaft)] }
+    half_of.append_copy([(tip - head, shaft), (tip - head, half), (tip, 0.0)])
+    let (one, other): (Vec<diagram.Pt>, Vec<diagram.Pt>) = ([], [])
+    for (u, v) in half_of {
+        one.push(if upright { diagram.pt(mid.x + v, mid.y + u * turn) } else { diagram.pt(mid.x + u * turn, mid.y + v) })
+        other.push(if upright { diagram.pt(mid.x - v, mid.y + u * turn) } else { diagram.pt(mid.x + u * turn, mid.y - v) })
+    }
+    c.band(one, other, coat.fill)
+    other.reverse()
+    one.append_copy(other)
+    c.path(one, true, diagram.pen(coat.edge, coat.width))
+}

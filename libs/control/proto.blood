@@ -1,0 +1,231 @@
+/// The control protocol: one [[Request]] in, one [[Reply]] out, each a single JSON line. Every
+/// action rymi can take is a [[Command]]: the CLI builds one, and either the running app answers
+/// it or, for a command about the notes alone with the app closed, [[answer]] does in the CLI's
+/// own process with the same functions. The words are the Rust rymi's, so its scripts work here.
+namespace control
+
+/// Bumped on any breaking change to [[Command]] or [[Reply]]. An app and a CLI that disagree
+/// answer [[ErrorCode.Outdated]] instead of guessing.
+pub const VERSION: u64 = 4
+/// The program's own name: beside the Rust `rymi`, never in its place.
+pub const PROGRAM: str = "rymi-blood"
+
+/// What goes with a command.
+@derive(std.Json)
+pub struct Envelope {
+    /// [[VERSION]] (`watch` has a `version` of its own).
+    pub protocol: u64
+    /// The agent sending it (`--as <name>`, or the MCP client): its edits are its own, by name, in
+    /// the note's line authors and `changes`. `None` is the person.
+    pub by: Option<str> = .None
+}
+
+pub struct Request { pub envelope: Envelope, pub command: Command }
+
+/// A page of the Settings window.
+@derive(Copy, Eq, Show, std.Json)
+@std.Json(rename_all: "kebab-case")
+pub enum SettingsTab { General, Appearance }
+
+pub fn SettingsTab.parse(w: str) -> Option<SettingsTab> {
+    match w { "general" => .Some(.General), "appearance" => .Some(.Appearance), _ => .None }
+}
+
+/// Every action. `note: None` means the note the window shows (the last one shown, with the app
+/// closed). A note is named by id, title or a search that finds only it.
+@derive(Eq, std.Json)
+@std.Json(tag: "command", rename_all: "kebab-case")
+pub enum Command {
+    /// What the app shows: window, note, Vim mode, theme.
+    Status
+    /// Shows the window (starting rymi if it isn't running).
+    Show
+    Hide
+    /// Shows the window, or hides it if it shows (the global hotkey).
+    Toggle
+    /// Closes the app.
+    Quit
+    /// Every note, most recently changed first.
+    List
+    Search { query: str }
+    /// A note's Markdown, and its version (which `write --base` names).
+    Read { note: Option<str> }
+    /// A new note (`Untitled` unless titled), shown in the window if rymi is running, unless `show`
+    /// is false (agents never change what the window shows).
+    New { title: Option<str>, text: str, show: bool }
+    /// Replaces a note's text. With `base` (the version read), only the change from that text is
+    /// made, merged into the note as it is now (edits since are kept); a change where the note
+    /// changed since is refused ([[ErrorCode.Conflict]]).
+    Write { note: Option<str>, text: str, base: Option<str> }
+    /// Replaces `old`, which must appear exactly once in the note, with `new`.
+    Edit { note: Option<str>, old: str, new: str }
+    /// What was written by hand since an agent last edited the note (or every note an agent has
+    /// edited), as a unified diff.
+    Changes { note: Option<str> }
+    /// Whether the note has changed since `version`: [[Reply.Note]] if it has (or with no version),
+    /// else [[Reply.Unchanged]]. `watch` and MCP's `watch_note` ask until it has.
+    Watch { note: Option<str>, version: Option<str> }
+    /// How to connect an agent (its MCP server's setup).
+    Agent
+    /// The MCP server for agents, on stdin and stdout. Run by the CLI, never sent.
+    Mcp
+    /// Adds a line (or lines) at the end of a note.
+    Append { note: Option<str>, text: str }
+    /// Copies an image file into the notes folder's `attachments/` and adds its image line at the
+    /// end of a note. `path` is absolute (the CLI makes it so).
+    Attach { note: Option<str>, path: str }
+    /// Shows a note in the window: a note, or a Markdown file's absolute path.
+    Open { note: str }
+    Rename { note: Option<str>, title: str }
+    /// Moves a note to the trash (the notes folder's `.trash/`).
+    Delete { note: Option<str> }
+    /// A note's task list items, numbered from 1.
+    Tasks { note: Option<str> }
+    /// Checks or unchecks task `number`.
+    Task { note: Option<str>, number: u64 }
+    /// Types Vim keys into the editor (`ggdd`, `ciwhello<Esc>`).
+    Keys { keys: str }
+    /// The user's own Vim mappings, and the file they're in.
+    Keymap
+    /// Opens the note switcher (⌘P), searching `query`.
+    Browse { query: Option<str> }
+    CloseBrowser
+    /// Opens the command palette (⌘K), searching `query`.
+    Palette { query: Option<str> }
+    ClosePalette
+    Theme { appearance: notes.Appearance }
+    /// Opens the Settings window (⌘,) on a page.
+    Settings { tab: Option<SettingsTab> }
+    /// Every setting's value.
+    Config
+    /// Changes one setting, as the Settings window does.
+    Set { setting: notes.Setting }
+}
+
+/// Whether only the running app can answer (it is about the window).
+pub fn Command.needs_app(c: Command) -> bool {
+    match c {
+        .Status | .Show | .Hide | .Quit | .Toggle | .CloseBrowser | .ClosePalette => true
+        .Open { .. } | .Keys { .. } | .Browse { .. } | .Palette { .. } | .Settings { .. } => true
+        _ => false
+    }
+}
+
+/// A note's changes by hand since an agent's last edit.
+@derive(Eq, std.Json)
+pub struct NoteChanges {
+    pub id: str
+    /// The agent that edited it last, and when (ms since the Unix epoch).
+    pub agent: str
+    pub at_ms: u64
+    /// The note's version now.
+    pub version: str
+    /// A unified diff from the agent's edit to now; empty when nothing changed since.
+    pub diff: str
+}
+
+/// One mapping, in Vim's notation (`gl` to `$`).
+@derive(Eq, std.Json)
+pub struct Mapping { pub keys: str, pub does: str, pub modes: str }
+
+@derive(Copy, Eq, Show, std.Json)
+@std.Json(rename_all: "kebab-case")
+pub enum ErrorCode {
+    /// rymi isn't running (for a command only the app can answer).
+    NotRunning
+    NotFound
+    Ambiguous
+    Invalid
+    Failed
+    Timeout
+    Busy
+    Outdated
+    /// The note changed at the same place since the version an edit was made on: read it again.
+    Conflict
+}
+
+/// The answer to one command.
+@derive(Eq, std.Json)
+@std.Json(tag: "reply", rename_all: "kebab-case")
+pub enum Reply {
+    Ok { message: str }
+    /// What the app shows.
+    Status {
+        version: str
+        visible: bool
+        note: Option<notes.Summary>
+        /// The Vim mode (`NORMAL`, `INSERT`, …) while a note is open.
+        vim_mode: Option<str>
+        /// Half-typed Vim keys (`d2`).
+        pending: str
+        /// The switcher's query while it's open.
+        browsing: Option<str>
+        /// The command palette's query while it's open.
+        palette: Option<str>
+        /// The note the window is asking whether to delete.
+        deleting: Option<str>
+        /// `system`, `light` or `dark`, and which one shows.
+        appearance: notes.Appearance
+        dark: bool
+        notes: u64
+        words: u64
+        /// Where the notes are.
+        folder: str
+    }
+    Notes { notes: Vec<notes.Summary> }
+    Note { id: str, title: str, text: str, version: str }
+    /// A note changed: its new version, for the next edit.
+    Wrote { id: str, version: str, message: str }
+    /// [[Command.Watch]]: not changed since that version.
+    Unchanged { id: str, version: str }
+    Changes { changes: Vec<NoteChanges> }
+    Tasks { id: str, tasks: Vec<notes.edit.Task> }
+    Config {
+        hotkey: str
+        /// Why the OS refused the hotkey, when it did (only the running app knows).
+        hotkey_refused: Option<str>
+        delete_hotkey: str
+        theme: notes.Appearance
+        text_size: notes.TextSize
+        counts: bool
+        notes_folder: str
+        /// Whether the notes folder is the default one.
+        notes_folder_default: bool
+    }
+    /// The Vim mappings every rune-vim app shares.
+    Keymap {
+        file: str
+        exists: bool
+        mappings: Vec<Mapping>
+        /// The lines that can't be used, and why.
+        problems: Vec<str>
+    }
+    Error { code: ErrorCode, message: str }
+}
+
+pub fn Reply.is_error(r: Reply) -> bool { r is .Error { .. } }
+
+/// What went wrong with the notes, as an answer.
+pub fn refused(e: notes.Error) -> Reply {
+    let code: ErrorCode = match e {
+        .NotFound(_) => .NotFound
+        .Ambiguous { .. } => .Ambiguous
+        .Invalid(_) => .Invalid
+        .Io(_) => .Failed
+    }
+    .Error { code, message: e.message() }
+}
+
+/// The line for a command: the command's own fields, and the envelope's beside them.
+pub fn encode_request(c: Command, by: Option<str>) -> str {
+    let head = std.json.encode(Envelope { protocol: VERSION, by: by.clone() })
+    let body = std.json.encode(c)
+    "${head[..head.len() - 1]},${body[1..]}"
+}
+
+pub fn decode_request(line: [u8]) -> Request fails { std.json.Bad } {
+    let envelope = std.json.decode_bytes<Envelope>(line)?
+    // Another version's commands may not read: the version is what matters then.
+    if envelope.protocol != VERSION { return Request { envelope, command: .Status } }
+    Request { envelope, command: std.json.decode_bytes<Command>(line)? }
+}

@@ -1,0 +1,282 @@
+/// Entity-relationship diagrams (`erDiagram`): entities as tables of their attributes, and
+/// relationships with crow's feet.
+///
+/// After Rune's `rune-mermaid/src/graph/er.rs`. A statement that doesn't read is skipped.
+namespace diagram.er
+
+struct Entity {
+    id: str
+    label: str
+    /// Each row's type, name, keys and comment.
+    rows: Vec<[str; 4]> = []
+}
+
+struct Chart {
+    title: str = ""
+    way: diagram.graph.Way = .Down
+    entities: Vec<Entity> = []
+    wires: Vec<diagram.wires.Wire> = []
+    sheet: diagram.sheet.Sheet = diagram.sheet.Sheet.new()
+    /// The entity whose `{ … }` is being read.
+    priv inside: Option<u64> = .None
+    priv rows: u64 = 0
+    /// Whether it went past the bounds.
+    priv full: bool = false
+}
+
+fn read(s: diagram.source.Source) -> Option<Chart> {
+    let c = Chart { title: s.title.clone() }
+    let skip = diagram.source.Skip.new()
+    c.line(s.rest, mut skip)
+    for l in s.lines { c.line(l.text, mut skip) }
+    if c.full || c.entities.is_empty() { .None } else { .Some(c) }
+}
+
+priv fn Chart.line(mut c: Chart, text: str, mut skip: diagram.source.Skip) {
+    for s in diagram.source.statements(text) {
+        if c.full { return }
+        if skip.passes(s) { continue }
+        let (entities, wires) = (c.entities.len(), c.wires.len())
+        if c.statement(s) { continue }
+        c.entities.truncate(entities)
+        c.wires.truncate(wires)
+        skip.over(s)
+    }
+}
+
+priv fn Chart.room(mut c: Chart) -> bool {
+    if c.entities.len() + c.wires.len() >= diagram.source.MOST { c.full = true }
+    !c.full
+}
+
+/// Whether the statement reads.
+priv fn Chart.statement(mut c: Chart, s: str) -> bool {
+    if c.inside is .Some(i) {
+        if s == "}" {
+            c.inside = .None
+            return true
+        }
+        return c.row(i, s)
+    }
+    let (word, rest) = diagram.source.keyword(s)
+    match word {
+        "title" => {
+            let t = diagram.source.unquoted(rest)
+            if !t.is_empty() { c.title = t }
+            return true
+        }
+        "direction" => {
+            c.way = diagram.flow.way_of(rest) ?? { return false }
+            return true
+        }
+        "accTitle" | "accDescr" => return true
+        "classDef" => {
+            c.sheet.describe(rest)
+            return true
+        }
+        "class" => {
+            c.sheet.dress(rest)
+            return true
+        }
+        "style" => {
+            c.sheet.style(rest)
+            return true
+        }
+        _ => {}
+    }
+    if c.relation(s) { return true }
+    // `NAME`, `NAME["Alias"]` or `"Several words"`, then its `{ … }`, on one line or many.
+    let two = s.split_once("{") catch { NotFound { .. } => { return c.entity(s).is_some() } }
+    let i = c.entity(two.before) ?? { return false }
+    let body = two.after.trim()
+    if body.is_empty() {
+        c.inside = .Some(i)
+        return true
+    }
+    if !body.ends_with("}") { return false }
+    body = body[..body.len() - 1].trim()
+    body.is_empty() || c.row(i, body)
+}
+
+/// `type name PK, FK "comment"`.
+priv fn Chart.row(mut c: Chart, i: u64, s: str) -> bool {
+    let (body, comment) = (s.clone(), "")
+    if (try s.find("\"")).ok() is .Some(at) {
+        body = s[..at].clone()
+        comment = diagram.source.unquoted(s[at..])
+    }
+    let (type, rest) = diagram.source.split_word(body.trim())
+    let (name, marks) = diagram.source.split_word(rest)
+    if type.is_empty() || name.is_empty() { return false }
+    let keys: Vec<str> = []
+    for part in marks.replace(",", " ").split(" ") {
+        if part.trim().is_empty() { continue }
+        if part != "PK" && part != "FK" && part != "UK" { return false }
+        keys.push(part.clone())
+    }
+    c.rows += 1
+    if c.rows > 4 * diagram.source.MOST { c.full = true }
+    c.entities[i].rows.push([diagram.source.generics(type), name, std.text.join(keys, ", "), comment])
+    true
+}
+
+/// `A ||--o{ B : has`, or `A only one to zero or more B : has`.
+priv fn Chart.relation(mut c: Chart, s: str) -> bool {
+    let (ends, label) = (s.clone(), "")
+    if diagram.source.colon_at(s) is .Some(at) {
+        ends = s[..at].trim()
+        label = diagram.source.unquoted(s[at + 1..])
+    }
+    let r = symbols(ends) ?? (words(ends) ?? { return false })
+    let from = c.entity(r.from) ?? { return false }
+    let to = c.entity(r.to) ?? { return false }
+    if !c.room() { return false }
+    c.wires.push(.{ from, to, label, line: r.line, start: r.start, end: r.end })
+    true
+}
+
+priv struct Relation { from: str, start: diagram.wires.Head, line: diagram.wires.Line, end: diagram.wires.Head, to: str }
+
+/// How many, as it is written on the left and on the right of the line.
+priv const MARKS: [(str, str, diagram.wires.Head); 4] = [("||", "||", .OnlyOne), ("|o", "o|", .ZeroOrOne), ("}|", "|{", .OneOrMore), ("}o", "o{", .ZeroOrMore)]
+
+priv fn symbols(s: str) -> Option<Relation> {
+    let i: u64 = 2
+    while i + 4 <= s.len() {
+        let solid = s.matches_at(i, "--")
+        if solid || s.matches_at(i, "..") {
+            let (start, end): (Option<diagram.wires.Head>, Option<diagram.wires.Head>) = (.None, .None)
+            for (left, right, head) in MARKS {
+                if s.matches_at(i - 2, left) { start = .Some(head) }
+                if s.matches_at(i + 2, right) { end = .Some(head) }
+            }
+            if start is .Some(a) && end is .Some(b) {
+                let (from, to) = (s[..i - 2].trim(), s[i + 4..].trim())
+                if from.is_empty() || to.is_empty() { return .None }
+                return .Some(.{ from, start: a, line: if solid { .Solid } else { .Dotted }, end: b, to })
+            }
+        }
+        i += 1
+    }
+    .None
+}
+
+priv fn words(s: str) -> Option<Relation> {
+    let first = if s.starts_with("\"") { (try s.find_from("\"", 1)).ok()? + 1 } else { (try s.find(" ")).ok()? }
+    let last = if s.ends_with("\"") { (try s[..s.len() - 1].rfind("\"")).ok()? } else { (try s.rfind(" ")).ok()? }
+    if first >= last { return .None }
+    let middle = s[first..last].clone()
+    let optional = (try middle.split_once(" optionally to ")).ok()
+    let dotted = optional.is_some()
+    let two = optional ?? (try middle.split_once(" to ")).ok()?
+    .Some(.{ from: s[..first].trim(), start: count(two.before)?, line: if dotted { .Dotted } else { .Solid }, end: count(two.after)?, to: s[last..].trim() })
+}
+
+priv fn count(s: str) -> Option<diagram.wires.Head> {
+    match std.text.ascii_lower_str(s.trim()) {
+        "only one" | "1" | "one" | "exactly one" => .Some(.OnlyOne)
+        "zero or one" | "one or zero" => .Some(.ZeroOrOne)
+        "one or more" | "one or many" | "many(1)" | "1+" => .Some(.OneOrMore)
+        "zero or more" | "zero or many" | "many(0)" | "0+" | "many" => .Some(.ZeroOrMore)
+        _ => .None
+    }
+}
+
+/// The entity `raw` names; a new one when there is none yet.
+priv fn Chart.entity(mut c: Chart, raw: str) -> Option<u64> {
+    let (id, class) = (raw.trim(), "")
+    if (try id.split_once(":::")).ok() is .Some(two) {
+        class = two.after.trim()
+        id = two.before.trim()
+    }
+    let alias = ""
+    if (try id.find("[")).ok() is .Some(at) && at > 0 && id.ends_with("]") {
+        alias = diagram.source.unquoted(id[at + 1..id.len() - 1])
+        id = id[..at].trim()
+    }
+    if id.len() > 2 && id.starts_with("\"") && id.ends_with("\"") && !id[1..id.len() - 1].contains("\"") { id = id[1..id.len() - 1].clone() } else if !diagram.source.is_name(id, "*") { return .None }
+    c.sheet.wear(id, class)
+    let i = c.entities.len()
+    for k in 0..c.entities.len() {
+        if c.entities[k].id == id { i = k }
+    }
+    if i == c.entities.len() {
+        if !c.room() { return .None }
+        c.entities.push(Entity { id: id.clone(), label: diagram.source.clean(id) })
+    }
+    if !alias.is_empty() { c.entities[i].label = alias }
+    .Some(i)
+}
+
+/// Room inside each cell, across and down.
+const PAD_X: f32 = 10.0
+const PAD_Y: f32 = 5.0
+
+/// An entity measured: its name over a table.
+struct Table {
+    size: diagram.Size = .{}
+    name: diagram.Words
+    rows: Vec<Vec<diagram.Words>> = []
+    /// How wide each column is: nothing when nobody fills it.
+    columns: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+}
+
+priv fn table(e: Entity, set: diagram.Setting, mut ruler: page.Ruler) -> Table needs { page.Type } {
+    let t = Table { name: diagram.wrap(e.label, diagram.bold(set.size), 220.0, mut ruler) }
+    let high = t.name.h + 2.0 * PAD_Y
+    for row in e.rows {
+        let cells: Vec<diagram.Words> = []
+        for i in 0..4 {
+            let m = diagram.wrap(row[i], diagram.small(set.size), 180.0, mut ruler)
+            if !m.is_empty() { t.columns[i] = std.f32.max(t.columns[i], m.w + 2.0 * PAD_X) }
+            cells.push(move m)
+        }
+        high += row_height(cells)
+        t.rows.push(move cells)
+    }
+    let full = t.columns[0] + t.columns[1] + t.columns[2] + t.columns[3]
+    t.size = .{ w: std.f32.max(std.f32.max(full, t.name.w + 28.0), 90.0), h: std.f32.max(high, 36.0) }
+    t
+}
+
+priv fn row_height(cells: [diagram.Words]) -> f32 {
+    let high: f32 = 0.0
+    for m in cells { high = std.f32.max(high, m.h) }
+    high + 2.0 * PAD_Y
+}
+
+priv fn diagram.Canvas.table(mut c: diagram.Canvas, t: Table, at: diagram.Pt, coat: diagram.shape.Coat, size: f32) {
+    let r = diagram.Rect.around(at, t.size.w, t.size.h)
+    let head = t.name.h + 2.0 * PAD_Y
+    c.card(r.x0, r.y0, t.size.w, t.size.h, 4.0, .Some(coat.fill), .Some(diagram.pen(coat.edge, coat.width)))
+    c.words_at(t.name, at.x, r.y0 + head / 2.0, diagram.bold(size), coat.text)
+    let y = r.y0 + head
+    for i in 0..t.rows.len() {
+        let high = row_height(t.rows[i])
+        if i % 2 == 1 { c.card(r.x0 + 0.5, y, t.size.w - 1.0, high, 0.0, .Some(.Faint { alpha: 0.035 }), .None) }
+        c.line(diagram.pt(r.x0, y), diagram.pt(r.x1, y), diagram.Pen { ink: coat.edge, width: if i == 0 { 1.0 } else { 0.5 }, cut: true })
+        let x = r.x0 + PAD_X
+        for k in 0..4 {
+            let m = t.rows[i][k]
+            // Keys and comments are quieter.
+            c.words(m, x, y + (high - m.h) / 2.0, diagram.small(size), if k < 2 { coat.text } else { .Muted }, .Left)
+            x += t.columns[k]
+        }
+        y += high
+    }
+}
+
+pub fn draw(s: diagram.source.Source, set: diagram.Setting, mut ruler: page.Ruler) -> Option<diagram.Drawing> needs { page.Type } {
+    let chart = read(s)?
+    let web = diagram.wires.Web { way: chart.way, wires: chart.wires.clone(), node_gap: 40.0, rank_gap: 52.0 }
+    let tables: Vec<Table> = []
+    for e in chart.entities {
+        let t = table(e, set, mut ruler)
+        web.nodes.push(.{ w: t.size.w, h: t.size.h })
+        tables.push(move t)
+    }
+    let c = diagram.Canvas.new(set)
+    let at = diagram.wires.draw(mut c, web, set, mut ruler)?
+    for i in 0..tables.len() { c.table(tables[i], at[i], chart.sheet.of(chart.entities[i].id).coat(), set.size) }
+    c.done(chart.title, mut ruler)
+}

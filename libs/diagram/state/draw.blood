@@ -1,0 +1,44 @@
+/// A state diagram drawn.
+namespace diagram.state
+
+pub fn draw(s: diagram.source.Source, set: diagram.Setting, mut ruler: page.Ruler) -> Option<diagram.Drawing> needs { page.Type } {
+    let chart = read(s)?
+    let text = diagram.plain(set.size)
+    let web = diagram.wires.Web { way: chart.way, wires: chart.wires.clone(), node_gap: 34.0, rank_gap: 42.0 }
+    let labels: Vec<diagram.Words> = []
+    for state in chart.states {
+        let m = diagram.measure_even("${state.label}${state.about}", text, mut ruler)
+        let shape = state.kind.shape()
+        let size = match state.kind {
+            .Start => diagram.Size { w: 18.0, h: 18.0 }
+            .End => diagram.Size { w: 22.0, h: 22.0 }
+            .Bar => diagram.Size { w: 64.0, h: 8.0 }
+            .Choice => diagram.Size { w: 28.0, h: 28.0 }
+            .Normal | .Note => shape.size(.{ w: m.w, h: m.h })
+        }
+        web.nodes.push(.{ w: size.w, h: size.h, shape: if state.kind is .End { .Circle } else { shape }, home: state.home })
+        labels.push(if state.kind is .Normal | .Note { move m } else { diagram.Words {} })
+    }
+    for one in chart.composites { web.groups.push(.{ title: one.title.clone(), parent: one.parent }) }
+    let c = diagram.Canvas.new(set)
+    let at = diagram.wires.draw(mut c, web, set, mut ruler)?
+    for i in 0..chart.states.len() {
+        let state = chart.states[i].clone()
+        let n = web.nodes[i].clone()
+        // The two ends are drawn a point inside the room they have.
+        let air: f32 = if state.kind is .Start | .End { 2.0 } else { 0.0 }
+        c.shape(state.kind.shape(), diagram.Rect.around(at[i], n.w - air, n.h - air), labels[i], text, chart.sheet.of(state.id).coat())
+    }
+    c.done(chart.title, mut ruler)
+}
+
+priv fn Kind.shape(k: Kind) -> diagram.shape.Shape {
+    match k {
+        .Normal => .Round
+        .Start => .FilledCircle
+        .End => .FramedCircle
+        .Choice => .Diamond
+        .Bar => .Fork
+        .Note => .Note
+    }
+}

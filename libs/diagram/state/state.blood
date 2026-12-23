@@ -1,0 +1,277 @@
+/// State diagrams (`stateDiagram`, `stateDiagram-v2`).
+///
+/// After Rune's `rune-mermaid/src/graph/state.rs`. A statement that doesn't read is skipped.
+namespace diagram.state
+
+@derive(Copy, Eq, Show)
+enum Kind { Normal, Start, End, Choice, Bar, Note }
+
+struct State {
+    /// Empty for those the source doesn't name: `[*]` and notes.
+    id: str = ""
+    label: str = ""
+    /// What `id : words` say of it, each on a line of its own.
+    about: str = ""
+    kind: Kind = .Normal
+    /// The composite it is in.
+    home: Option<u64> = .None
+}
+
+struct Composite {
+    id: str = ""
+    title: str = ""
+    parent: Option<u64> = .None
+    /// It is one of the concurrent regions of its parent, split by `--`.
+    part: bool = false
+}
+
+@derive(Copy, Eq, Show)
+enum Side { Left, Right }
+
+/// Reading statements, or the lines of a note until `end note`.
+priv enum Mode {
+    Reading
+    InNote { target: str, side: Side, lines: Vec<str> }
+}
+
+struct Chart {
+    title: str = ""
+    way: diagram.graph.Way = .Down
+    states: Vec<State> = []
+    wires: Vec<diagram.wires.Wire> = []
+    composites: Vec<Composite> = []
+    sheet: diagram.sheet.Sheet = diagram.sheet.Sheet.new()
+    /// The composites being read, innermost last.
+    open: Vec<u64> = []
+    priv mode: Mode = .Reading
+    /// Whether it went past the bounds.
+    full: bool = false
+}
+
+const DEEPEST: u64 = 8
+
+fn read(s: diagram.source.Source) -> Option<Chart> {
+    let c = Chart { title: s.title.clone() }
+    let skip = diagram.source.Skip.new()
+    c.line(s.rest, mut skip)
+    for l in s.lines { c.line(l.text, mut skip) }
+    // A note left open ends with the source.
+    c.line("end note", mut skip)
+    c.join_composites()
+    if c.full || c.states.is_empty() { .None } else { .Some(c) }
+}
+
+priv fn Chart.line(mut c: Chart, text: str, mut skip: diagram.source.Skip) {
+    if c.mode is .InNote { target, side, lines } {
+        if !text.trim().eq_ignore_ascii_case("end note") {
+            let more = lines.clone()
+            more.push(text.trim())
+            c.mode = .InNote { target: target.clone(), side, lines: move more }
+            return
+        }
+        let (to, on, words) = (target.clone(), side, std.text.join(lines, "\n"))
+        c.mode = .Reading
+        let _ = c.add_note(to, on, words)
+        return
+    }
+    for s in diagram.source.statements(text) {
+        if c.full { return }
+        if skip.passes(s) { continue }
+        let (states, wires) = (c.states.len(), c.wires.len())
+        if c.statement(s) { continue }
+        c.states.truncate(states)
+        c.wires.truncate(wires)
+        skip.over(s)
+    }
+}
+
+/// Whether `n` more things may be added.
+fn Chart.room(mut c: Chart, n: u64 = 1) -> bool {
+    if c.states.len() + c.wires.len() + c.composites.len() + n > diagram.source.MOST { c.full = true }
+    !c.full
+}
+
+fn Chart.innermost(c: Chart) -> Option<u64> { if c.open.is_empty() { .None } else { .Some(c.open[c.open.len() - 1]) } }
+
+/// Whether the statement reads.
+priv fn Chart.statement(mut c: Chart, s: str) -> bool {
+    if s == "}" {
+        let top = c.innermost() ?? { return false }
+        c.open.truncate(c.open.len() - 1)
+        // The composite a region is of closes with it.
+        if c.composites[top].part { c.open.truncate(c.open.len() - 1) }
+        return true
+    }
+    if s == "--" { return c.divide() }
+    let (word, rest) = diagram.source.keyword(s)
+    match word {
+        "title" => {
+            let t = diagram.source.unquoted(rest)
+            if !t.is_empty() { c.title = t }
+        }
+        "direction" => {
+            let way = diagram.flow.way_of(rest) ?? { return false }
+            if c.open.is_empty() && c.wires.is_empty() { c.way = way }
+        }
+        "note" | "Note" => return c.note(rest)
+        "hide" | "accTitle" | "accDescr" => {}
+        "classDef" => c.sheet.describe(rest)
+        "class" => c.sheet.dress(rest)
+        "style" => c.sheet.style(rest)
+        "state" => return c.declare(rest)
+        _ => {
+            if s.contains("-->") { return c.transition(s) }
+            if diagram.source.colon_at(s) is .Some(at) {
+                // `Idle : waits for work`
+                let i = c.named(s[..at]) ?? { return false }
+                let text = diagram.source.unquoted(s[at + 1..])
+                if !text.is_empty() { c.states[i].about = "${c.states[i].about}\n${text}" }
+                return true
+            }
+            return c.named(s).is_some()
+        }
+    }
+    true
+}
+
+/// `state "Long name" as id`, `state id <<choice>>`, `state id {`.
+priv fn Chart.declare(mut c: Chart, rest: str) -> bool {
+    let opens = rest.ends_with("{")
+    let core = if opens { rest[..rest.len() - 1].trim() } else { rest.clone() }
+    if (try core.split_once("<<")).ok() is .Some(two) {
+        if !two.after.ends_with(">>") { return false }
+        let kind = std.text.ascii_lower_str(two.after[..two.after.len() - 2].trim())
+        let i = c.state(two.before.trim()) ?? { return false }
+        c.states[i].kind = match kind {
+            "choice" => .Choice
+            "fork" | "join" => .Bar
+            _ => .Normal
+        }
+        return true
+    }
+    let named = name_and_label(core)
+    if !opens {
+        let .Some((id, label)) = named else { return false }
+        let i = c.state(id) ?? { return false }
+        c.states[i].label = label
+        return true
+    }
+    if c.open.len() >= DEEPEST { c.full = true }
+    if !c.room() { return false }
+    // One whose name doesn't read still opens, so that its `}` closes it and not its parent.
+    let (id, title) = named ?? ("", diagram.source.unquoted(core))
+    c.composites.push(Composite { id, title, parent: c.innermost() })
+    c.open.push(c.composites.len() - 1)
+    true
+}
+
+/// `"Label" as id`, `Label as id` or `id`.
+priv fn name_and_label(core: str) -> Option<(str, str)> {
+    let (id, label) = (core.trim(), core.clone())
+    if core.starts_with("\"") {
+        let end = (try core.find_from("\"", 1)).ok()?
+        label = core[..end + 1].clone()
+        id = diagram.source.word(core[end + 1..].trim(), "as")?
+    } else if (try core.split_once(" as ")).ok() is .Some(two) {
+        label = two.before.clone()
+        id = two.after.trim()
+    }
+    if diagram.source.is_name(id) { .Some((id, diagram.source.unquoted(label))) } else { .None }
+}
+
+/// `A --> B : label`.
+priv fn Chart.transition(mut c: Chart, s: str) -> bool {
+    let two = s.split_once("-->") catch { NotFound { .. } => { return false } }
+    let (to, label) = (two.after.trim(), "")
+    if diagram.source.colon_at(to) is .Some(at) {
+        label = diagram.source.unquoted(to[at + 1..])
+        to = to[..at].trim()
+    }
+    let from = c.end_of(two.before.trim(), true)
+    let into = c.end_of(to, false)
+    if from.is_empty() || into.is_empty() || !c.room() { return false }
+    c.wires.push(.{ from: from[0], to: into[0], label })
+    c.hold_regions(from, into)
+    true
+}
+
+/// The states an end of a transition is at: `[*]`, one state, or a composite's.
+priv fn Chart.end_of(mut c: Chart, raw: str, leaving: bool) -> Vec<u64> {
+    if raw == "[*]" {
+        if !c.room() { return [] }
+        c.states.push(State { kind: if leaving { .Start } else { .End }, home: c.innermost() })
+        return [c.states.len() - 1]
+    }
+    let id = c.sheet.untag(raw) ?? { return [] }
+    if c.composite(id) is .Some(at) {
+        let ends = c.composite_ends(at, leaving)
+        if !ends.is_empty() { return ends }
+    }
+    if c.state(id) is .Some(i) { [i] } else { [] }
+}
+
+/// Unseen lines that keep a composite's other regions beside the one a line is drawn to. Only for
+/// lines that run forward in the source: one back holds nothing, so that breaking its cycle can't
+/// flip a region below what follows the composite.
+fn Chart.hold_regions(mut c: Chart, from: [u64], to: [u64]) {
+    for a in from {
+        for b in to {
+            if a >= b { return }
+        }
+    }
+    let pairs: Vec<(u64, u64)> = []
+    for i in 1..from.len() { pairs.push((from[i], to[0])) }
+    for i in 1..to.len() { pairs.push((from[0], to[i])) }
+    for (a, b) in pairs {
+        if !c.room() { return }
+        c.wires.push(.{ from: a, to: b, line: .Hidden, end: .None })
+    }
+}
+
+/// `right of A : text`, or `left of A`, which opens a note that `end note` closes.
+priv fn Chart.note(mut c: Chart, rest: str) -> bool {
+    let (place, text): (str, Option<str>) = (rest.clone(), .None)
+    if (try rest.split_once(":")).ok() is .Some(two) {
+        place = two.before.trim()
+        text = .Some(two.after.clone())
+    }
+    let (side, target): (Side, str) = (.Right, "")
+    for (prefix, on) in [("right of ", Side.Right), ("left of ", Side.Left)] {
+        let n = prefix.len()
+        if place.len() <= n || !place.is_char_boundary(n) || !place[..n].eq_ignore_ascii_case(prefix) { continue }
+        side = on
+        target = place[n..].trim()
+    }
+    if !diagram.source.is_name(target) { return false }
+    if text is .Some(t) { return c.add_note(target, side, diagram.source.unquoted(t)) }
+    c.mode = .InNote { target, side, lines: [] }
+    true
+}
+
+/// A note beside `target`, joined to it by a dotted line.
+priv fn Chart.add_note(mut c: Chart, target: str, side: Side, text: str) -> bool {
+    if !c.room(3) { return false }
+    let at = c.state(target) ?? { return false }
+    let note = c.states.len()
+    c.states.push(State { label: text.clone(), kind: .Note, home: c.states[at].home })
+    let left = side is .Left
+    c.wires.push(.{ from: if left { note } else { at }, to: if left { at } else { note }, line: .Dotted, end: .None })
+    true
+}
+
+/// The state `raw` names, with a `:::class` or not.
+priv fn Chart.named(mut c: Chart, raw: str) -> Option<u64> { c.state(c.sheet.untag(raw)?) }
+
+/// The state called `id`, a new one when there is none yet.
+priv fn Chart.state(mut c: Chart, id: str) -> Option<u64> {
+    if !diagram.source.is_name(id) { return .None }
+    let home = c.innermost()
+    for i in 0..c.states.len() {
+        if c.states[i].id != id { continue }
+        if c.states[i].home.is_none() { c.states[i].home = home }
+        return .Some(i)
+    }
+    if !c.room() { return .None }
+    c.states.push(State { id: id.clone(), label: id.clone(), home })
+    .Some(c.states.len() - 1)
+}

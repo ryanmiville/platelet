@@ -1,0 +1,44 @@
+namespace diagram
+
+/// How far a drawing reaches: left, top, right, bottom.
+@derive(Copy)
+pub struct Extent { pub x0: f32 = 1.0e30, pub y0: f32 = 1.0e30, pub x1: f32 = -1.0e30, pub y1: f32 = -1.0e30 }
+
+pub fn Extent.meets(a: Extent, b: Extent) -> bool { a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0 }
+
+fn Extent.take(mut e: Extent, p: Pt, r: f32) {
+    e.x0 = std.f32.min(e.x0, p.x - r)
+    e.y0 = std.f32.min(e.y0, p.y - r)
+    e.x1 = std.f32.max(e.x1, p.x + r)
+    e.y1 = std.f32.max(e.y1, p.y + r)
+}
+
+pub fn Mark.extent(m: Mark) -> Extent {
+    let e = Extent {}
+    match m {
+        .Card { x, y, w, h, edge, .. } => {
+            // An edge is drawn on the outline's middle.
+            let r = if edge is .Some(pen) { pen.width / 2.0 } else { 0.0 }
+            e.take(pt(x, y), r)
+            e.take(pt(x + w, y + h), r)
+        }
+        .Fill { points, .. } => for p in points { e.take(p, 0.0) }
+        .Line { from, to, pen } => {
+            e.take(from, pen.width / 2.0)
+            e.take(to, pen.width / 2.0)
+        }
+        .Curve { from, a, b, to, pen } => for i in 0..=16 { e.take(on_curve(from, a, b, to, i.to_f32() / 16.0), pen.width / 2.0) }
+        .Label { x, y, w, font, .. } => {
+            e.take(pt(x, y - font.size * 1.05), 0.0)
+            e.take(pt(x + w, y + font.size * 0.3), 0.0)
+        }
+    }
+    e
+}
+
+/// The point `t` along a cubic curve.
+pub fn on_curve(p: Pt, a: Pt, b: Pt, q: Pt, t: f32) -> Pt {
+    let u = 1.0 - t
+    let (i, j, k, l) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t)
+    pt(i * p.x + j * a.x + k * b.x + l * q.x, i * p.y + j * a.y + k * b.y + l * q.y)
+}

@@ -1,0 +1,146 @@
+/// What rymi keeps about the notes beside them, in the data folder (never in the notes folder):
+/// texts by [[notes.merge.version]], so an agent's edit can name the text it read; each note's
+/// line [[notes.Authors]]; and each note's last agent edit, for `rymi-blood changes`.
+///
+/// - `journal/versions/<version>.md`: texts agents read or wrote (the newest few hundred).
+/// - `journal/authors/<note>.json`: `{version, authors}`, used only while the note is that text.
+/// - `journal/agents/<note>.json`: the last agent edit: who, when, and the version it left.
+///
+/// A Markdown file outside the notes folder is filed under `file-<version of its path>`. Losing
+/// a journal file loses no text, so its failures never stop an edit.
+namespace notes
+
+/// How many texts are kept before the oldest go.
+const KEEP: u64 = 400
+
+/// The last edit an agent made to a note.
+@derive(Eq, std.Json)
+pub struct AgentEdit {
+    pub agent: str
+    /// Milliseconds since the Unix epoch.
+    pub at_ms: u64
+    /// The text it left.
+    pub version: str
+    /// The note, when its file name can't say it (a Markdown file outside the notes folder).
+    @std.Json(omit_empty: true) pub id: Option<str> = .None
+}
+
+/// An agent's last edit of note `id`.
+@derive(Eq)
+pub struct NoteEdit { pub id: str, pub edit: AgentEdit }
+
+@derive(std.Json)
+priv struct Authored { version: str, authors: Authors }
+
+@derive(Eq)
+pub struct Journal { priv dir: str }
+
+/// The journal in rymi's data folder. Nothing is touched until the first write.
+pub fn Journal.open(data: str) -> Journal { Journal { dir: std.path.join(data, "journal") } }
+
+priv fn Journal.file(j: Journal, kind: str, id: str, ext: str) -> Option<str> {
+    let name = if is_file_id(id) { "file-${notes.merge.version(id)}" } else { id.clone() }
+    if !is_name(name) { return .None }
+    .Some(std.path.join(std.path.join(j.dir, kind), "$name.$ext"))
+}
+
+priv fn keep(path: str, bytes: [u8]) needs { std.sys.Fs, std.Log } {
+    try { save_file(path, bytes)? } catch { e => std.Log.warn(e.message()) }
+}
+
+/// Keeps `text`, so its version can be named later. Returns the version.
+pub fn Journal.remember(j: Journal, text: str) -> str needs { std.sys.Fs, std.Log } {
+    let v = notes.merge.version(text)
+    if j.file("versions", v, "md") is .Some(path) {
+        if !is_file(path) {
+            keep(path, text)
+            j.prune()
+        }
+    }
+    v
+}
+
+/// The text of version `v`, if it was kept.
+pub fn Journal.recall(j: Journal, v: str) -> Option<str> needs { std.sys.Fs } {
+    let .Some(path) = j.file("versions", v, "md") else { return .None }
+    let text = std.sys.Fs.read_text(path) ?? { return .None }
+    if notes.merge.version(text) == v { .Some(text) } else { .None }
+}
+
+@derive(Eq)
+priv struct Kept { at: i64, path: str }
+
+/// Drops the oldest kept texts past [[KEEP]].
+priv fn Journal.prune(j: Journal) needs { std.sys.Fs } {
+    let dir = std.path.join(j.dir, "versions")
+    let entries = std.sys.Fs.list(dir) ?? { return }
+    if entries.len() <= KEEP + KEEP / 4 { return }
+    let kept: Vec<Kept> = []
+    for e in entries {
+        let path = std.path.join(dir, e.name)
+        let at = try { std.sys.Fs.stat(path)?.modified.ns } catch { std.sys.IoError { .. } => continue }
+        kept.push(Kept { at, path })
+    }
+    kept.sort_by { a, b => b.at.cmp(a.at) }
+    for i in KEEP..std.num.max(KEEP, kept.len()) {
+        try { std.sys.Fs.remove(kept[i].path)? } catch { std.sys.IoError { .. } => continue }
+    }
+}
+
+/// The line authors of note `id` while it is `text` (none when it has changed since).
+pub fn Journal.authors(j: Journal, id: str, text: str) -> Authors needs { std.sys.Fs } {
+    let .Some(a) = j.decoded<Authored>("authors", id) else { return Authors {} }
+    if a.version == notes.merge.version(text) { a.authors } else { Authors {} }
+}
+
+pub fn Journal.set_authors(j: Journal, id: str, text: str, authors: Authors) needs { std.sys.Fs, std.Log } {
+    let .Some(path) = j.file("authors", id, "json") else { return }
+    if authors.is_empty() {
+        if is_file(path) { let _ = try std.sys.Fs.remove(path) }
+        return
+    }
+    keep(path, std.json.encode(Authored { version: notes.merge.version(text), authors: authors.clone() }))
+}
+
+priv fn Journal.decoded<T: std.Json>(j: Journal, kind: str, id: str) -> Option<T> needs { std.sys.Fs } {
+    let .Some(path) = j.file(kind, id, "json") else { return .None }
+    let text = std.sys.Fs.read_text(path) ?? { return .None }
+    (try std.json.decode<T>(text)).ok()
+}
+
+pub fn Journal.agent_edit(j: Journal, id: str) -> Option<AgentEdit> needs { std.sys.Fs } {
+    j.decoded<AgentEdit>("agents", id)
+}
+
+/// Notes some agent has edited, with their last agent edit, the latest first.
+pub fn Journal.agent_edits(j: Journal) -> Vec<NoteEdit> needs { std.sys.Fs } {
+    let dir = std.path.join(j.dir, "agents")
+    let out: Vec<NoteEdit> = []
+    for e in std.sys.Fs.list(dir) ?? [] {
+        if !e.name.ends_with(".json") { continue }
+        let edit = std.json.decode<AgentEdit>(std.sys.Fs.read_text(std.path.join(dir, e.name)) ?? "") ?? { continue }
+        let id = edit.id.clone() ?? e.name[..e.name.len() - 5].clone()
+        out.push(NoteEdit { id, edit })
+    }
+    out.sort_by { a, b => b.edit.at_ms.cmp(a.edit.at_ms) }
+    out
+}
+
+/// An agent left note `id` as `text`, at `at_ms`.
+pub fn Journal.agent_wrote(j: Journal, id: str, agent: str, text: str, at_ms: u64) needs { std.sys.Fs, std.Log } {
+    let version = j.remember(text)
+    let .Some(path) = j.file("agents", id, "json") else { return }
+    let own: Option<str> = if is_file_id(id) { .Some(id.clone()) } else { .None }
+    keep(path, std.json.encode(AgentEdit { agent: agent.clone(), at_ms, version, id: own }))
+}
+
+/// Note `from` is now called `to`.
+pub fn Journal.renamed(j: Journal, from: str, to: str) needs { std.sys.Fs } {
+    for kind in ["authors", "agents"] {
+        if j.file(kind, from, "json") is .Some(a) {
+            if j.file(kind, to, "json") is .Some(b) {
+                if is_file(a) { let _ = try std.sys.Fs.rename(a, b) }
+            }
+        }
+    }
+}

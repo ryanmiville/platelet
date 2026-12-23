@@ -1,0 +1,209 @@
+/// Boxes and arrows drawn: the frames, titles, lines, heads and labels of a graph, laid out by
+/// [[diagram.graph]]. The kind whose graph it is then draws its own nodes where [[draw]] says.
+///
+/// After Rune's `rune-mermaid/src/layout/draw.rs` and `connector.rs`.
+namespace diagram.wires
+
+@derive(Copy, Eq, Show)
+pub enum Line { Solid, Dotted, Thick, Hidden }
+
+/// What an end of a line has on it.
+@derive(Copy, Eq, Show)
+pub enum Head {
+    None
+    Arrow
+    Circle
+    Cross
+    /// Inheritance; composition and aggregation.
+    Triangle
+    FullDiamond
+    Diamond
+    /// How many of an entity: a foot for many, a bar for one, a ring for none.
+    OnlyOne
+    ZeroOrOne
+    OneOrMore
+    ZeroOrMore
+    /// A crossed circle: what a requirement contains.
+    Contains
+}
+
+/// A line between two nodes, by their index.
+pub struct Wire {
+    pub from: u64
+    pub to: u64
+    pub label: str = ""
+    pub line: Line = .Solid
+    pub start: Head = .None
+    pub end: Head = .Arrow
+    /// How many ranks it spans at least.
+    pub span: u64 = 1
+    /// What its author gave it: a colour (`0xrrggbbaa`) and a width.
+    pub colour: Option<u32> = .None
+    pub width: Option<f32> = .None
+    /// The group whose frame an end stops at (see [[diagram.graph.Edge]]).
+    pub from_border: Option<u64> = .None
+    pub to_border: Option<u64> = .None
+}
+
+/// A frame around the nodes whose `home` it is.
+pub struct Group { pub title: str = "", pub parent: Option<u64> = .None }
+
+pub struct Web {
+    pub way: diagram.graph.Way = .Down
+    pub nodes: Vec<diagram.graph.Node> = []
+    pub wires: Vec<Wire> = []
+    pub groups: Vec<Group> = []
+    pub node_gap: f32 = 36.0
+    pub rank_gap: f32 = 44.0
+    /// Room around a group's members.
+    pub pad: f32 = 14.0
+    /// How round a plain box's corners are.
+    pub radius: f32 = 3.0
+}
+
+/// An arrowhead's length past its line's width.
+const ARROW: f32 = 7.0
+/// How far a level diagram may shrink to fit before it turns to run down instead.
+const TURN_BELOW: f32 = 0.78
+/// The widest a group's title gets before it wraps.
+const TITLE: f32 = 420.0
+
+/// Draws all of it but the nodes, and says where the middle of each goes. Nothing, when it is too
+/// tangled to follow.
+pub fn draw(mut c: diagram.Canvas, web: Web, set: diagram.Setting, mut ruler: page.Ruler) -> Option<Vec<diagram.Pt>> needs { page.Type } {
+    let g = diagram.graph.Graph { way: web.way, nodes: web.nodes.clone(), node_gap: web.node_gap, rank_gap: web.rank_gap, pad: web.pad, radius: web.radius }
+    let labels: Vec<diagram.Words> = []
+    for w in web.wires {
+        let m = diagram.measure_even(w.label, diagram.small(set.size), mut ruler)
+        let room: Option<diagram.Size> = if m.is_empty() { .None } else { .Some(.{ w: m.w + 12.0, h: m.h + 6.0 }) }
+        labels.push(move m)
+        g.edges.push(.{ from: w.from, to: w.to, label: room, span: w.span, start_gap: w.start.gap(), end_gap: w.end.gap(), from_border: w.from_border, to_border: w.to_border })
+    }
+    let titles: Vec<diagram.Words> = []
+    for one in web.groups {
+        let m = diagram.wrap(one.title, diagram.small_bold(set.size), TITLE, mut ruler)
+        g.clusters.push(.{ parent: one.parent, title: .{ w: m.w, h: m.h } })
+        titles.push(move m)
+    }
+    let placed = diagram.graph.lay(g) ?? { return .None }
+    if web.way.level() && placed.around(g).w() > c.room / TURN_BELOW {
+        g.way = if web.way is .Right { .Down } else { .Up }
+        g.turned = true
+        let down = diagram.graph.lay(g) ?? { return .None }
+        if down.around(g).w() < placed.around(g).w() { placed = down }
+    }
+
+    let turns = [i for i in 0..web.groups.len()]
+    turns.sort_by { a, b => depth(web, a).cmp(depth(web, b)) }
+    for i in turns {
+        let .Some(r) = placed.clusters[i] else { continue }
+        c.card(r.x0, r.y0, r.w(), r.h(), 6.0, .Some(.Cluster), .Some(.{ ink: .Frame, width: 1.0 }))
+        c.words(titles[i], placed.titles[i].x, placed.titles[i].y, diagram.small_bold(set.size), .Faint { alpha: 0.74 }, .Left)
+    }
+    for i in 0..web.wires.len() {
+        c.wire(web.wires[i], placed.edges[i])
+        if placed.edges[i].label is .Some(at) {
+            // A chip a shade off what is behind it, so that it reads as the line's tag. The line stops
+            // on both sides of it. A loop's label stands beside its line.
+            if web.wires[i].from != web.wires[i].to {
+                let r = diagram.Rect.around(at, labels[i].w + 10.0, labels[i].h + 4.0)
+                c.card(r.x0, r.y0, r.w(), r.h(), 4.0, .Some(.Faint { alpha: 0.05 }), .None)
+            }
+            c.words_at(labels[i], at.x, at.y, diagram.small(set.size), .Faint { alpha: 0.86 })
+        }
+    }
+    .Some(placed.nodes.clone())
+}
+
+/// How many groups are around group `i`.
+priv fn depth(web: Web, i: u64) -> u64 {
+    let n: u64 = 0
+    let up = web.groups[i].parent
+    while up is .Some(k) && n <= web.groups.len() {
+        n += 1
+        up = web.groups[k].parent
+    }
+    n
+}
+
+/// How far a line stops short of its node for the head to go there.
+pub fn Head.gap(h: Head) -> f32 {
+    match h {
+        .Arrow => ARROW * 0.7
+        .Circle => 8.0
+        .Contains | .FullDiamond | .Diamond => 12.0
+        .Cross => 4.0
+        .Triangle => 10.0
+        .None | .OnlyOne | .ZeroOrOne | .OneOrMore | .ZeroOrMore => 0.0
+    }
+}
+
+/// One line with the heads at its ends.
+pub fn diagram.Canvas.wire(mut c: diagram.Canvas, w: Wire, r: diagram.graph.Route) {
+    if w.line is .Hidden { return }
+    let ink: diagram.Ink = if w.colour is .Some(rgba) { .Stroke { rgba } } else { .Muted }
+    let pen = diagram.pen(ink, w.width ?? (if w.line is .Thick { 2.75 } else { 1.5 }))
+    if w.line is .Dotted {
+        // As one path up to where a label breaks it, so that its dashes run on from piece to piece.
+        let dots = diagram.Pen { dash: 3.0, gap: 3.0, ..pen }
+        let points: Vec<diagram.Pt> = []
+        for q in r.line {
+            if !points.is_empty() && points[points.len() - 1].far(q.from) > 0.01 {
+                c.path(points, false, dots)
+                points = []
+            }
+            let n: u64 = if q.straight() { 1 } else { q.steps() }
+            for i in 0..=n { points.push(q.at(i.to_f32() / n.to_f32())) }
+        }
+        c.path(points, false, dots)
+    } else {
+        for q in r.line {
+            if q.straight() { c.line(q.from, q.to, pen) } else { c.curve(q.from, q.a, q.b, q.to, pen) }
+        }
+    }
+    c.head(w.end, r.end, r.end_way, pen)
+    c.head(w.start, r.start, r.start_way, pen)
+}
+
+/// A head with its tip at `tip`, pointing along the unit direction `way`.
+pub fn diagram.Canvas.head(mut c: diagram.Canvas, h: Head, tip: diagram.Pt, way: diagram.Pt, pen: diagram.Pen) {
+    let aside = diagram.pt(-way.y, way.x)
+    match h {
+        .None => {}
+        .Arrow => c.arrow(tip, way, ARROW + pen.width, 5.0 + pen.width * 1.6, pen.ink)
+        .Triangle => {
+            let base = tip.along(way, -10.0)
+            c.polygon([tip, base.along(aside, 4.5), base.along(aside, -4.5)], .Some(.Node), pen)
+        }
+        .FullDiamond | .Diamond => {
+            let mid = tip.along(way, -6.0)
+            c.polygon([tip, mid.along(aside, 4.0), tip.along(way, -12.0), mid.along(aside, -4.0)], .Some(if h is .Diamond { .Node } else { pen.ink }), pen)
+        }
+        .Circle => c.circle(tip.along(way, -4.0), 4.0, .Some(.Node), .Some(pen))
+        .Contains => {
+            let mid = tip.along(way, -6.0)
+            c.circle(mid, 6.0, .Some(.Node), .Some(pen))
+            c.line(tip, tip.along(way, -12.0), pen)
+            c.line(mid.along(aside, 6.0), mid.along(aside, -6.0), pen)
+        }
+        .Cross => {
+            let mid = tip.along(way, -4.0)
+            // Its arms are 3.5 long, halfway between the line and across it.
+            for side in [1.0f32, -1.0] {
+                let arm = diagram.pt((way.x + aside.x * side) * 2.475, (way.y + aside.y * side) * 2.475)
+                c.line(diagram.pt(mid.x - arm.x, mid.y - arm.y), diagram.pt(mid.x + arm.x, mid.y + arm.y), pen)
+            }
+        }
+        .OnlyOne | .ZeroOrOne | .OneOrMore | .ZeroOrMore => {
+            let many = h is .OneOrMore | .ZeroOrMore
+            if many {
+                for side in [6.5f32, -6.5] { c.line(tip.along(way, -12.0), tip.along(aside, side), pen) }
+            } else { c.bar(tip.along(way, -5.0), aside, pen) }
+            // The least there can be, further from the entity.
+            let inner = tip.along(way, if many { -16.0 } else { -10.0 })
+            if h is .OnlyOne | .OneOrMore { c.bar(inner, aside, pen) } else { c.circle(inner.along(way, -4.0), 4.0, .None, .Some(pen)) }
+        }
+    }
+}
+
+priv fn diagram.Canvas.bar(mut c: diagram.Canvas, at: diagram.Pt, aside: diagram.Pt, pen: diagram.Pen) { c.line(at.along(aside, 6.0), at.along(aside, -6.0), pen) }

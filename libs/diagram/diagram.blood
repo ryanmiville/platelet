@@ -1,0 +1,120 @@
+/// Mermaid diagrams, laid out as plain shapes, lines and labels in points. Nothing here draws: the
+/// editor paints a [[Drawing]] in the palette of the moment, so a theme change lays nothing out.
+///
+/// After Rune's `rune-mermaid`, in rymi's "quiet cards" look: no frame, nodes as faint cards with a
+/// hairline, edges and their labels in secondary grey, at the note's text size.
+namespace diagram
+
+/// What a mark is coloured by. The editor turns it into a colour of the palette.
+@derive(Copy, Eq, Show)
+pub enum Ink {
+    Text
+    /// Edges, arrowheads and quiet labels.
+    Muted
+    Accent
+    /// A node's card and its hairline.
+    Node
+    Border
+    /// A subgraph's or a frame's fill.
+    Cluster
+    /// A sequence note's fill, and a label's chip.
+    Note
+    /// The window's own colour, solid: a chip that hides the line under a label.
+    Page
+    /// The `n`th colour of a chart (a pie's slices, a mindmap's branches), its quiet fill, for
+    /// boxes that hold text, and the line around one.
+    Series { n: u64, alpha: f32 = 1.0 }
+    Wash { n: u64, alpha: f32 = 1.0 }
+    Rim { n: u64, alpha: f32 = 1.0 }
+    /// Text on a `Series` colour.
+    OnSeries { alpha: f32 = 1.0 }
+    /// The text's colour, faint: grid lines, shaded days, a label's chip.
+    Faint { alpha: f32 }
+    /// A journey's face, from 1 (red) to 5 (green), and its eyes and mouth.
+    Mood { score: f32 }
+    Features { alpha: f32 = 1.0 }
+    /// The border at 70%, around a subgraph.
+    Frame
+    /// What C4 paints an element with, its outline, and the words on it: people, systems, containers
+    /// and components from 0 to 3, people and things outside as 4 and 5.
+    Block { n: u64 }
+    BlockEdge { n: u64 }
+    OnBlock { n: u64 }
+    /// A colour the diagram's author gave, `0xrrggbbaa`, as it is.
+    Given { rgba: u32 }
+    /// The same made to suit the palette: as a node's faint fill, and as a line or a border.
+    Tint { rgba: u32 }
+    Stroke { rgba: u32 }
+}
+
+@derive(Copy, Eq, Show)
+pub struct Pt { pub x: f32 = 0.0, pub y: f32 = 0.0 }
+
+@derive(Copy, Eq, Show)
+pub struct Pen {
+    pub ink: Ink = .Muted
+    pub width: f32 = 1.5
+    /// How long one dash is, in points; 0 is a solid line. Dashes have square ends.
+    pub dash: f32 = 0.0
+    /// The gap after a dash, when it isn't as long.
+    pub gap: f32 = 0.0
+    /// Its ends are square, not round.
+    pub cut: bool = false
+}
+
+/// One mark. They are painted in order, later ones over earlier ones.
+pub enum Mark {
+    /// A rounded rectangle (a circle, when `radius` is half its side).
+    Card { x: f32, y: f32, w: f32, h: f32, radius: f32, fill: Option<Ink>, edge: Option<Pen> }
+    /// A filled shape: every three points are a triangle, each beside the one before it
+    /// ([[inner_sides]]).
+    Fill { points: Vec<Pt>, ink: Ink }
+    Line { from: Pt, to: Pt, pen: Pen }
+    /// A cubic curve.
+    Curve { from: Pt, a: Pt, b: Pt, to: Pt, pen: Pen }
+    /// One line of text: `x` its left edge, `y` its baseline, `w` its width as measured.
+    Label { text: str, x: f32, y: f32, w: f32, font: page.Font, ink: Ink }
+}
+
+pub struct Drawing {
+    pub w: f32 = 0.0
+    pub h: f32 = 0.0
+    pub marks: Vec<Mark> = []
+}
+
+/// The type and the room a diagram has: `size` is the note's text size over 15 points, so text is
+/// set at `14 * size`, medium weight (`page.Face.Label`), on lines `19 * size` apart.
+@derive(Copy)
+pub struct Setting {
+    pub size: f32 = 1.0
+    /// The page's width. A diagram that is wider is scaled down to [[LEAST]] of its size, no further.
+    pub w: f32 = 552.0
+}
+
+pub const LEAST: f32 = 0.7
+
+/// Draws the source inside a ```` ```mermaid ```` fence, or nothing when it is of a kind that isn't
+/// known here or nothing of it reads: the editor then shows the source.
+pub fn draw(source: str, set: Setting, mut ruler: page.Ruler) -> Option<Drawing> needs { page.Type } {
+    let s = diagram.source.read(source)
+    match s.kind {
+        "graph" | "flowchart" => flow.draw(s, set, mut ruler)
+        "pie" => pie.draw(s, set, mut ruler)
+        "gantt" => gantt.draw(s, set, mut ruler)
+        "timeline" => timeline.draw(s, set, mut ruler)
+        "journey" => journey.draw(s, set, mut ruler)
+        "quadrantChart" => quadrant.draw(s, set, mut ruler)
+        "mindmap" => mindmap.draw(s, set, mut ruler)
+        "xychart-beta" | "xychart" => xychart.draw(s, set, mut ruler)
+        "gitGraph" | "gitGraph:" => gitgraph.draw(s, set, mut ruler)
+        "sankey-beta" | "sankey" => sankey.draw(s, set, mut ruler)
+        "sequenceDiagram" => sequence.draw(s, set, mut ruler)
+        "classDiagram" | "classDiagram-v2" => class.draw(s, set, mut ruler)
+        "erDiagram" => er.draw(s, set, mut ruler)
+        "requirementDiagram" => requirement.draw(s, set, mut ruler)
+        "C4Context" | "C4Container" | "C4Component" | "C4Dynamic" | "C4Deployment" => c4.draw(s, set, mut ruler)
+        "block" | "block-beta" => block.draw(s, set, mut ruler)
+        "stateDiagram" | "stateDiagram-v2" => state.draw(s, set, mut ruler)
+        _ => .None
+    }
+}

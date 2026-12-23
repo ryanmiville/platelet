@@ -1,0 +1,96 @@
+/// The window's layout around the features: the header (the note's title), the note, the status
+/// line, then whatever is open over them. At rest there is only the note, a dim title and the
+/// status line; with the pointer over the window the title brightens and the header's buttons show
+/// (the window dots at the left, of which only close works, and icons at the right), after Raycast
+/// Notes.
+namespace app
+
+/// The window's own node: it has the keyboard, whatever is pressed.
+pub fn root() -> ui.Id { ui.Id.root().child("window") }
+
+pub fn view(w: Win, a: App, now_ms: u64, mut v: ui.View<Msg>) needs { page.Type, std.sys.Env } {
+    if w is .Settings {
+        a.settings_view(a.settings_window, mut v)
+        return
+    }
+    let p = a.palette_now()
+    let panel = v.style(ui.Style { bg: .Some(p.background), radius: look.PANEL_RADIUS, border_w: 1.0, border: .Some(p.border), clip_children: true })
+    let g = v.open_stack("window", ui.Box { w: .Fill, h: .Fill, style: panel })
+    if a.settings_here {
+        // A headless scene has one window: Settings is drawn in it.
+        a.settings_view(a.window, mut v)
+        v.end(move g)
+        return
+    }
+    let caret: look.Caret = if a.window.focused { a.blink.caret() } else { .Away }
+    v.col("base", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        a.header(p, v.hover_within(root()), mut v)
+        v.stack("page", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { clip_children: true }) }) { mut v => a.editor.paint(p, if a.covered() { .Away } else { caret }, a.half, 1.0 / std.f32.max(a.window.scale, 1.0), mut v) }
+        v.col("status", ui.Box { w: .Fill, h: .Fixed { pt: look.STATUS } }) { mut v => a.editor.status(p, a.prefs.counts, mut v) }
+    }
+    let over = p.on(p.raised)
+    v.scope("switcher", { move ev => .Switcher { ev } }) { mut v => switcher.view(a.switcher, look.popover_w(a.window.w), now_ms, a.prefs.delete_hotkey, caret, a.half, over, mut v) }
+    v.scope("palette", { move ev => .Palette { ev } }) { mut v => palette.view(a.palette, look.popover_w(a.window.w), caret, a.half, over, mut v) }
+    v.scope("confirm", { move ev => .Confirm { ev } }) { mut v => confirm.view(a.confirm, over, mut v) }
+    if a.tip_in is .Notes { a.tip.draw(a.window.w, a.window.h, p, mut v) }
+    v.end(move g)
+    // A press on one of the header's buttons is that button's: the header itself moves the window.
+    let on_button = v.hovered() != root()
+    v.on_input { move ev => if on_button && ev.kind is .Down { .. } && ev.y < look.HEADER { .Pass } else { .Send(.Input { ev }) } }
+    v.key(.Hotkey { id: SUMMON }, ui.Mods {}, .Summon)
+}
+
+/// Whether something over the note has the keyboard.
+pub fn App.covered(a: App) -> bool { a.switcher.is_open() || a.palette.is_open() || a.confirm is .Asking { .. } }
+
+/// Whether a caret shows: typing in the note, or a popover's field.
+pub fn App.is_typing(a: App) -> bool {
+    if !a.window.focused || a.confirm is .Asking { .. } { return false }
+    a.covered() || a.editor.is_open() && a.editor.vim.engine.mode.is_typing()
+}
+
+/// An I-beam over text to press, else the arrow (buttons too, as on a Mac).
+pub fn App.pointer_shape(a: App) -> ui.PointerCursor {
+    let .Some((x, y)) = a.pointer else { return .Default }
+    let text = if a.confirm is .Asking { .. } { false } else if a.covered() { look.on_field(x, y, look.popover_w(a.window.w), a.window.w) } else {
+        y > look.HEADER && y < a.window.h - look.STATUS && a.editor.is_text_at(x, y - look.HEADER)
+    }
+    if text { .Text } else { .Default }
+}
+
+/// Where an input method shows its candidates. It is off in Vim's other modes, whose keys are
+/// commands: a Mac would hold a letter back to offer its accents, or make one of ⌥ and a letter.
+pub fn App.ime_cursor(a: App) -> ui.ImeCursor needs { page.Type } {
+    if !a.is_typing() { return ui.ImeCursor.inactive() }
+    let field = if a.switcher.is_open() { switcher.field(a.switcher) } else { palette.field(a.palette) }
+    if field is .Some(f) { return ui.ImeCursor.at(look.field_caret(f, look.popover_w(a.window.w), a.window.w), 0, 0) }
+    let .Some(at) = a.editor.caret_shown() else { return ui.ImeCursor.inactive() }
+    ui.ImeCursor.at(ui.Rect.new(at.x, look.HEADER + at.y, at.w, at.h), 0, 0)
+}
+
+/// The side of the header each group of buttons has, as wide on both, so the title sits in the
+/// window's middle.
+const SIDE: f32 = 108.0
+
+priv fn App.header(a: App, p: look.Palette, over: bool, mut v: ui.View<Msg>) needs { page.Type } {
+    v.stack("header", ui.Box { w: .Fill, h: .Fixed { pt: look.HEADER } }) { mut v =>
+        v.col("title", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            let title = if a.editor.doc() is .Some(d) { d.title } else { "rymi" }
+            let short = look.cut(title, a.window.w - 2.0 * (SIDE + 6.0), look.TITLE)
+            let x = (a.window.w - page.Type.width(short, look.TITLE)) / 2.0
+            let _ = look.words(mut v, x, look.HEADER / 2.0, short, look.TITLE, if over { p.secondary } else { p.tertiary })
+        }
+        if over {
+            v.row("sides", ui.Box { w: .Fill, h: .Fill, align: .Center, pad: ui.Insets { left: 12.0, top: 0.0, right: 6.0, bottom: 0.0 } }) { mut v =>
+                look.window_dots(mut v, p, .Button { b: .Hide }, { move ev => .Tip { win: .Notes, ev } })
+                v.row("between", ui.Box { w: .Fill, h: .Fill }) { _ => }
+                let p = p.on(p.raised)
+                look.button_pill(mut v, p) { mut v =>
+                    look.icon_button(mut v, "commands", .Command, "Commands (⌘K)", a.palette.is_open(), p, .Button { b: .Commands }, { move ev => .Tip { win: .Notes, ev } })
+                    look.icon_button(mut v, "browse", .Cards, "Notes (⌘P)", a.switcher.is_open(), p, .Button { b: .Browse }, { move ev => .Tip { win: .Notes, ev } })
+                    look.icon_button(mut v, "new", .Plus, "New Note (⌘N)", false, p, .Button { b: .New }, { move ev => .Tip { win: .Notes, ev } })
+                }
+            }
+        }
+    }
+}

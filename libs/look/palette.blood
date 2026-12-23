@@ -1,0 +1,245 @@
+/// rymi's look: the only place colours, type and sizes are chosen, so the Blood app looks as the
+/// Rust one does, and both as Rycast does. The palettes are Rycast's default themes exactly
+/// (`ryanmiville/rycast` `crates/rycast-ui/src/theme.rs`, `Palette::base`): neutral translucent
+/// surfaces and macOS's greys, with iris as the accent. Kept in step by hand.
+namespace look
+
+@derive(Copy)
+pub struct Palette {
+    pub dark: bool
+    /// What the washes below are mixed for: the window, or the surface named to [[Palette.on]].
+    under: ui.Color
+    washes: Washes
+    /// The window's surface (translucent: the desktop shows through).
+    pub background: ui.Color
+    /// The hairline around the window and popovers.
+    pub border: ui.Color
+    /// Surfaces floating over the note: the header's buttons, the switcher.
+    pub raised: ui.Color
+    /// The veil over the note behind the switcher.
+    pub dim: ui.Color
+    pub text: ui.Color
+    pub secondary: ui.Color
+    pub tertiary: ui.Color
+    pub separator: ui.Color
+    /// The picked row's fill.
+    pub selection: ui.Color
+    pub selection_text: ui.Color
+    /// Keycaps, chips, inline code and plain buttons.
+    pub control: ui.Color
+    /// Links, bullets, task boxes and the Normal-mode cursor.
+    pub accent: ui.Color
+    pub focus: ui.Color
+    pub danger: ui.Color
+    pub green: ui.Color
+    pub orange: ui.Color
+    pub purple: ui.Color
+    /// The flash over yanked text.
+    pub flash: ui.Color
+    /// A window dot at rest, and macOS's red close dot with its ×.
+    pub window_dot: ui.Color
+    pub close: ui.Color
+    pub close_ink: ui.Color
+    /// Code's colours, by what a token is.
+    pub code: Code
+}
+
+/// The translucent colours as the design has them. What the window draws is worked out for what is
+/// under each ([[over]]).
+@derive(Copy)
+struct Washes { border: ui.Color, separator: ui.Color, selection: ui.Color, control: ui.Color, focus: ui.Color, window_dot: ui.Color }
+
+@derive(Copy)
+pub struct Code {
+    pub comment: ui.Color
+    pub keyword: ui.Color
+    pub kind: ui.Color
+    pub function: ui.Color
+    pub number: ui.Color
+    pub string: ui.Color
+    pub property: ui.Color
+    pub operator: ui.Color
+    pub punct: ui.Color
+}
+
+/// `c` at `alpha` over `base`, looking as the design's mixing does. The window mixes colours in
+/// linear light, where a faint white wash over dark comes out far too bright, so this is the
+/// translucent colour that lands on the same place there: exactly over `base`, nearly elsewhere.
+pub fn over(c: ui.Color, alpha: f32, base: ui.Color) -> ui.Color {
+    let to = ui.Color.over_srgb(base, c, alpha)
+    // As much of it as the channel that moves the furthest needs.
+    let a = std.f32.max(part(c.r, base.r, to.r), std.f32.max(part(c.g, base.g, to.g), part(c.b, base.b, to.b)))
+    if a <= 0.001 { return c.with_alpha(0.0) }
+    ui.Color { r: ink_of(base.r, to.r, a), g: ink_of(base.g, to.g, a), b: ink_of(base.b, to.b, a), a }
+}
+
+/// How far `to` is from `base` on the way to `c`.
+priv fn part(c: f32, base: f32, to: f32) -> f32 {
+    if std.f32.abs(c - base) < 0.01 { 0.0 } else { std.f32.min((to - base) / (c - base), 1.0) }
+}
+
+/// The channel that, at `a` over `base`, is `to`.
+priv fn ink_of(base: f32, to: f32, a: f32) -> f32 { std.f32.max(0.0, std.f32.min(base + (to - base) / a, 1.0)) }
+
+/// The palette for drawing on `surface` (a popover, a card, a picked row) instead of the window.
+pub fn Palette.on(p: Palette, surface: ui.Color) -> Palette {
+    .{
+        under: surface
+        border: over(p.washes.border, p.washes.border.a, surface)
+        separator: over(p.washes.separator, p.washes.separator.a, surface)
+        selection: over(p.washes.selection, p.washes.selection.a, surface)
+        control: over(p.washes.control, p.washes.control.a, surface)
+        focus: over(p.washes.focus, p.washes.focus.a, surface)
+        window_dot: over(p.washes.window_dot, p.washes.window_dot.a, surface)
+        ..p
+    }
+}
+
+/// The controls' fill at `part` of its strength.
+pub fn Palette.film(p: Palette, part: f32) -> ui.Color { over(p.washes.control, std.f32.min(p.washes.control.a * part, 1.0), p.under) }
+
+/// `c` at `alpha` over the window.
+pub fn Palette.tint(p: Palette, c: ui.Color, alpha: f32) -> ui.Color { over(c, alpha, p.under) }
+
+/// A translucent `c` as the solid colour it makes there.
+pub fn Palette.solid(p: Palette, c: ui.Color) -> ui.Color {
+    let b = p.under
+    ui.Color { r: b.r + (c.r - b.r) * c.a, g: b.g + (c.g - b.g) * c.a, b: b.b + (c.b - b.b) * c.a, a: 1.0 }
+}
+
+/// Black at `alpha` over the whole window. One colour can't land right on both the page and its
+/// text by black alone, so it is the one that does on both.
+priv fn veil(alpha: f32, page: ui.Color, text: ui.Color) -> ui.Color {
+    let black = ui.Color.from_rgb(0x000000, 1.0)
+    let (low, high) = (ui.Color.over_srgb(page, black, alpha).r, ui.Color.over_srgb(text, black, alpha).r)
+    let through = (high - low) / (text.r - page.r)
+    let ink = (low - page.r * through) / (1.0 - through)
+    ui.Color { r: ink, g: ink, b: ink, a: 1.0 - through }
+}
+
+/// `0xrrggbb` at `alpha` of 255.
+priv fn hex(rgb: u32, alpha: u32) -> ui.Color { ui.Color.from_rgb(rgb, alpha.to_f32() / 255.0) }
+
+pub fn palette(dark: bool) -> Palette {
+    let p = if dark { at_night() } else { by_day() }
+    p.on(p.under)
+}
+
+priv fn at_night() -> Palette {
+    let washes = Washes {
+        border: hex(0xffffff, 0x24)
+        separator: hex(0xffffff, 0x14)
+        selection: hex(0x5e6ad2, 0x2e)
+        control: hex(0xffffff, 0x1c)
+        focus: hex(0x5e6ad2, 0xb3)
+        window_dot: hex(0xffffff, 0x2e)
+    }
+    let (page, text) = (hex(0x0d0d0f, 0xff), hex(0xececee, 0xff))
+    Palette {
+        under: page
+        washes
+        dark: true
+        background: hex(0x0d0d0f, 0xf6)
+        border: washes.border
+        raised: hex(0x1b1b1e, 0xff)
+        dim: veil(0x59u32.to_f32() / 255.0, page, text)
+        text
+        secondary: hex(0x8e8e93, 0xff)
+        tertiary: hex(0x6c6c70, 0xff)
+        separator: washes.separator
+        selection: washes.selection
+        selection_text: hex(0xffffff, 0xff)
+        control: washes.control
+        accent: hex(0x5e6ad2, 0xff)
+        focus: washes.focus
+        danger: hex(0xff6961, 0xff)
+        green: hex(0x4ac06c, 0xff)
+        orange: hex(0xfa8927, 0xff)
+        purple: hex(0xb180fc, 0xff)
+        flash: hex(0xeebc4a, 0xff)
+        window_dot: washes.window_dot
+        close: hex(0xff5f57, 0xff)
+        close_ink: hex(0x4d0000, 0xff)
+        code: Code {
+            comment: hex(0x9c9fa4, 0xff)
+            keyword: hex(0xcbacf0, 0xff)
+            kind: hex(0x63d0d0, 0xff)
+            function: hex(0x90bffc, 0xff)
+            number: hex(0xecad79, 0xff)
+            string: hex(0x93ce94, 0xff)
+            property: hex(0xf5a2a7, 0xff)
+            operator: hex(0xcdcfd2, 0xff)
+            punct: hex(0xa2a5aa, 0xff)
+        }
+    }
+}
+
+priv fn by_day() -> Palette {
+    let washes = Washes {
+        border: hex(0x000000, 0x1f)
+        separator: hex(0x000000, 0x0f)
+        selection: hex(0x5e6ad2, 0x1a)
+        control: hex(0x000000, 0x0f)
+        focus: hex(0x5e6ad2, 0x99)
+        window_dot: hex(0x000000, 0x26)
+    }
+    let (page, text) = (hex(0xf7f7f8, 0xff), hex(0x1d1d1f, 0xff))
+    Palette {
+        under: page
+        washes
+        dark: false
+        background: hex(0xf7f7f8, 0xf0)
+        border: washes.border
+        raised: hex(0xffffff, 0xff)
+        dim: veil(0x2eu32.to_f32() / 255.0, page, text)
+        text
+        secondary: hex(0x6e6e73, 0xff)
+        tertiary: hex(0xa1a1a6, 0xff)
+        separator: washes.separator
+        selection: washes.selection
+        selection_text: hex(0x1d1d1f, 0xff)
+        control: washes.control
+        accent: hex(0x5e6ad2, 0xff)
+        focus: washes.focus
+        danger: hex(0xd70015, 0xff)
+        green: hex(0x20a04e, 0xff)
+        orange: hex(0xd76900, 0xff)
+        purple: hex(0x9260da, 0xff)
+        flash: hex(0xedb417, 0xff)
+        window_dot: washes.window_dot
+        close: hex(0xff5f57, 0xff)
+        close_ink: hex(0x4d0000, 0xff)
+        code: Code {
+            comment: hex(0x6c6e71, 0xff)
+            keyword: hex(0x7955a0, 0xff)
+            kind: hex(0x007a7c, 0xff)
+            function: hex(0x346aac, 0xff)
+            number: hex(0x9a5505, 0xff)
+            string: hex(0x357a3a, 0xff)
+            property: hex(0xa24852, 0xff)
+            operator: hex(0x484a4f, 0xff)
+            punct: hex(0x606369, 0xff)
+        }
+    }
+}
+
+pub fn Palette.ink(p: Palette, ink: page.Ink) -> ui.Color {
+    match ink {
+        .Text => p.text
+        .Dim => p.tertiary
+        .Done => p.secondary
+        .Marker | .Link => p.accent
+        .Token { kind } => match kind {
+            .Comment => p.code.comment
+            .Keyword => p.code.keyword
+            .Type => p.code.kind
+            .Function => p.code.function
+            .Number => p.code.number
+            .String => p.code.string
+            .Property => p.code.property
+            .Operator => p.code.operator
+            .Punct => p.code.punct
+            .Plain => p.text
+        }
+    }
+}

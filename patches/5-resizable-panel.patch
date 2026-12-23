@@ -1,0 +1,151 @@
+`FloatingPanel { resizable: true }`: on macOS a borderless panel sized by its edges, as AppKit sizes
+any window (its cursors, its minimum size, live redraws). Presses reach the app as a standard
+window's do, so that one on an edge isn't also one on what lies under it.
+
+--- a/ui/app/spec.blood
++++ b/ui/app/spec.blood
+@@ -70,7 +70,7 @@ pub enum QuitPolicy {
+ }
+ 
+ /// Desktop window kind and geometry. Switching between `WindowKind` variants or toggling
+-/// open-time flags (`tabbed`, `focus`, `ignores_mouse`, `Toolbar.None` vs `Unified`) applies
++/// open-time flags (`tabbed`, `focus`, `ignores_mouse`, `resizable`, `Toolbar.None` vs `Unified`) applies
+ /// when opening a new window; reactive fields (`visible`, `min`, `toolbar.sidebar_w`, `close`,
+ /// `level`, and `FloatingPanel`/`OverlayHud` `size` and `origin`) diff each turn.
+ @derive(Copy, Eq, Show)
+@@ -90,6 +90,7 @@ pub enum WindowKind {
+         pub min: Option<ui.app.Size> = .None
+         pub focus: ui.PanelFocus = ui.PanelFocus.NonActivating
+         pub ignores_mouse: bool = false
++        pub resizable: bool = false
+         pub close: ui.app.ClosePolicy = .Hide
+         pub visible: bool = true
+     }
+@@ -277,10 +278,11 @@ pub fn WindowKind.surface_mode(k: ui.app.WindowKind, start_hidden: bool) -> ui.S
+             min_w_pt: mn.w
+             min_h_pt: mn.h
+         }
+-        .FloatingPanel { focus, ignores_mouse, .. } => .FloatingPanel {
++        .FloatingPanel { focus, ignores_mouse, resizable, .. } => .FloatingPanel {
+             start_hidden
+             focus
+             ignores_mouse
++            resizable
+             min_w_pt: mn.w
+             min_h_pt: mn.h
+         }
+--- a/ui/host/abi.blood
++++ b/ui/host/abi.blood
+@@ -59,11 +59,13 @@ pub enum SurfaceMode {
+         min_h_pt: f32 = 0.0
+     }
+     /// A borderless panel floating above other apps on every Space (`UI_WINDOW_FLOATING_PANEL`);
+-    /// `Window.set_visible` shows and hides it.
++    /// `Window.set_visible` shows and hides it. `resizable` lets someone size it by its edges
++    /// (macOS; elsewhere see `Window.start_drag`).
+     FloatingPanel {
+         start_hidden: bool = false
+         focus: ui.PanelFocus = ui.PanelFocus.NonActivating
+         ignores_mouse: bool = false
++        resizable: bool = false
+         min_w_pt: f32 = 0.0
+         min_h_pt: f32 = 0.0
+     }
+@@ -131,6 +133,8 @@ pub const WINDOW_LIGHT: u64 = 16384u64
+ /// FFI bitmask flag in `WindowHost.open` (`UI_WINDOW_TABBED`): routes `Cmd+W` to the app and
+ /// moves the macOS `Window -> Close` menu item to `Close Window` (`Cmd+Shift+W`) while key.
+ pub const WINDOW_TABBED: u64 = 32768u64
++/// FFI bitmask flag in `WindowHost.open` (`UI_WINDOW_RESIZABLE`): a floating panel sized by its edges.
++pub const WINDOW_RESIZABLE: u64 = 65536u64
+ /// Maximum simultaneous native windows (`UI_MAX_WINDOWS` in `ui_host_abi.h`).
+ pub const MAX_WINDOWS: u64 = 16u64
+ /// Flag bit in `WindowHost.present_frame` (`UI_PRESENT_OFFSCREEN`) to render into the offscreen
+@@ -283,7 +287,7 @@ pub fn SurfaceMode.open_bits(m: ui.SurfaceMode) -> u64 {
+                 | (if unified_toolbar { ui.WINDOW_UNIFIED_TOOLBAR } else { 0u64 })
+                 | (if tabbed { ui.WINDOW_TABBED } else { 0u64 })
+         }
+-        ui.SurfaceMode.FloatingPanel { start_hidden, focus, ignores_mouse, .. } => {
++        ui.SurfaceMode.FloatingPanel { start_hidden, focus, ignores_mouse, resizable, .. } => {
+             let focus_bit: u64 = match focus {
+                 ui.PanelFocus.NonActivating => 0u64
+                 ui.PanelFocus.Activating => ui.WINDOW_ACTIVATING
+@@ -291,6 +295,7 @@ pub fn SurfaceMode.open_bits(m: ui.SurfaceMode) -> u64 {
+             }
+             WINDOW_KIND_FLOATING_PANEL
+                 | focus_bit
++                | (if resizable { ui.WINDOW_RESIZABLE } else { 0u64 })
+                 | (if start_hidden { ui.WINDOW_START_HIDDEN } else { 0u64 })
+                 | (if ignores_mouse { ui.WINDOW_IGNORES_MOUSE } else { 0u64 })
+         }
+--- a/ui/mac/shell_mac.m
++++ b/ui/mac/shell_mac.m
+@@ -97,6 +97,8 @@ typedef struct MacShell {
+ 
+     uint64_t           handle;
+     bool               is_panel;
++    // Whether AppKit sizes the window by its edges: a standard window, or a panel that asked for it.
++    bool               native_edges;
+     bool               is_overlay;
+     bool               no_key;
+     bool               ignores_mouse;
+@@ -1389,7 +1391,7 @@ static uint32_t translate_mods(NSEventModifierFlags flags);
+ - (void)mouseDown:(NSEvent *)e {
+     {
+         BORROW_SHELL(s, self.shellHandle);
+-        if (s && !s->is_panel) {
++        if (s && s->native_edges) {
+             s->pointer_on_sibling = false;
+             double inv_ui = (s->ui_scale > 0.0f) ? (1.0 / (double)s->ui_scale) : 1.0;
+             NSPoint pt = [self convertPoint:e.locationInWindow fromView:nil];
+@@ -2270,6 +2272,7 @@ uint64_t blood_ui_open(uint64_t w, uint64_t h, const uint8_t *title, uint64_t ti
+     atomic_init(&s->hotkey_sig, (uint32_t)mac_next_hotkey_signature());
+     s->is_overlay = base_kind == UI_WINDOW_OVERLAY_HUD;
+     s->is_panel = base_kind == UI_WINDOW_FLOATING_PANEL || s->is_overlay;
++    s->native_edges = !s->is_panel || ((kind & UI_WINDOW_RESIZABLE) != 0 && !s->is_overlay);
+     s->no_key = (kind & UI_WINDOW_NO_KEY) != 0 || s->is_overlay;
+     s->ignores_mouse = (kind & UI_WINDOW_IGNORES_MOUSE) != 0;
+     s->activating = (kind & UI_WINDOW_ACTIVATING) != 0 && !s->no_key;
+@@ -2359,6 +2362,7 @@ uint64_t blood_ui_open(uint64_t w, uint64_t h, const uint8_t *title, uint64_t ti
+             NSWindowStyleMask mask = NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel |
+                                      NSWindowStyleMaskFullSizeContentView;
+             if (s->activating) mask &= ~NSWindowStyleMaskNonactivatingPanel;
++            if (s->native_edges) mask |= NSWindowStyleMaskResizable;
+             UiPanel *panel = [[UiPanel alloc] initWithContentRect:rect styleMask:mask backing:NSBackingStoreBuffered defer:NO];
+             panel.floatingPanel = YES;
+             panel.allowsKey = !s->no_key;
+@@ -2970,10 +2974,10 @@ static uint64_t blood_ui_poll_impl(
+                                 NSPoint pt = [dst->metal_view convertPoint:e.locationInWindow fromView:nil];
+                                 inbox_push(dst, (HostEvent){ .kind = 3u, .a = (int32_t)lround(pt.x * inv_ui * 16.0), .b = (int32_t)lround(pt.y * inv_ui * 16.0), .t_ns = ts });
+                             }
+-                            // Forward standard-window motion to AppKit (matching LeftMouseDown/Up and
++                            // Forward native-edged windows' motion to AppKit (matching LeftMouseDown/Up and
+                             // RightMouse*) so native resize-edge tracking, titlebar hover, and cursor
+                             // rects stay live without leaking through an active overlay.
+-                            if (!dst->is_panel && !over_overlay && !sibling_drag) {
++                            if (dst->native_edges && !over_overlay && !sibling_drag) {
+                                 end_shell_borrow(dst);
+                                 dst = NULL;
+                                 tl_live_poll.in_appkit_send = true;
+@@ -3013,10 +3017,10 @@ static uint64_t blood_ui_poll_impl(
+                             bool hit_sibling = sib_root != nil;
+                             dst->left_drag_owner = hit_sibling ? 2u : 1u;
+                             dst->left_drag_sibling = sib_root;
+-                            // Standard windows push EV_DOWN inside -[UiMetalView mouseDown:] so resize-edge
++                            // Native-edged windows push EV_DOWN inside -[UiMetalView mouseDown:] so resize-edge
+                             // drags and traffic-light clicks (which AppKit tracks modally without calling
+                             // mouseDown:) never leave an unmatched phantom EV_DOWN in the inbox.
+-                            if (dst->is_panel && !hit_sibling && dst->metal_view) {
++                            if (!dst->native_edges && !hit_sibling && dst->metal_view) {
+                                 dst->pointer_on_sibling = false;
+                                 NSPoint pt = [dst->metal_view convertPoint:e.locationInWindow fromView:nil];
+                                 inbox_push(dst, (HostEvent){ .kind = 4u, .mods = translate_mods(e.modifierFlags), .a = (int32_t)lround(pt.x * inv_ui * 16.0), .b = (int32_t)lround(pt.y * inv_ui * 16.0), .t_ns = ts });
+--- a/ui/ui_host_abi.h
++++ b/ui/ui_host_abi.h
+@@ -23,6 +23,7 @@
+ #define UI_WINDOW_SCALE_1X        0x2000u
+ #define UI_WINDOW_LIGHT           0x4000u
+ #define UI_WINDOW_TABBED          0x8000u
++#define UI_WINDOW_RESIZABLE       0x10000u
+ 
+ // Per-process window handle table capacity (matches pkg/ui/ui_host_table.h; handles pack
+ // ((gen << 32) | (slot + 1)) for ABA safety; 0 is invalid/full).

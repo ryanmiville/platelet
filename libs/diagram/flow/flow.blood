@@ -1,0 +1,284 @@
+/// Flowcharts (`graph`, `flowchart`), after Rune's `rune-mermaid/src/graph/flowchart.rs`. A
+/// statement that doesn't read is skipped; a chart past the bounds stays source.
+namespace diagram.flow
+
+/// How deep subgraphs may nest.
+const DEEPEST: u64 = 8
+
+pub struct Node {
+    pub id: str
+    pub label: str
+    pub shape: diagram.shape.Shape = .Rect
+    pub home: Option<u64> = .None
+    /// Whether the source gave it brackets.
+    pub shaped: bool = false
+}
+
+pub struct Subgraph { pub id: str, pub title: str, pub parent: Option<u64> }
+
+pub struct Flow {
+    pub title: str = ""
+    pub way: diagram.graph.Way = .Down
+    pub nodes: Vec<Node> = []
+    pub wires: Vec<diagram.wires.Wire> = []
+    pub groups: Vec<Subgraph> = []
+    pub sheet: diagram.sheet.Sheet = diagram.sheet.Sheet.new()
+    priv ids: std.Map<str, u64> = std.Map.new()
+    priv link_ids: std.Set<str> = std.Set.new()
+    /// The subgraphs being read, innermost last.
+    priv open: Vec<u64> = []
+    /// What `linkStyle` asked for: of every link, and of one.
+    priv every: diagram.sheet.Paint = .{}
+    priv painted: Vec<(u64, diagram.sheet.Paint)> = []
+    /// Whether it went past the bounds.
+    priv full: bool = false
+}
+
+pub fn read(s: diagram.source.Source) -> Option<Flow> {
+    let f = Flow { title: s.title.clone() }
+    let (way, rest) = head(s.rest)
+    f.way = way_of(way) ?? .Down
+    f.line(rest)
+    for l in s.lines {
+        f.line(l.text)
+        if f.full { return .None }
+    }
+    if f.full { return .None }
+    for i in 0..f.wires.len() {
+        let p = f.every
+        for one in f.painted {
+            if one.0 == i { p = p.under(one.1) }
+        }
+        f.wires[i].colour = p.stroke
+        // A line is never too thin to see.
+        if p.width is .Some(w) { f.wires[i].width = .Some(std.f32.max(w, 0.75)) }
+    }
+    f.join_groups()
+    if f.nodes.is_empty() { .None } else { .Some(f) }
+}
+
+/// The direction on the header's line, and what follows it.
+priv fn head(rest: str) -> (str, str) {
+    let i: u64 = 0
+    while i < rest.len() && rest.byte(i) != ';' && !diagram.source.is_space(rest.byte(i)) { i += 1 }
+    (rest[..i].clone(), if i < rest.len() { rest[i + 1..].clone() } else { "" })
+}
+
+/// A direction as Mermaid writes it.
+pub fn way_of(s: str) -> Option<diagram.graph.Way> {
+    match s {
+        "" | "TD" | "TB" => .Some(.Down)
+        "BT" => .Some(.Up)
+        "LR" => .Some(.Right)
+        "RL" => .Some(.Left)
+        _ => .None
+    }
+}
+
+priv fn Flow.line(mut f: Flow, text: str) {
+    for s in diagram.source.statements(text) {
+        if !f.full { f.statement(s) }
+    }
+}
+
+priv fn Flow.statement(mut f: Flow, s: str) {
+    let end: u64 = 0
+    while end < s.len() && s.byte(end) != ':' && !diagram.source.is_space(s.byte(end)) { end += 1 }
+    let rest = s[end..].trim()
+    match s[..end].clone() {
+        "subgraph" => f.subgraph(rest)
+        "title" => {
+            let t = diagram.source.unquoted(rest)
+            if !t.is_empty() { f.title = t }
+        }
+        // One subgraph's own direction isn't followed; the chart's can be said on a line of its own.
+        "direction" => if f.open.is_empty() && f.wires.is_empty() { f.way = way_of(rest) ?? f.way }
+        "classDef" => f.sheet.describe(rest)
+        "class" => f.sheet.dress(rest)
+        "style" => f.sheet.style(rest)
+        "linkStyle" => {
+            let (which, props) = diagram.source.split_word(rest)
+            let p = diagram.sheet.paint(props)
+            for one in which.split(",") {
+                if one.trim() == "default" {
+                    f.every = f.every.under(p)
+                } else if diagram.source.number(one) is .Some(n) && n >= 0.0 { f.painted.push((n.to_u64(), p)) }
+            }
+        }
+        "click" | "accTitle" | "accDescr" => {}
+        "end" if s == "end" => {
+            let _ = f.open.try_pop()
+        }
+        _ => f.chain(s)
+    }
+}
+
+/// `subgraph id [Title]`, `subgraph "Title"` or `subgraph Several words`.
+priv fn Flow.subgraph(mut f: Flow, rest: str) {
+    let (id, title) = (rest.clone(), diagram.source.unquoted(rest))
+    let at = (try rest.find("[")).ok()
+    if at is .Some(i) && rest.ends_with("]") {
+        id = rest[..i].trim()
+        title = diagram.source.unquoted(rest[i + 1..rest.len() - 1])
+    } else if rest.starts_with("\"") || !diagram.source.split_word(rest).1.is_empty() { id = "" }
+    if f.open.len() >= DEEPEST { f.full = true }
+    if !f.room() { return }
+    f.groups.push(.{ id, title, parent: f.innermost() })
+    f.open.push(f.groups.len() - 1)
+}
+
+priv fn Flow.innermost(f: Flow) -> Option<u64> { if f.open.is_empty() { .None } else { .Some(f.open[f.open.len() - 1]) } }
+
+/// Whether one more thing may be added.
+priv fn Flow.room(mut f: Flow) -> bool {
+    if f.nodes.len() + f.wires.len() + f.groups.len() >= diagram.source.MOST { f.full = true }
+    !f.full
+}
+
+/// `A --> B & C -.-> D`, read whole before any of it is added, so that a line that doesn't read
+/// leaves no stray nodes.
+priv fn Flow.chain(mut f: Flow, s: str) {
+    let c = Cursor { s: s.clone() }
+    // `e1@{ animate: true }` is how a named link moves, which a still drawing leaves out.
+    if (try s.split_once("@{")).ok() is .Some(two) && f.link_ids.contains(two.before.trim()) { return }
+    let groups: Vec<Vec<NodeRef>> = []
+    let links: Vec<Link> = []
+    loop {
+        let .Some(g) = c.group() else { return }
+        groups.push(g)
+        c.space()
+        if c.done() { break }
+        let .Some(l) = c.link() else { return }
+        links.push(l)
+        c.space()
+    }
+    let members: Vec<Vec<u64>> = []
+    for g in groups {
+        let row: Vec<u64> = []
+        for n in g {
+            let .Some(i) = f.node(n) else { return }
+            row.push(i)
+        }
+        members.push(row)
+    }
+    for i in 0..links.len() {
+        let l = links[i].clone()
+        if l.id is .Some(id) { let _ = f.link_ids.insert(id.clone()) }
+        for from in members[i] {
+            for to in members[i + 1] {
+                if !f.room() { return }
+                f.wires.push(.{ from, to, label: l.label.clone(), line: l.line, start: l.start, end: l.end, span: l.span })
+            }
+        }
+    }
+}
+
+/// The node a line names, new or known.
+priv fn Flow.node(mut f: Flow, n: NodeRef) -> Option<u64> {
+    if n.class is .Some(class) { f.sheet.wear(n.id, class) }
+    let home = f.innermost()
+    let i = f.nodes.len()
+    if f.ids.get_cloned_str(n.id) is .Some(known) { i = known } else {
+        if !f.room() { return .None }
+        f.ids.insert(n.id.clone(), i)
+        f.nodes.push(.{ id: n.id.clone(), label: n.id.clone(), home })
+    }
+    if f.nodes[i].home.is_none() { f.nodes[i].home = home }
+    if n.look is .Some(look) {
+        if look.label is .Some(l) { f.nodes[i].label = l.clone() }
+        f.nodes[i].shape = look.shape
+        f.nodes[i].shaped = true
+    }
+    .Some(i)
+}
+
+/// A link to a subgraph's name goes to its border, and is ranked by its first or last member. The
+/// node the name made is taken away.
+priv fn Flow.join_groups(mut f: Flow) {
+    let stands_for: Vec<Option<u64>> = Vec.filled(f.nodes.len(), .None)
+    let firsts: Vec<u64> = Vec.filled(f.groups.len(), 0)
+    let lasts: Vec<u64> = Vec.filled(f.groups.len(), 0)
+    for g in 0..f.groups.len() {
+        if f.groups[g].id.is_empty() { continue }
+        let .Some(i) = f.ids.get_cloned_str(f.groups[g].id) else { continue }
+        if f.nodes[i].shaped { continue }
+        let first: Option<u64> = .None
+        for v in 0..f.nodes.len() {
+            if v == i || !f.within(f.nodes[v].home, g) { continue }
+            if first.is_none() { first = .Some(v) }
+            lasts[g] = v
+        }
+        if first is .Some(v) {
+            firsts[g] = v
+            stands_for[i] = .Some(g)
+        }
+    }
+    let kept: Vec<u64> = []
+    let nodes: Vec<Node> = []
+    for v in 0..f.nodes.len() {
+        kept.push(nodes.len())
+        if stands_for[v].is_none() { nodes.push(f.nodes[v].clone()) }
+    }
+    if nodes.len() == f.nodes.len() { return }
+    for i in 0..f.wires.len() {
+        let (from, to) = (f.wires[i].from, f.wires[i].to)
+        // What is around either end, itself included when it is a subgraph.
+        let around_from = if stands_for[from].is_some() { stands_for[from] } else { f.nodes[from].home }
+        let around_to = if stands_for[to].is_some() { stands_for[to] } else { f.nodes[to].home }
+        if stands_for[from] is .Some(g) {
+            f.wires[i].from = lasts[g]
+            if !f.within(around_to, g) { f.wires[i].from_border = .Some(g) }
+        }
+        if stands_for[to] is .Some(g) {
+            f.wires[i].to = firsts[g]
+            if !f.within(around_from, g) { f.wires[i].to_border = .Some(g) }
+        }
+    }
+    // A subgraph whose members are all subgraphs' names has no node left to go to.
+    let gone: Vec<bool> = [s.is_some() for s in stands_for]
+    f.wires.retain { w => !gone[w.from] && !gone[w.to] }
+    for w in mut f.wires {
+        w.from = kept[w.from]
+        w.to = kept[w.to]
+    }
+    f.nodes = nodes
+}
+
+/// Whether what is in `home` is in group `g`.
+priv fn Flow.within(f: Flow, home: Option<u64>, g: u64) -> bool {
+    let up = home
+    for _ in 0..=f.groups.len() {
+        let .Some(k) = up else { return false }
+        if k == g { return true }
+        up = f.groups[k].parent
+    }
+    false
+}
+
+/// Room inside a plain box around its label, and the least it is (rymi's own look).
+const PAD_X: f32 = 16.0
+const PAD_Y: f32 = 9.0
+const LEAST_W: f32 = 96.0
+const LEAST_H: f32 = 38.0
+const RADIUS: f32 = 9.0
+
+pub fn draw(s: diagram.source.Source, set: diagram.Setting, mut ruler: page.Ruler) -> Option<diagram.Drawing> needs { page.Type } {
+    let f = read(s)?
+    let type = diagram.plain(set.size)
+    let web = diagram.wires.Web { way: f.way, wires: f.wires.clone(), node_gap: 28.0, rank_gap: 48.0, radius: RADIUS }
+    let labels: Vec<diagram.Words> = []
+    for n in f.nodes {
+        let m = diagram.measure_even(n.label, type, mut ruler)
+        let size = if n.shape is .Rect { diagram.Size { w: std.f32.max(m.w + 2.0 * PAD_X, LEAST_W), h: std.f32.max(m.h + 2.0 * PAD_Y, LEAST_H) } } else { n.shape.size(.{ w: m.w, h: m.h }) }
+        web.nodes.push(.{ w: size.w, h: size.h, shape: n.shape, home: n.home })
+        labels.push(move m)
+    }
+    for g in f.groups { web.groups.push(.{ title: g.title.clone(), parent: g.parent }) }
+    let c = diagram.Canvas.new(set)
+    let at = diagram.wires.draw(mut c, web, set, mut ruler)?
+    for i in 0..f.nodes.len() {
+        let n = web.nodes[i]
+        c.shape(n.shape, diagram.Rect.around(at[i], n.w, n.h), labels[i], type, .{ radius: RADIUS, ..f.sheet.of(f.nodes[i].id).coat() })
+    }
+    c.done(f.title, mut ruler)
+}

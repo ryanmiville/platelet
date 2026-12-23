@@ -1,0 +1,131 @@
+/// The Settings window (⌘,), after Rycast's (`features/settings/`): a floating sidebar of pages
+/// (General, Appearance) and pages of inset cards. General holds the shortcuts (recorded by
+/// pressing them) and the folders; Appearance the theme and the note's text size, with a preview.
+///
+/// An explicit state machine ([[Phase]], [[Event]], [[Effect]], [[step]]). Every change is a
+/// [[notes.Setting]] the app applies with the function `rymi-blood set` uses, so the window and the
+/// command line can't drift apart.
+namespace settings
+
+/// The pages, in sidebar order.
+@derive(Copy, Eq, Show)
+pub enum Page { General, Appearance }
+
+pub fn Page.title(p: Page) -> str { match p { .General => "General", .Appearance => "Appearance" } }
+
+/// The shortcuts General records.
+@derive(Copy, Eq, Show)
+pub enum Chord {
+    /// Shows and hides rymi, from any app.
+    Summon
+    /// Deletes a note, in the notes window.
+    Delete
+}
+
+/// The setting that changes it.
+fn Chord.setting(c: Chord, spelled: str) -> notes.Setting {
+    match c {
+        .Summon => .Hotkey(spelled.clone())
+        .Delete => .DeleteHotkey(spelled.clone())
+    }
+}
+
+/// The shortcut fields: showing their chords, or one listening for a new one.
+@derive(Copy, Eq, Show)
+pub enum Recorder {
+    Idle
+    Recording { which: Chord }
+}
+
+@derive(Copy, Eq, Show)
+pub enum Phase {
+    Closed
+    Open { page: Page, recorder: Recorder, scroll: look.Scroller }
+}
+
+pub enum Event {
+    /// ⌘, or `rymi-blood settings`: opens Settings (or brings it forward) on `page`, else where it
+    /// was.
+    Open { page: Option<Page> }
+    Close
+    Go { page: Page }
+    /// A shortcut's field was pressed: listen for its chord.
+    Record { which: Chord }
+    /// A key while the window has the keyboard.
+    Key { key: ui.KeyIn, mods: ui.Mods }
+    /// The page scrolled to here.
+    Scrolled { to: look.Scroller }
+    Change { setting: notes.Setting }
+    /// Pick another notes folder.
+    PickFolder
+    ShowFolder { path: str }
+    /// The pointer on something with a tooltip: the app's to show.
+    Pointed { ev: look.Resting }
+}
+
+impl look.Hears for Event { fn heard(move ev: look.Resting) -> Event { .Pointed { ev } } }
+
+@derive(Eq)
+pub enum Effect {
+    /// Bring the window forward.
+    Raise
+    Set { setting: notes.Setting }
+    PickFolder
+    ShowFolder { path: str }
+}
+
+/// The one transition function.
+pub fn step(mut p: Phase, move ev: Event) -> Vec<Effect> {
+    let top = look.Scroller {}
+    match (p, move ev) {
+        (.Closed, .Open { page }) => {
+            p = .Open { page: page ?? .General, recorder: .Idle, scroll: top }
+            [.Raise]
+        }
+        (.Open { page: was, .. }, .Open { page }) => {
+            p = .Open { page: page ?? was, recorder: .Idle, scroll: top }
+            [.Raise]
+        }
+        (.Closed, _) => []
+        (_, .Close) => {
+            p = .Closed
+            []
+        }
+        (_, .Go { page }) => {
+            p = .Open { page, recorder: .Idle, scroll: top }
+            []
+        }
+        (.Open { page, recorder, scroll }, .Record { which }) => {
+            // The field pressed again stops it.
+            p = .Open { page, recorder: if recorder is .Idle { .Recording { which } } else { .Idle }, scroll }
+            []
+        }
+        (.Open { page, recorder: .Recording { which }, scroll }, .Key { key, mods }) => {
+            let chord = look.Chord { key, mods }
+            if key is .Escape && !chord.is_modified() {
+                p = .Open { page, recorder: .Idle, scroll }
+                return []
+            }
+            // A bare key, or one without ⌘, ⌃ or ⌥, can't be a shortcut: keep listening.
+            if !chord.is_modified() { return [] }
+            let .Some(spelled) = chord.spell() else { return [] }
+            p = .Open { page, recorder: .Idle, scroll }
+            [.Set { setting: which.setting(spelled) }]
+        }
+        (_, .Key { key, mods }) => {
+            if key is .Char { ch } && ch == 'w' && mods.cmd && !mods.opt && !mods.shift { p = .Closed }
+            []
+        }
+        (.Open { page, recorder, .. }, .Scrolled { to }) => {
+            p = .Open { page, recorder, scroll: to }
+            []
+        }
+        (_, .Change { setting }) => [.Set { setting }]
+        (_, .PickFolder) => [.PickFolder]
+        (_, .Pointed { .. }) => []
+        (_, .ShowFolder { path }) => [.ShowFolder { path }]
+    }
+}
+
+pub fn Phase.is_open(p: Phase) -> bool { !(p is .Closed) }
+pub fn Phase.is_recording(p: Phase) -> bool { p is .Open { recorder: .Recording { .. }, .. } }

@@ -1,0 +1,43 @@
+/// The note's pictures. The editor names the ones it shows and is told when each is ready; finding,
+/// decoding and uploading them is the app's (off the window's thread).
+namespace editor
+
+@derive(Copy, Eq, Show)
+pub enum Shot {
+    /// Asked for.
+    Loading
+    /// Ready to draw, and its size in pixels.
+    Ready { image: ui.ImageId, w: u32, h: u32 }
+    /// Missing, not a picture, or somewhere on the web.
+    Broken
+}
+
+@derive(Eq, Show)
+struct Known { src: str, shot: Shot }
+
+/// The pictures the open note names, by the source written in it.
+pub struct Album {
+    known: Vec<Known> = []
+    /// Named for the first time: the app takes these.
+    wanted: Vec<str> = []
+}
+
+/// How picture `src` stands, asking for it if it is new.
+fn Album.find(mut a: Album, src: str) -> Shot {
+    for k in a.known {
+        if k.src == src { return k.shot }
+    }
+    a.known.push(Known { src: src.clone(), shot: .Loading })
+    a.wanted.push(src.clone())
+    .Loading
+}
+
+/// The pictures to find now, each handed out once.
+pub fn Editor.take_wanted(mut e: Editor) -> Vec<str> { move std.mem.replace(mut e.sheet.album.wanted, []) }
+
+/// Picture `src` is as `shot` says.
+fn Album.put(mut a: Album, src: str, shot: Shot) {
+    for k in mut a.known {
+        if k.src == src { k.shot = shot }
+    }
+}

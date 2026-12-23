@@ -1,0 +1,94 @@
+/// The type a note is set in, and the one thing layout asks of the machine: how wide a word is.
+///
+/// [[Type]] is a service, so a page lays out the same way under the window's own fonts
+/// (`editor.Fonts`) and under the made-up even ones the checks here use, with no window at all.
+namespace page
+
+@derive(Copy, Eq, Show)
+pub enum Face {
+    Text
+    Label
+    Strong
+    Slant
+    StrongSlant
+    Mono
+    /// The text's, its digits all one width, so numbers line up down a table's column.
+    Figures
+    StrongFigures
+}
+
+@derive(Copy, Eq, Show)
+pub struct Font { pub face: Face, pub size: f32 }
+
+/// How far below its line's middle a font's baseline is.
+pub fn Font.rise(f: Font, lead: f32 = LEADING) -> f32 {
+    if f.face is .Mono { return f.size * 0.3375 }
+    f.baseline(f.size * lead) - f.size * lead / 2.0
+}
+
+/// How far below the top of a line `line` tall Inter's baseline is: its ascent and descent (.96875
+/// and .2412 of its size) centred in the line, each in whole pixels of a Retina screen.
+pub fn Font.baseline(f: Font, line: f32) -> f32 {
+    let (up, down) = (std.f32.ceil(f.size * 1.9375), std.f32.ceil(f.size * 0.4824))
+    (std.f32.floor((line * 2.0 - up - down) / 2.0) + up) / 2.0
+}
+
+pub service Type default Type.Even {
+    /// How wide `text` is set on one line, in points.
+    fn width(text: str, font: Font) -> f32;
+    /// How far below the middle of a box the window puts `font`'s baseline when it centres text there.
+    fn rise(font: Font) -> f32;
+}
+
+/// Every character half as wide as it is tall (monospace: three fifths).
+pub layer Type.Even: Type {
+    fn width(text: str, font: Font) -> f32 {
+        let each: f32 = if font.face is .Mono { 0.6 } else { 0.5 }
+        text.char_count().to_f32() * each * font.size
+    }
+    fn rise(font: Font) -> f32 { font.size * 0.35 }
+}
+
+/// Widths kept before starting over: far more words than a long note has.
+const KEPT: u64 = 30_000
+
+/// The widths already asked for. A keystroke changes a word or two, so the rest of the page is
+/// laid out from here without asking the fonts again.
+pub struct Ruler {
+    priv known: Vec<Known> = []
+    priv kept: u64 = 0
+}
+
+pub fn Ruler.new() -> Ruler { Ruler {} }
+
+struct Known { font: Font, widths: std.Map<str, f32> }
+
+priv fn Ruler.font(mut r: Ruler, font: Font) -> u64 {
+    for i in 0..r.known.len() {
+        if r.known[i].font == font { return i }
+    }
+    r.known.push(Known { font, widths: std.Map.new() })
+    r.known.len() - 1
+}
+
+pub fn Ruler.width(mut r: Ruler, text: str, font: Font) -> f32 needs { Type } {
+    if text.is_empty() { return 0.0 }
+    let i = r.font(font)
+    if r.known[i].widths.get_cloned_str(text) is .Some(w) { return w }
+    if r.kept >= KEPT {
+        r.known.clear()
+        r.kept = 0
+        i = r.font(font)
+    }
+    let w = Type.width(text, font)
+    let _ = r.known[i].widths.ensure_str(text, w)
+    r.kept += 1
+    w
+}
+
+
+/// Forgets every width: the fonts changed.
+pub fn Ruler.clear(mut r: Ruler) {
+    r.known.clear()
+    r.kept = 0
+}

@@ -1,0 +1,78 @@
+/// Tooltips: a button's name, once the pointer has rested on it, as Rune draws them (its
+/// `runtime/input/help`). An explicit state machine ([[Tip]], [[Resting]], [[Tip.step]]); the app
+/// sends the frame that ends the wait and draws the one showing over everything else.
+namespace look
+
+/// What a tooltip says, and the button it hangs from (in the window's points).
+@derive(Eq)
+pub struct Help { pub label: str, pub at: ui.Rect }
+
+@derive(Eq)
+pub enum Tip {
+    Idle
+    /// The pointer has rested near `x`, `y` of the button since `since` (nanoseconds).
+    Waiting { help: Help, since: u64, x: f32, y: f32 }
+    Showing { help: Help }
+    /// A press, a key or a scroll put it away until the pointer leaves the button.
+    Hushed { help: Help }
+}
+
+pub enum Resting {
+    Over { help: Help, x: f32, y: f32, now: u64 }
+    Away
+    Busy
+    /// The wait is over, if it is still the same one.
+    Due { now: u64 }
+}
+
+const DELAY: u64 = 500_000_000
+/// How far the pointer may drift and still be at rest.
+const SLOP: f32 = 2.0
+
+pub fn Tip.step(mut t: Tip, move ev: Resting) {
+    match (t.clone(), move ev) {
+        (_, .Away) => t = .Idle
+        (.Waiting { help, x: from_x, y: from_y, .. }, .Over { help: over, x, y, now }) => {
+            if help != over || std.f32.abs(x - from_x) + std.f32.abs(y - from_y) > SLOP { t = .Waiting { help: over, since: now, x, y } }
+        }
+        (.Showing { help } | .Hushed { help }, .Over { help: over, x, y, now }) => if help != over { t = .Waiting { help: over, since: now, x, y } }
+        (.Idle, .Over { help, x, y, now }) => t = .Waiting { help, since: now, x, y }
+        (.Waiting { help, .. } | .Showing { help }, .Busy) => t = .Hushed { help }
+        (.Waiting { help, since, .. }, .Due { now }) => if now >= since + DELAY { t = .Showing { help } }
+        (_, .Busy | .Due { .. }) => {}
+    }
+}
+
+/// When to send [[Resting.Due]].
+pub fn Tip.due(t: Tip) -> Option<u64> { if t is .Waiting { since, .. } { .Some(since + DELAY) } else { .None } }
+
+/// What a pointer event on a button means for its tooltip.
+pub fn resting(label: str, e: ui.InputEvent) -> Option<Resting> {
+    match e.kind {
+        .Move => .Some(.Over { help: .{ label: label.clone(), at: e.rect }, x: e.x, y: e.y, now: e.time_ns })
+        .Leave => .Some(.Away)
+        _ => .None
+    }
+}
+
+const TIP_TEXT: page.Font = page.Font { face: .Text, size: 12.0 }
+/// From the button, and from the window's edges.
+const TIP_GAP: f32 = 6.0
+const TIP_MARGIN: f32 = 4.0
+
+/// Draws the one showing in a window `w` by `h`, in the box open now: under its button, or over it
+/// where there is no room.
+pub fn Tip.draw<Msg>(t: Tip, w: f32, h: f32, p: Palette, mut v: ui.View<Msg>) needs { page.Type } {
+    let .Showing { help } = t else { return }
+    let (tw, th) = (std.f32.ceil(page.Type.width(help.label, TIP_TEXT)) + 14.0, 24.0f32)
+    let b = help.at
+    let x = std.f32.max(TIP_MARGIN, std.f32.min(b.x + (b.w - tw) / 2.0, w - tw - TIP_MARGIN))
+    let under = b.y + b.h + TIP_GAP
+    let y = if under + th > h - TIP_MARGIN && b.y - TIP_GAP - th >= TIP_MARGIN { b.y - TIP_GAP - th } else { under }
+    let (fill, ink) = if p.dark { (hex(0x2b2b2b, 0xff), hex(0xededed, 0xff)) } else { (hex(0xfafafa, 0xff), hex(0x1c1c1c, 0xff)) }
+    let edge = if p.dark { hex(0xffffff, 0x24) } else { hex(0x000000, 0x29) }
+    v.stack("tip", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        let _ = v.paint_rect(.{ at: ui.Rect.new(snap(x), snap(y), tw, th), fill, radius: 5.0, border_w: 1.0, border_color: over(edge, edge.a, fill) })
+        let _ = words(mut v, snap(x) + 7.0, snap(y) + th / 2.0, help.label, TIP_TEXT, ink)
+    }
+}

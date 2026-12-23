@@ -1,0 +1,56 @@
+/// The caret where text is typed: a thin bar in the text's own colour that blinks at the system's
+/// usual pace and starts over, lit, with every key or press, as Rune draws one.
+namespace look
+
+/// An explicit state machine: [[Blink.step]]. Times are nanoseconds.
+@derive(Copy, Eq, Show)
+pub enum Blink { Lit { since: u64 }, Dark { since: u64 } }
+
+@derive(Copy, Eq, Show)
+pub enum Beat {
+    /// Something was typed or pressed.
+    Touched { now: u64 }
+    /// Time to turn over, unless it started over since.
+    Due { now: u64 }
+}
+
+/// Half a blink.
+priv fn half() -> u64 { if std.os.target() is .MacOs { 560_000_000 } else { 500_000_000 } }
+
+pub fn Blink.step(mut b: Blink, beat: Beat) {
+    b = match (b, beat) {
+        (_, .Touched { now }) => .Lit { since: now }
+        (.Lit { .. }, .Due { now }) if now >= b.due() => .Dark { since: now }
+        (.Dark { .. }, .Due { now }) if now >= b.due() => .Lit { since: now }
+        (_, .Due { .. }) => b
+    }
+}
+
+/// When to send [[Beat.Due]].
+pub fn Blink.due(b: Blink) -> u64 { match b { .Lit { since } | .Dark { since } => since + half() } }
+
+/// How whatever takes typing shows where.
+@derive(Copy, Eq, Show)
+pub enum Caret {
+    /// The keyboard is elsewhere.
+    Away
+    Lit
+    Dark
+}
+
+pub fn Blink.caret(b: Blink) -> Caret { if b is .Lit { .. } { .Lit } else { .Dark } }
+
+pub fn Caret.is_here(c: Caret) -> bool { !(c is .Away) }
+
+/// Where the caret stands: before the letter at `x` of text that starts at `left`, on a line `h`
+/// tall from `y`, less a tenth of it at the top and the bottom.
+pub fn caret_at(x: f32, left: f32, y: f32, h: f32, w: f32 = 1.5) -> ui.Rect { ui.Rect.new(std.f32.max(x - w / 2.0, left), y + h * 0.1, w, h * 0.8) }
+
+/// What an input method is putting together at the caret, over whatever follows it, underlined.
+pub fn composing<Msg>(mut v: ui.View<Msg>, text: str, at: ui.Rect, f: page.Font, p: Palette) needs { page.Type } {
+    if text.is_empty() { return }
+    let w = page.Type.width(text, f)
+    let _ = v.paint_rect(.{ at: ui.Rect.new(at.x, at.y, w + 2.0, at.h), fill: p.under })
+    let _ = words(mut v, at.x, at.y + at.h / 2.0, text, f, p.text)
+    let _ = v.paint_rect(.{ at: ui.Rect.new(at.x, at.y + at.h - 1.0, w, 1.0), fill: p.text })
+}

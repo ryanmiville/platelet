@@ -1,0 +1,338 @@
+/// The Settings window's building blocks, after Rycast's (`features/settings/src/ui.rs`, itself
+/// after macOS System Settings): a floating sidebar of tabs with coloured icon tiles, a toolbar
+/// with the page's title, and a page of titled sections whose inset cards hold rows (title, grey
+/// subtitle, control at the right).
+///
+/// A page is data ([[Block]]): one description serves the drawing and the height it scrolls by.
+namespace look
+
+/// The sidebar's width, and its inset from the window's edges (it floats, as in macOS 26).
+pub const SIDEBAR: f32 = 200.0
+pub const SIDEBAR_INSET: f32 = 8.0
+/// The band the traffic lights sit in, level with the toolbar.
+pub const TOP: f32 = 52.0
+/// The page's content column: as wide as the window allows, up to this, with its margins.
+const PAGE_MAX: f32 = 560.0
+const PAGE_X: f32 = 24.0
+const PAGE_Y: f32 = 4.0
+const PAGE_FOOT: f32 = 28.0
+const BLOCK_GAP: f32 = 22.0
+const CARD: f32 = 10.0
+const CONTROL_H: f32 = 26.0
+const FORM_EDGE: f32 = 20.0
+const LINE: f32 = 17.0
+const SMALL_LINE: f32 = 15.0
+/// A section's title and the room under it.
+const HEADING: f32 = 24.25
+
+/// A message that can carry the pointer resting on something with a tooltip.
+pub trait Hears { fn heard(move ev: Resting) -> Self }
+
+pub enum Block<Msg> {
+    Section { title: Option<str>, rows: Vec<Setting<Msg>> }
+    /// Explanatory text between sections, lined up with the cards' titles.
+    Caption { text: str }
+    /// What went wrong.
+    Trouble { text: str }
+    /// A few lines of a note at a text size.
+    Preview { scale: f32 }
+}
+
+/// A row: `note` is a line under the subtitle in its own colour (why the hotkey isn't working).
+pub struct Setting<Msg> {
+    pub title: str
+    pub subtitle: str
+    pub note: Option<(str, ui.Color)> = .None
+    pub controls: Vec<Control<Msg>>
+}
+
+pub enum Control<Msg> {
+    Push { label: str, press: Msg }
+    /// A shortcut: its chord as keycaps, or a ringed "Press keys…" while it listens.
+    Shortcut { chord: str, recording: bool, press: Msg }
+    /// One of a few, side by side.
+    Segments { items: Vec<Segment<Msg>> }
+}
+
+pub struct Segment<Msg> { pub label: str, pub on: bool, pub press: Msg }
+
+const RECORD: str = "Press keys…"
+
+priv fn Control.w<Msg>(c: Control<Msg>) -> f32 needs { page.Type } {
+    match c {
+        .Push { label, .. } => page.Type.width(label, LABEL_TEXT) + 24.0
+        .Shortcut { chord: spelled, recording, .. } => std.f32.max((if recording { page.Type.width(RECORD, LABEL_TEXT) } else { caps_w(chord(spelled)) }) + 16.0, 150.0)
+        .Segments { items } => {
+            let w: f32 = 2.0
+            for i in items { w += page.Type.width(i.label, BODY) + 26.0 }
+            w
+        }
+    }
+}
+
+priv fn Control.h<Msg>(c: Control<Msg>) -> f32 { if c is .Segments { .. } { CONTROL_H + 2.0 } else { CONTROL_H } }
+
+/// How a row's words and controls share its `w`: side by side, or the controls under the words
+/// when both don't fit.
+struct Fit { under: bool, words: Vec<(str, page.Font, f32)>, words_h: f32, controls_w: f32, controls_h: f32, h: f32 }
+
+priv fn Setting.fit<Msg>(s: Setting<Msg>, w: f32) -> Fit needs { page.Type } {
+    let room = w - 24.0
+    let (cw, ch): (f32, f32) = (-8.0, 0.0)
+    for c in s.controls {
+        cw += c.w() + 8.0
+        ch = std.f32.max(ch, c.h())
+    }
+    let natural = std.f32.max(page.Type.width(s.title, BODY), page.Type.width(s.subtitle, CAPTION))
+    if s.note is .Some(n) { natural = std.f32.max(natural, page.Type.width(n.0, CAPTION)) }
+    let under = natural + 16.0 + cw > room
+    let ww = if under { room } else { room - 16.0 - cw }
+    let words: Vec<(str, page.Font, f32)> = []
+    let h: f32 = 0.0
+    for l in wrap(s.title, ww, BODY) {
+        words.push((l.clone(), BODY, h + LINE / 2.0))
+        h += LINE
+    }
+    h += 2.0
+    for l in wrap(s.subtitle, ww, CAPTION) {
+        words.push((l.clone(), CAPTION, h + SMALL_LINE / 2.0))
+        h += SMALL_LINE
+    }
+    if s.note is .Some(n) {
+        h += 2.0
+        // Weighed as a label only to tell it apart: it is drawn as a caption.
+        for l in wrap(n.0, ww, CAPTION) {
+            words.push((l.clone(), NOTE, h + SMALL_LINE / 2.0))
+            h += SMALL_LINE
+        }
+    }
+    let inner = if under { h + 16.0 + ch } else { std.f32.max(h, ch) }
+    Fit { under, words, words_h: h, controls_w: cw, controls_h: ch, h: std.f32.max(inner + 16.0, 44.0) }
+}
+
+const NOTE: page.Font = page.Font { face: .Label, size: 11.5 }
+
+fn Block.h<Msg>(b: Block<Msg>, w: f32) -> f32 needs { page.Type } {
+    match b {
+        .Section { title, rows } => {
+            let h: f32 = if title.is_some() { HEADING } else { 0.0 }
+            for i in 0..rows.len() { h += rows[i].fit(w).h + (if i > 0 { 1.0 } else { 0.0 }) }
+            h
+        }
+        .Caption { text } => wrap(text, w - 20.0, CAPTION).len().to_f32() * SMALL_LINE
+        .Trouble { text } => wrap(text, w - 20.0, BODY).len().to_f32() * LINE
+        .Preview { scale } => HEADING + preview_h(scale)
+    }
+}
+
+/// The page's column in a window `w` wide.
+priv fn column(w: f32) -> f32 { std.f32.min(w, PAGE_MAX) - 2.0 * PAGE_X }
+
+/// How tall the page is.
+pub fn blocks_h<Msg>(all: [Block<Msg>], w: f32) -> f32 needs { page.Type } {
+    let h = PAGE_Y + PAGE_FOOT - BLOCK_GAP
+    for b in all { h += b.h(column(w)) + BLOCK_GAP }
+    h
+}
+
+/// The page, `w` by `h`, scrolled; its edges fade where there is more.
+pub fn form<Msg: std.Clone + Hears>(mut v: ui.View<Msg>, all: [Block<Msg>], s: Scroller, w: f32, h: f32, p: Palette) needs { page.Type } {
+    let clip = v.style(ui.Style { clip_children: true })
+    let col = column(w)
+    let tall = blocks_h(all, w)
+    let x = (w - col) / 2.0
+    v.stack("page", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: clip }) { mut v =>
+        let shown: ui.ListAt = .{ first: 0, end: 1, anchor: 0, top: -s.at, sticky: .None, count: 1 }
+        v.list("scrolled", ui.Box { w: .Fill, h: .Fill, style: clip }, shown) { mut v =>
+            v.col("blocks", ui.Box { w: .Fill, h: .Fixed { pt: tall }, gap: BLOCK_GAP, pad: ui.Insets { left: x, top: PAGE_Y, right: x, bottom: 0.0 } }) { mut v =>
+                for i in 0..all.len {
+                    v.col_at("block", i, ui.Box { w: .Fixed { pt: col }, h: .Fixed { pt: all[i].h(col) } }) { mut v => all[i].draw(mut v, col, p) }
+                }
+            }
+        }
+        v.col("fades", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            let over = std.f32.min(s.at, FORM_EDGE)
+            let under = std.f32.min(tall - h - s.at, FORM_EDGE)
+            fade(mut v, w, 0.0, over, true, p)
+            fade(mut v, w, h - under, under, false, p)
+        }
+    }
+}
+
+/// The window's own colour over `h` points, thinning away from the edge.
+priv fn fade<Msg>(mut v: ui.View<Msg>, w: f32, y: f32, h: f32, down: bool, p: Palette) {
+    if h < 1.0 { return }
+    let base = p.background.with_alpha(1.0)
+    let at: f32 = 0.0
+    while at < h {
+        let a = (at + 0.5) / h
+        let _ = v.paint_rect(.{ at: ui.Rect.new(0.0, y + at, w, 1.0), fill: base.with_alpha(if down { 1.0 - a } else { a }) })
+        at += 1.0
+    }
+}
+
+priv fn Block.draw<Msg: std.Clone + Hears>(b: Block<Msg>, mut v: ui.View<Msg>, w: f32, p: Palette) needs { page.Type } {
+    match b {
+        .Caption { text } => {
+            let y = SMALL_LINE / 2.0
+            for l in wrap(text, w - 20.0, CAPTION) {
+                let _ = words(mut v, 10.0, y, l, CAPTION, p.secondary)
+                y += SMALL_LINE
+            }
+        }
+        .Trouble { text } => {
+            let y = LINE / 2.0
+            for l in wrap(text, w - 20.0, BODY) {
+                let _ = words(mut v, 10.0, y, l, BODY, p.danger)
+                y += LINE
+            }
+        }
+        .Section { title, rows } => {
+            if title is .Some(t) { heading(mut v, t, p) }
+            let card = v.style(card_style(p))
+            let p = on_card(p)
+            v.col("card", ui.Box { w: .Fixed { pt: w }, h: .Hug, style: card }) { mut v =>
+                for i in 0..rows.len() { rows[i].draw(mut v, i, w, p) }
+            }
+        }
+        .Preview { scale } => {
+            heading(mut v, "Preview", p)
+            let card = v.style(card_style(p))
+            let p = on_card(p)
+            v.col("card", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: preview_h(scale) }, style: card }) { mut v => preview(mut v, scale, p) }
+        }
+    }
+}
+
+priv fn card_style(p: Palette) -> ui.Style { ui.Style { bg: .Some(p.film(0.55)), radius: CARD, border_w: 1.0, border: .Some(on_card(p).separator) } }
+
+/// Drawing on a card.
+priv fn on_card(p: Palette) -> Palette { p.on(p.solid(p.film(0.55))) }
+
+priv fn heading<Msg>(mut v: ui.View<Msg>, title: str, p: Palette) needs { page.Type } {
+    v.row("heading", ui.Box { w: .Fill, h: .Fixed { pt: HEADING } }) { mut v => { let _ = words(mut v, 10.0, (HEADING - 8.0) / 2.0, title, SECTION_TEXT, p.text) } }
+}
+
+priv fn Setting.draw<Msg: std.Clone + Hears>(s: Setting<Msg>, mut v: ui.View<Msg>, n: u64, w: f32, p: Palette) needs { page.Type } {
+    let f = s.fit(w)
+    let line: f32 = if n > 0 { 1.0 } else { 0.0 }
+    v.stack_at("row", n, ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: f.h + line } }) { mut v =>
+        v.col("words", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            if n > 0 { let _ = v.paint_rect(.{ at: ui.Rect.new(12.0, 0.0, w - 24.0, 1.0), fill: p.separator }) }
+            let top = line + (if f.under { 8.0 } else { (f.h - f.words_h) / 2.0 })
+            for (text, font, mid) in f.words {
+                let ink = if font == NOTE { if s.note is .Some(n) { n.1 } else { p.danger } } else if font == BODY { p.text } else { p.secondary }
+                let _ = words(mut v, 12.0, top + mid, text, if font == NOTE { CAPTION } else { font }, ink)
+            }
+        }
+        let x = if f.under { 12.0 } else { w - 12.0 - f.controls_w }
+        let y = line + (if f.under { 8.0 + f.words_h + 16.0 } else { (f.h - f.controls_h) / 2.0 })
+        v.row("controls", ui.Box { w: .Fill, h: .Fill, gap: 8.0, pad: ui.Insets { left: x, top: y, right: 0.0, bottom: 0.0 } }) { mut v =>
+            for i in 0..s.controls.len() { s.controls[i].draw(mut v, i, p) }
+        }
+    }
+}
+
+priv fn Control.draw<Msg: std.Clone + Hears>(c: Control<Msg>, mut v: ui.View<Msg>, n: u64, p: Palette) needs { page.Type } {
+    let w = c.w()
+    let size = ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: c.h() } }
+    match c {
+        .Push { label, press } => {
+            let s = v.style(ui.Style { bg: .Some(p.control), hover_bg: .Some(p.film(1.7)), radius: CONTROL_H / 2.0, border_w: 1.0, border: .Some(p.separator) })
+            v.row_at("push", n, ui.Box { style: s, ..size }) { mut v => { let _ = words(mut v, 12.0, CONTROL_H / 2.0, label, LABEL_TEXT, p.text) } }
+            v.on_click(press.clone())
+        }
+        .Shortcut { chord: spelled, recording, press } => {
+            let s = v.style(if recording {
+                ui.Style { bg: .Some(p.tint(p.accent, 0.14)), radius: CONTROL_H / 2.0, border_w: 1.5, border: .Some(p.focus) }
+            } else {
+                ui.Style { bg: .Some(p.film(0.5)), hover_bg: .Some(p.control), radius: CONTROL_H / 2.0, border_w: 1.0, border: .Some(p.border) }
+            })
+            v.row_at("shortcut", n, ui.Box { style: s, ..size }) { mut v =>
+                if recording { let _ = words(mut v, (w - page.Type.width(RECORD, LABEL_TEXT)) / 2.0, CONTROL_H / 2.0, RECORD, LABEL_TEXT, p.text) } else {
+                    let labels = chord(spelled)
+                    caps(mut v, labels, (w - caps_w(labels)) / 2.0, CONTROL_H / 2.0, p.on(p.solid(p.film(0.5))))
+                }
+            }
+            v.on_click(press.clone())
+            let help = if recording { "Press the shortcut, or Esc to stop" } else { "Click to record a shortcut" }
+            v.on_input { move e => if resting(help, e) is .Some(r) { .Send(Hears<Msg>.heard(move r)) } else { .Pass } }
+        }
+        .Segments { items } => {
+            let track = v.style(ui.Style { bg: .Some(p.control), radius: 14.0, border_w: 1.0, border: .Some(p.separator) })
+            v.row_at("segments", n, ui.Box { style: track, gap: 2.0, pad: ui.Insets.all(2.0), ..size }) { mut v =>
+                for i in 0..items.len() {
+                    let on = items[i].on
+                    let s = v.style(ui.Style { bg: if on { .Some(p.raised) } else { .None }, hover_bg: .Some(if on { p.raised } else { p.control }), radius: 12.0 })
+                    v.row_at("segment", i, ui.Box { w: .Fixed { pt: page.Type.width(items[i].label, BODY) + 24.0 }, h: .Fixed { pt: 24.0 }, style: s }) { mut v =>
+                        let _ = words(mut v, 12.0, 12.0, items[i].label, BODY, if on { p.text } else { p.secondary })
+                    }
+                    v.on_click(items[i].press.clone())
+                }
+            }
+        }
+    }
+}
+
+// ---- The preview ----
+
+/// Its text's size and line, and its heading's, at `scale`.
+priv fn preview_sizes(scale: f32) -> (f32, f32, f32, f32) { (15.0 * scale, 22.0 * scale, 20.0 * scale, 26.0 * scale) }
+
+priv fn preview_h(scale: f32) -> f32 {
+    let (_, line, _, head) = preview_sizes(scale)
+    14.0 + head + 10.0 + line + 12.0 + line + 10.0 + line + 4.0
+}
+
+/// A few lines of a note, rendered.
+priv fn preview<Msg>(mut v: ui.View<Msg>, scale: f32, p: Palette) needs { page.Type } {
+    let (size, line, head_size, head) = preview_sizes(scale)
+    let text = page.Font { face: .Text, size }
+    let strong = page.Font { face: .Strong, size }
+    let y = 14.0 + head / 2.0
+    let _ = words(mut v, 18.0, y, "Groceries", .{ face: .Strong, size: head_size }, p.text)
+    y += head / 2.0 + 10.0 + line / 2.0
+    let x: f32 = 18.0
+    for (s, f, ink) in [("Oat milk, ", text, p.text), ("coffee", strong, p.text), (" and ", text, p.text), ("the good bread", text, p.accent), (".", text, p.text)] {
+        x += words(mut v, x, y, s, f, ink)
+    }
+    y += line + 12.0
+    let _ = v.paint_rect(.{ at: ui.Rect.new(20.0, y - 8.0, 16.0, 16.0), fill: p.accent, radius: 5.0 })
+    icon(mut v, .Tick, 20.0, y, 16.0, p.raised)
+    let _ = words(mut v, 44.0, y, "eggs", text, p.text)
+    y += line + 10.0
+    let _ = v.paint_rect(.{ at: ui.Rect.new(20.0, y - 8.0, 16.0, 16.0), fill: p.control.with_alpha(0.0), radius: 5.0, border_w: 1.0, border_color: p.accent })
+    let _ = words(mut v, 44.0, y, "basil", text, p.text)
+}
+
+// ---- The sidebar and the toolbar ----
+
+/// A page's name in the sidebar: its icon on a tile of its colour; the picked one on the accent.
+pub struct Tab<Msg> { pub title: str, pub icon: Icon, pub tint: ui.Color, pub on: bool, pub press: Msg }
+
+/// The floating sidebar, `h` tall: room for the traffic lights, a quiet heading, then the pages.
+pub fn sidebar<Msg: std.Clone>(mut v: ui.View<Msg>, label: str, tabs: [Tab<Msg>], h: f32, p: Palette) needs { page.Type } {
+    let fill = p.film(0.45)
+    let p = p.on(p.solid(fill))
+    let wash = v.style(ui.Style { bg: .Some(fill), radius: CARD + 2.0, border_w: 1.0, border: .Some(p.separator) })
+    v.col("sidebar", ui.Box { w: .Fixed { pt: SIDEBAR }, h: .Fixed { pt: h }, gap: 2.0, pad: ui.Insets { left: 10.0, top: 0.0, right: 10.0, bottom: 10.0 }, style: wash }) { mut v =>
+        v.row("lights", ui.Box { w: .Fill, h: .Fixed { pt: TOP - SIDEBAR_INSET } }) { _ => }
+        v.row("heading", ui.Box { w: .Fill, h: .Fixed { pt: 26.0 } }) { mut v => { let _ = words(mut v, 6.0, 19.0, label, GROUP, p.tertiary) } }
+        for i in 0..tabs.len {
+            let t = tabs[i]
+            let s = v.style(ui.Style { bg: if t.on { .Some(p.accent) } else { .None }, hover_bg: .Some(if t.on { p.accent } else { p.film(0.6) }), radius: 7.0 })
+            v.row_at("tab", i, ui.Box { w: .Fill, h: .Fixed { pt: 32.0 }, style: s }) { mut v =>
+                let white = ui.Color.from_rgb(0xffffff, 1.0)
+                let _ = v.paint_rect(.{ at: ui.Rect.new(6.0, 5.0, 22.0, 22.0), fill: t.tint, radius: 6.0 })
+                icon(mut v, t.icon, 10.0, 16.0, 14.0, white)
+                let _ = words(mut v, 37.0, 16.0, t.title, BODY, if t.on { white } else { p.text })
+            }
+            v.on_click(t.press.clone())
+        }
+    }
+}
+
+/// The toolbar: the page's title.
+pub fn toolbar<Msg>(mut v: ui.View<Msg>, title: str, p: Palette) needs { page.Type } {
+    v.row("toolbar", ui.Box { w: .Fill, h: .Fixed { pt: TOP } }) { mut v => { let _ = words(mut v, PAGE_X, TOP / 2.0, title, PAGE_TITLE, p.text) } }
+}

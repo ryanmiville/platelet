@@ -1,0 +1,313 @@
+/// The lines edges take. Each leaves and enters its nodes square to the ranks, on one curve or by
+/// one lane beside what is in the way when that stays clear, or else by as few of the layout's own
+/// points as do. Ends that share a side of a node are fanned out. A label sits on the line where the
+/// line runs straight through it.
+namespace diagram.graph
+
+/// Clearance between an edge and a node, or a cluster's box, that it passes.
+const NODE_AIR: f32 = 5.0
+const CLUSTER_AIR: f32 = 2.0
+/// Between a label that moved and anything else.
+const LABEL_AIR: f32 = 2.0
+/// The least between two ends on one side of a node: an arrowhead and a little air.
+const FAN: f32 = 14.0
+
+/// An edge's course: its turns from the start to the end, and the middle of its label.
+struct Course { turns: Vec<diagram.Pt>, label: Option<diagram.Pt> }
+
+/// Something an edge ends at: a node, or a cluster drawn to as a whole.
+struct Stop {
+    at: diagram.Rect
+    shape: diagram.shape.Shape
+    outline: Vec<diagram.Pt>
+    /// The clusters it is in.
+    within: Vec<u64>
+    cluster: bool
+}
+
+/// A box edges keep off, and the edge or the cluster it belongs to.
+@derive(Copy)
+struct Bar { at: diagram.Rect, of: Option<u64> }
+
+/// What edges are routed through, in the layout's axes.
+struct Field {
+    level: bool
+    stops: Vec<Stop>
+    /// Each edge's stops, as it was written.
+    ends: Vec<(u64, u64)>
+    /// Whether another edge joins the same two.
+    twin: Vec<bool>
+    paths: Vec<Vec<diagram.Pt>>
+    sizes: Vec<Option<diagram.Size>>
+    packed: Vec<Option<diagram.Pt>>
+    /// The labels' boxes where the layout put them, and the clusters' titles.
+    labels: Vec<Bar>
+    clusters: Vec<Bar>
+    /// Where along their node's side an edge's start and end were moved to.
+    slots: Vec<(Option<f32>, Option<f32>)>
+}
+
+fn route(g: Graph, p: Plan, l: Laid, titles: Vec<diagram.Pt>) -> Vec<Route> {
+    let f = field(g, p, l, titles)
+    let courses = f.fan()
+    let routes: Vec<Route> = []
+    for i in 0..g.edges.len() {
+        routes.push(if courses[i] is .Some(c) { f.finish(i, c, g.edges[i]) } else { loop_of(f, i, g.edges[i]) })
+    }
+    // Every line breaks at every label and title it still has to cross.
+    let gaps: Vec<Option<diagram.Rect>> = []
+    for i in 0..routes.len() {
+        gaps.push(if routes[i].label is .Some(at) && g.edges[i].label is .Some(s) && !is_loop(g, i) { .Some(diagram.Rect.around(at, s.w, s.h)) } else { .None })
+    }
+    for i in 0..routes.len() {
+        if is_loop(g, i) { continue }
+        for gap in gaps {
+            if gap is .Some(r) { routes[i].line = diagram.cut(routes[i].line, r) }
+        }
+        for c in 0..titles.len() {
+            if g.clusters[c].title.w > 0.0 && l.boxes[c].is_some() { routes[i].line = diagram.cut(routes[i].line, title_box(titles[c], g.clusters[c].title)) }
+        }
+    }
+    routes
+}
+
+priv fn is_loop(g: Graph, i: u64) -> bool { g.edges[i].from == g.edges[i].to }
+
+priv fn title_box(at: diagram.Pt, s: diagram.Size) -> diagram.Rect { diagram.Rect { x0: at.x, y0: at.y, x1: at.x + s.w, y1: at.y + s.h }.grown(4.0) }
+
+priv fn lying_box(level: bool, r: diagram.Rect) -> diagram.Rect { if level { diagram.Rect { x0: r.y0, y0: r.x0, x1: r.y1, y1: r.x1 } } else { r } }
+
+priv fn field(g: Graph, p: Plan, l: Laid, titles: Vec<diagram.Pt>) -> Field {
+    let stops: Vec<Stop> = []
+    for v in 0..g.nodes.len() {
+        let n = g.nodes[v]
+        let seen = diagram.Rect.around(turn(p.level, l.nodes[v]), n.w, n.h)
+        stops.push(.{ at: lying_box(p.level, seen), shape: n.shape, outline: [turn(p.level, q) for q in n.shape.outline(seen, g.radius)], within: p.around(n.home).to_vec(), cluster: false })
+    }
+    // Clusters that edges end at, once each.
+    let whole: Vec<Option<u64>> = Vec.filled(g.clusters.len(), .None)
+    let ends: Vec<(u64, u64)> = []
+    for e in g.edges {
+        let two: [u64; 2] = [e.from, e.to]
+        let borders: [Option<u64>; 2] = [e.from_border, e.to_border]
+        for k in 0..2 {
+            let .Some(c) = borders[k] else { continue }
+            let .Some(b) = l.boxes[c] else { continue }
+            if whole[c].is_none() {
+                whole[c] = .Some(stops.len())
+                stops.push(.{ at: b, shape: .Rect, outline: diagram.rounded(b, 3.0), within: p.chains[c].clone(), cluster: true })
+            }
+            two[k] = whole[c] ?? two[k]
+        }
+        ends.push((two[0], two[1]))
+    }
+    let pairs = std.Map.new<(u64, u64), u64>()
+    for e in ends {
+        let k = pairs.ensure((std.num.min(e.0, e.1), std.num.max(e.0, e.1)), 0)
+        pairs.with_value_mut(k) { mut n => n += 1 }
+    }
+    let labels: Vec<Bar> = []
+    let sizes: Vec<Option<diagram.Size>> = [link.label for link in p.links]
+    for i in 0..sizes.len() {
+        if l.labels[i] is .Some(at) && sizes[i] is .Some(s) { labels.push(.{ at: diagram.Rect.around(at, s.w, s.h), of: .Some(i) }) }
+    }
+    let clusters: Vec<Bar> = []
+    for c in 0..titles.len() {
+        let .Some(b) = l.boxes[c] else { continue }
+        clusters.push(.{ at: b.grown(CLUSTER_AIR), of: .Some(c) })
+        if g.clusters[c].title.w > 0.0 { labels.push(.{ at: lying_box(p.level, title_box(titles[c], g.clusters[c].title)), of: .None }) }
+    }
+    let twin: Vec<bool> = []
+    for e in ends { twin.push((pairs.lookup((std.num.min(e.0, e.1), std.num.max(e.0, e.1))) ?? 0) > 1) }
+    // As written, not as ranked.
+    let paths = l.paths.clone()
+    if g.way is .Up | .Left {
+        for path in mut paths { path.reverse() }
+    }
+    Field { level: p.level, stops, ends, twin, paths, sizes, packed: l.labels.clone(), labels, clusters, slots: Vec.filled(g.edges.len(), (.None, .None)) }
+}
+
+/// -1 or 1: which way across the ranks `a` to `b` goes.
+fn sign(a: f32, b: f32) -> f32 { if b < a { -1.0 } else { 1.0 } }
+
+/// Routes every edge, then spreads the ends that meet a node at one point along its side, in the
+/// order of where they come from so that they don't cross, and routes those again. Nothing for an
+/// edge to itself.
+priv fn Field.fan(mut f: Field) -> Vec<Option<Course>> {
+    let n = f.ends.len()
+    let courses: Vec<Option<Course>> = Vec.filled(n, .None)
+    let sides: Vec<(f32, f32)> = Vec.filled(n, (0.0, 0.0))
+    let natural: Vec<(f32, f32)> = Vec.filled(n, (0.0, 0.0))
+    // The second time, an edge the fanning took to another lane may change the order.
+    for pass in 0..3 {
+        let ends: Vec<End> = []
+        for i in 0..n {
+            if f.paths[i].len() < 2 { continue }
+            let course = if courses[i] is .Some(c) { c.clone() } else { f.course(i) }
+            let t = course.turns.clone()
+            courses[i] = .Some(move course)
+            if pass == 2 { continue }
+            let m = t.len()
+            if pass == 0 {
+                sides[i] = (sign(t[0].y, t[1].y), -sign(t[m - 2].y, t[m - 1].y))
+                natural[i] = (t[0].x, t[m - 1].x)
+            }
+            ends.push(.{ stop: f.ends[i].0, side: sides[i].0, x: natural[i].0, lean: departure(t), edge: i, start: true })
+            t.reverse()
+            ends.push(.{ stop: f.ends[i].1, side: sides[i].1, x: natural[i].1, lean: departure(t), edge: i, start: false })
+        }
+        if pass == 2 { break }
+        ends.sort_by { a, b => a.stop.cmp(b.stop).then(a.side.cmp(b.side)).then(a.x.cmp(b.x)) }
+        let moved = false
+        let from: u64 = 0
+        while from < ends.len() {
+            let to = from + 1
+            while to < ends.len() && ends[to].stop == ends[from].stop && ends[to].side == ends[from].side { to += 1 }
+            let stop = ends[from].stop
+            let xs = spread(ends[from..to].to_vec(), f.stops[stop].at.mid().x, f.fan_reach(stop))
+            for k in from..to {
+                let (e, x) = (ends[k], xs[k - from])
+                let was = (if e.start { f.slots[e.edge].0 } else { f.slots[e.edge].1 }) ?? e.x
+                if to - from > 1 || std.f32.abs(x - e.x) > 0.5 {
+                    if e.start { f.slots[e.edge].0 = .Some(x) } else { f.slots[e.edge].1 = .Some(x) }
+                }
+                if std.f32.abs(x - was) > 0.5 {
+                    courses[e.edge] = .None
+                    moved = true
+                }
+            }
+            from = to
+        }
+        if !moved { break }
+    }
+    courses
+}
+
+/// One end of an edge at a side of a node: where it meets it, and which way it then goes.
+@derive(Copy)
+priv struct End { stop: u64, side: f32, x: f32, lean: diagram.Pt, edge: u64, start: bool }
+
+/// The first turn aside, and how far across the ranks it is.
+priv fn departure(turns: Vec<diagram.Pt>) -> diagram.Pt {
+    let to = turns[turns.len() - 1]
+    for t in turns {
+        if std.f32.abs(t.x - turns[0].x) >= 0.5 {
+            to = t
+            break
+        }
+    }
+    diagram.pt(to.x, std.f32.max(std.f32.abs(to.y - turns[0].y), 0.001))
+}
+
+/// Where the ends on one side go, given in the order they meet it: those closer than [[FAN]] spread
+/// about their middle, in the order they lean.
+priv fn spread(group: Vec<End>, mid: f32, reach: f32) -> Vec<f32> {
+    let n = group.len()
+    let turns: Vec<u64> = []
+    let xs: Vec<f32> = []
+    let from: u64 = 0
+    while from < n {
+        let to = from + 1
+        while to < n && group[to].x - group[to - 1].x < FAN { to += 1 }
+        let sum: f32 = 0.0
+        for k in from..to { sum += group[k].x }
+        let center = sum / (to - from).to_f32()
+        let run = [k for k in from..to]
+        run.sort_by { a, b => ((group[a].lean.x - center) / group[a].lean.y).cmp((group[b].lean.x - center) / group[b].lean.y).then(group[a].x.cmp(group[b].x)).then(group[a].edge.cmp(group[b].edge)) }
+        turns.append_copy(run)
+        for k in 0..to - from { xs.push(center + (k.to_f32() - (to - from - 1).to_f32() / 2.0) * FAN) }
+        from = to
+    }
+    for k in 1..n { xs[k] = std.f32.max(xs[k], xs[k - 1] + FAN) }
+    let (lo, hi) = (mid - reach, mid + reach)
+    if xs[n - 1] - xs[0] > hi - lo {
+        for k in 0..n { xs[k] = lo + (hi - lo) * k.to_f32() / std.num.max(n - 1, 1).to_f32() }
+    } else {
+        let by = std.f32.max(lo - xs[0], 0.0) + std.f32.min(hi - xs[n - 1], 0.0)
+        for k in 0..n { xs[k] += by }
+    }
+    let out: Vec<f32> = Vec.filled(n, 0.0)
+    for k in 0..n { out[turns[k]] = xs[k] }
+    out
+}
+
+/// How far from its middle an edge may touch a stop's side.
+fn Field.shape_reach(f: Field, v: u64) -> f32 {
+    let s = f.stops[v]
+    let half = s.at.w() / 2.0
+    if s.flat(f.level) { return std.f32.max(half - 10.0, half * 0.5) }
+    match s.shape {
+        // Their flat top and bottom, short of the round or slanted ends.
+        .Stadium if !f.level => std.f32.max(half - s.at.h() / 2.0 - 2.0, half * 0.4)
+        .Hexagon if !f.level => std.f32.max(half - s.at.h() / 4.0 - 6.0, half * 0.4)
+        .Diamond | .Hexagon => half * 0.6
+        _ => half * 0.45
+    }
+}
+
+priv fn Stop.flat(s: Stop, level: bool) -> bool { if s.shape is .Cylinder | .LinedCylinder { !level } else { s.shape.flat() } }
+
+/// The same for an edge that has the side to itself. A level graph's edges stay at the middle.
+fn Field.reach(f: Field, v: u64) -> f32 { if f.level && !f.stops[v].cluster { 0.0 } else { f.shape_reach(v) } }
+
+/// The same for ends that share it: nearly to the corners of a flat side.
+fn Field.fan_reach(f: Field, v: u64) -> f32 {
+    let reach = f.shape_reach(v)
+    if f.stops[v].flat(f.level) { std.f32.max(reach, f.stops[v].at.w() / 2.0 - 6.0) } else { reach }
+}
+
+/// Where the outline of stop `v` is at `x`, on the side `way` (-1 or 1) across the ranks.
+fn Field.port(f: Field, v: u64, x: f32, way: f32) -> diagram.Pt {
+    let s = f.stops[v]
+    let (c, reach) = (s.at.mid(), f.fan_reach(v))
+    let x = diagram.within(x, c.x - reach, c.x + reach)
+    let y: Option<f32> = .None
+    for i in 0..s.outline.len() {
+        let (a, b) = (s.outline[i], s.outline[(i + 1) % s.outline.len()])
+        if (a.x - x) * (b.x - x) > 0.0 || std.f32.abs(a.x - b.x) < 0.000_1 { continue }
+        let at = a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x)
+        if (at - (y ?? at)) * way >= 0.0 { y = .Some(at) }
+    }
+    diagram.pt(x, y ?? (if way < 0.0 { s.at.y0 } else { s.at.y1 }))
+}
+
+/// The curve of edge `i` through its turns, with the heads' room taken off its ends.
+priv fn Field.finish(f: Field, i: u64, c: Course, e: Edge) -> Route {
+    let t = c.turns.clone()
+    let n = t.len()
+    let (s0, s1) = (sign(t[0].y, t[1].y), sign(t[n - 2].y, t[n - 1].y))
+    let (start, end) = (t[0], t[n - 1])
+    if std.f32.abs(t[1].y - t[0].y) > e.start_gap + 4.0 { t[0].y += s0 * e.start_gap }
+    if std.f32.abs(t[n - 1].y - t[n - 2].y) > e.end_gap + 4.0 { t[n - 1].y -= s1 * e.end_gap }
+    let line: Vec<diagram.Cubic> = []
+    for q in f.curve(i, t) { line.push(.{ from: turn(f.level, q.from), a: turn(f.level, q.a), b: turn(f.level, q.b), to: turn(f.level, q.to) }) }
+    let label: Option<diagram.Pt> = if c.label is .Some(at) { .Some(turn(f.level, at)) } else { .None }
+    Route { line, start: turn(f.level, start), start_way: turn(f.level, .{ x: 0.0, y: -s0 }), end: turn(f.level, end), end_way: turn(f.level, .{ x: 0.0, y: s1 }), label }
+}
+
+/// An edge from a node to itself: a loop off its right side, its label to the right of that.
+priv fn loop_of(f: Field, i: u64, e: Edge) -> Route {
+    let s = f.stops[f.ends[i].0]
+    let box = lying_box(f.level, s.at)
+    let c = box.mid()
+    let (high, low) = (c.y - box.h() / 4.0, c.y + box.h() / 4.0)
+    let turns: Vec<diagram.Pt> = [diagram.pt(right_at(f, s, high), high), diagram.pt(box.x1 + 18.0, high - 4.0), diagram.pt(box.x1 + 26.0, c.y), diagram.pt(box.x1 + 18.0, low + 4.0), diagram.pt(right_at(f, s, low), low)]
+    let (start, end) = (turns[0], turns[4])
+    let (start_way, end_way) = (turns[1].facing(turns[0]), turns[3].facing(turns[4]))
+    turns[0] = start.along(start_way, -e.start_gap)
+    turns[4] = end.along(end_way, -e.end_gap)
+    let label: Option<diagram.Pt> = if e.label is .Some(s) { .Some(.{ x: box.x1 + 30.0 + s.w / 2.0, y: c.y }) } else { .None }
+    Route { line: diagram.through(turns), start, start_way, end, end_way, label }
+}
+
+/// The right end of a stop's outline at `y` on screen.
+priv fn right_at(f: Field, s: Stop, y: f32) -> f32 {
+    let out: Option<f32> = .None
+    for i in 0..s.outline.len() {
+        let (a, b) = (turn(f.level, s.outline[i]), turn(f.level, s.outline[(i + 1) % s.outline.len()]))
+        if (a.y - y) * (b.y - y) > 0.0 || std.f32.abs(a.y - b.y) < 0.000_1 { continue }
+        let x = a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y)
+        out = .Some(std.f32.max(out ?? x, x))
+    }
+    out ?? lying_box(f.level, s.at).x1
+}

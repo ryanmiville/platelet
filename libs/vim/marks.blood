@@ -1,0 +1,49 @@
+/// Marks: places in the text that `` ` `` and `'` go back to. They move with the text around them.
+namespace vim
+
+struct Marks {
+    /// `ma` to `mz`.
+    named: Map<u32, u64> = Map.new()
+    /// `''`: where the last jump left from.
+    jump: Option<u64> = .None
+    /// `'.`: the last change.
+    change: Option<u64> = .None
+    /// `'^`: where Insert mode last ended, for `gi`.
+    insert: Option<u64> = .None
+}
+
+/// Where `pos` lands once `r` is replaced by `len` bytes.
+priv fn shifted(pos: u64, r: vim.text.Range, len: u64) -> u64 {
+    if pos >= r.to { pos - r.len() + len } else { std.num.min(pos, r.from) }
+}
+
+/// `r` was replaced by `len` bytes.
+fn Marks.shift(mut m: Marks, r: vim.text.Range, len: u64) {
+    let names = m.named.keys_view().to_vec()
+    for name in names { m.named.insert(name, shifted(m.named.lookup(name) ?? 0, r, len)) }
+    m.jump = if m.jump is .Some(p) { .Some(shifted(p, r, len)) } else { .None }
+    m.insert = if m.insert is .Some(p) { .Some(shifted(p, r, len)) } else { .None }
+    m.change = .Some(r.from)
+}
+
+/// The text went from `old` to `new` some other way (undo, the app).
+fn Marks.retext(mut m: Marks, old: str, new: str) {
+    let (head, tail) = vim.text.shared_ends(old, new)
+    m.shift(.{ from: head, to: old.len() - tail }, new.len() - tail - head)
+}
+
+fn Engine.set_mark(mut v: Engine, name: u32) {
+    if name == '\'' || name == '`' { v.marks.jump = .Some(v.cursor) } else { v.marks.named.insert(name, v.cursor) }
+}
+
+fn Engine.mark(v: Engine, name: u32) -> Option<u64> {
+    let at: Option<u64> = match name {
+        '\'' | '`' => .Some(v.marks.jump ?? 0)
+        '.' => v.marks.change
+        '^' => v.marks.insert
+        '<' => if v.last_visual is .Some(l) { .Some(std.num.min(l.anchor, l.cursor)) } else { .None }
+        '>' => if v.last_visual is .Some(l) { .Some(std.num.max(l.anchor, l.cursor)) } else { .None }
+        _ => v.marks.named.lookup(name)
+    }
+    if at is .Some(p) { .Some(vim.text.on_boundary(v.text, p)) } else { .None }
+}

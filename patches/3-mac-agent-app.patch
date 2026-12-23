@@ -1,0 +1,18 @@
+An app whose Info.plist says LSUIElement (an agent: no Dock icon) got one anyway while it opened its
+first window. Leave its activation policy alone.
+
+--- a/ui/mac/shell_mac.m
++++ b/ui/mac/shell_mac.m
+@@ -2204,7 +2204,11 @@ static void ensure_app_initialized(NSString *title) {
+     if (g_app_inited) return;
+     [NSApplication sharedApplication];
+     NSWindow.allowsAutomaticWindowTabbing = NO;
+-    [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
++    // An agent app (LSUIElement in its Info.plist) starts with no Dock icon and stays that way until
++    // blood_ui_set_dock_icon_visible asks for one.
++    if (![[NSBundle.mainBundle objectForInfoDictionaryKey:@"LSUIElement"] boolValue]) {
++        [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
++    }
+     g_app_delegate = [[UiAppDelegate alloc] init];
+     [NSApp setDelegate:g_app_delegate];
+     build_native_menus(g_app_delegate, title);

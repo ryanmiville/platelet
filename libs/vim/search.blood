@@ -1,0 +1,74 @@
+/// `/`, `?`, `n`, `N`, `*` and `#`: plain-text search (no patterns), wrapping at the ends.
+namespace vim.search
+
+pub struct Search {
+    pub text: str
+    /// Only whole words (`*`, `#`).
+    pub whole: bool = false
+    /// The way `n` goes.
+    pub fwd: bool = true
+}
+
+/// The end of `text` at `at`, if it matches there.
+priv fn match_end(s: str, at: u64, text: str, fold: bool) -> Option<u64> {
+    if !fold { return if std.text.matches_at(s, at, text) { .Some(at + text.len()) } else { .None } }
+    let p = at
+    for want in text.chars() {
+        let .Some(c) = vim.text.char_at(s, p) else { return .None }
+        if c != want && std.text.lower_char(c) != std.text.lower_char(want) { return .None }
+        p = vim.text.next_char(s, p)
+    }
+    .Some(p)
+}
+
+priv fn keyword(c: Option<std.text.Char>) -> bool {
+    if c is .Some(x) { vim.text.class(x, false) is .Keyword } else { false }
+}
+
+/// Where the `n`th match from `cur` starts, wrapping around the text.
+pub fn find(s: str, cur: u64, q: Search, fwd: bool, n: u64, fold: bool) -> Option<u64>
+    requires n > 0
+{
+    if q.text.is_empty() { return .None }
+    // A word's edge only counts where the text searched for has a word character.
+    let head = keyword(vim.text.char_at(q.text, 0))
+    let tail = keyword(vim.text.char_before(q.text, q.text.len()))
+    let hits: Vec<u64> = []
+    let p: u64 = 0
+    while p < s.len() {
+        if match_end(s, p, q.text, fold) is .Some(end) {
+            let inside = head && keyword(vim.text.char_before(s, p)) || tail && keyword(vim.text.char_at(s, end))
+            if !(q.whole && inside) { hits.push(p) }
+        }
+        p = vim.text.next_char(s, p)
+    }
+    let len = hits.len()
+    if len == 0 { return .None }
+    // The first hit past the cursor going forward, or the last before it going back.
+    let i = if fwd {
+        hits.view_of().partition_point({ h => h <= cur }) + (n - 1) % len
+    } else {
+        hits.view_of().partition_point({ h => h < cur }) + len - 1 - (n - 1) % len
+    }
+    .Some(hits[i % len])
+}
+
+/// The word `*` looks for: under the cursor or next on its line, else a run of punctuation. Its
+/// start, and the word.
+pub fn word_at(s: str, cur: u64) -> Option<(u64, str)> {
+    let end = vim.text.line_end(s, cur)
+    let kinds: [vim.text.Class; 2] = [.Keyword, .Punct]
+    for kind in kinds {
+        let at = cur
+        while at < end && vim.text.class_at(s, at, false) != kind { at = vim.text.next_char(s, at) }
+        if at == end { continue }
+        let from = at
+        while from > 0 && s.byte(from - 1) != '\n' && vim.text.class_at(s, vim.text.prev_char(s, from), false) == kind {
+            from = vim.text.prev_char(s, from)
+        }
+        let to = at
+        while to < end && vim.text.class_at(s, to, false) == kind { to = vim.text.next_char(s, to) }
+        return .Some((from, s[from..to].clone()))
+    }
+    .None
+}

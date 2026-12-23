@@ -1,0 +1,98 @@
+/// Colours a note's fenced code by its language: Blood's own lexers for the languages they know,
+/// and the plain one in other.blood for the rest.
+namespace code
+
+/// What each piece of the fenced code in `blocks` is, in order. Pieces of no colour are left out.
+pub fn inks(text: str, blocks: [notes.live.Code]) -> Vec<page.Inked> {
+    let out: Vec<page.Inked> = []
+    let spans: Vec<syntax.Span> = []
+    for b in blocks {
+        let lang = std.text.ascii_lower_str(b.lang)
+        if is_plain(lang) { continue }
+        if syntax.lang_from_name(lang) is .Plain {
+            other(text, b.source, lang, mut out)
+            continue
+        }
+        let lexer = syntax.start(lang)
+        let from = b.source.from
+        while from < b.source.to {
+            let to = std.text.find_byte_in(text, from, b.source.to, '\n')
+            spans.clear()
+            let line = text[from..to]
+            syntax.lex_line(mut lexer, line, mut spans)
+            let shell = syntax.lang_from_name(lang) is .Shell
+            for i in 0..spans.len() {
+                let s = spans[i]
+                if s.tone is .StringLit && line.byte(s.start) == '`' {
+                    template(line, from, s, mut out)
+                    continue
+                }
+                let here: Option<Option<page.Token>> = if s.tone is .Variable | .Plain | .Operator | .Function { placed(line, spans, i, shell) } else { .None }
+                let kind = here ?? token(s.tone)
+                if kind is .Some(token) { out.push(.{ at: .{ from: from + s.start, to: from + s.end }, token }) }
+            }
+            from = to + 1
+        }
+    }
+    out
+}
+
+/// Names for text that isn't code.
+priv fn is_plain(lang: str) -> bool {
+    match lang {
+        "" | "text" | "txt" | "plain" | "plaintext" | "log" | "csv" | "tsv" | "raw" | "none" | "output" | "ansi" => true
+        _ => false
+    }
+}
+
+/// The colour of a word that depends on what stands beside it, or `None` when nothing there says.
+priv fn placed(line: str, spans: [syntax.Span], i: u64, shell: bool) -> Option<Option<page.Token>> {
+    let word = line[spans[i].start..spans[i].end]
+    let before = i
+    while before > 0 && spans[before - 1].tone is .Space { before -= 1 }
+    let last = if before > 0 { line[spans[before - 1].start..spans[before - 1].end] } else { "" }
+    if shell {
+        // An option's dashes are part of it; the first word of a command is what it runs.
+        if spans[i].tone is .Operator { return if word.starts_with("-") { .Some(.None) } else { .None } }
+        let first = before == 0 || last == "|" || last == "||" || last == "&&" || last.ends_with(";") || last.ends_with("(")
+        let names = i + 1 < spans.len && line.byte(spans[i + 1].start) == '='
+        return if first && !names { .Some(.Some(.Function)) } else { .None }
+    }
+    if spans[i].tone is .Operator { return .None }
+    if last == "fn" || last == "func" || last == "function" || last == "def" { return .Some(.Some(.Function)) }
+    if last == "new" { return .Some(.Some(.Type)) }
+    // `{ key: value }`.
+    let keyed = i + 1 < spans.len && line.byte(spans[i + 1].start) == ':'
+    if keyed && (last.ends_with("{") || last.ends_with(",")) { return .Some(.Some(.Property)) }
+    .None
+}
+
+/// A template string: what it sets in (`${…}`) isn't part of the string.
+priv fn template(line: str, base: u64, s: syntax.Span, mut out: Vec<page.Inked>) {
+    let at = s.start
+    while at < s.end {
+        let open = std.text.find_sub_in(line, at, s.end, "$${") ?? s.end
+        if open > at { out.push(.{ at: .{ from: base + at, to: base + open }, token: .String }) }
+        if open == s.end { return }
+        let close = std.text.find_byte_in(line, open, s.end, '}')
+        out.push(.{ at: .{ from: base + open, to: base + open + 2 }, token: .Keyword })
+        if close == s.end { return }
+        out.push(.{ at: .{ from: base + close, to: base + close + 1 }, token: .Keyword })
+        at = close + 1
+    }
+}
+
+priv fn token(tone: syntax.Tone) -> Option<page.Token> {
+    match tone {
+        .Plain | .Space | .Variable | .Parameter => .None
+        .Keyword | .Info => .Some(.Keyword)
+        .StringLit | .Addition => .Some(.String)
+        .Comment => .Some(.Comment)
+        .Number | .Constant => .Some(.Number)
+        .Type => .Some(.Type)
+        .Function => .Some(.Function)
+        .Property | .Deletion => .Some(.Property)
+        .Operator => .Some(.Operator)
+        .Punctuation => .Some(.Punct)
+    }
+}

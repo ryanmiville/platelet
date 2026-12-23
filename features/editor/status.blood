@@ -1,0 +1,28 @@
+/// The line at the window's foot: Vim's mode and pending keys, then, dim, line:column and the word
+/// count unless they're hidden.
+namespace editor
+
+priv fn tint(m: vim.Mode, p: look.Palette) -> ui.Color {
+    match m {
+        .Normal => p.accent
+        .Insert => p.green
+        .Replace => p.danger
+        .Visual | .VisualLine => p.purple
+    }
+}
+
+/// Draws it in the box open now, [[look.STATUS]] tall.
+pub fn Editor.status<Msg>(e: Editor, p: look.Palette, counts: bool, mut v: ui.View<Msg>) needs { page.Type } {
+    if !e.is_open() { return }
+    let mid = (look.STATUS - 6.0) / 2.0 - 0.25
+    let engine = e.vim.engine
+    let x = look.PAGE
+    x += look.badge(mut v, x, mid, mode_name(engine.mode), tint(engine.mode, p), p) + 10.0
+    let pending = vim.notation(engine.pending)
+    if !pending.is_empty() { x += look.words(mut v, x, mid, pending, look.MONO_SMALL, p.text) + 10.0 }
+    if !counts { return }
+    let (line, column) = engine.line_col()
+    x += look.words(mut v, x, mid, "${line + 1}:${column + 1}", look.MONO_SMALL, p.tertiary) + 10.0
+    let n = notes.edit.word_count(engine.text)
+    let _ = look.words(mut v, x, mid, "$n word${if n == 1 { "" } else { "s" }}", look.BAR_TEXT, p.tertiary)
+}

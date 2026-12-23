@@ -1,0 +1,180 @@
+/// The command palette (⌘K): a popover over the note with a search field and every action rymi has,
+/// each with its shortcut. Typing filters fuzzily by the action's name, then by the words it also
+/// answers to ("trash" finds Delete Note). After Raycast's ⌘K actions, drawn as the switcher.
+///
+/// Rename Note… keeps the popover open on a field for the new name ([[Phase.Renaming]]).
+namespace palette
+
+pub struct Search {
+    pub items: Vec<Item>
+    pub query: ui.TextField = ui.TextField {}
+    /// The rows showing, as indices into `items`.
+    pub found: Vec<u64> = []
+    pub picked: u64 = 0
+    pub scroll: look.Scroller = look.Scroller {}
+}
+
+pub struct Name {
+    pub id: str
+    pub title: ui.TextField
+    /// The name that couldn't be used, and why: shown until it's edited.
+    pub refused: Option<(str, str)> = .None
+}
+
+pub enum Phase { Closed, Open { on: Search }, Renaming { name: Name } }
+
+pub enum Event {
+    /// Open on these actions, searching `query`.
+    Open { items: Vec<Item>, query: str }
+    /// A key or text for the field.
+    Typed { ev: ui.InputEvent }
+    Pasted { text: str }
+    /// Up (-1) or down (+1).
+    Move { by: i64 }
+    Wheel { dy: f32 }
+    /// Ask for the note's new name, starting from `title`.
+    Rename { id: str, title: str }
+    /// The name couldn't be used.
+    Refused { why: str }
+    /// Run the picked action, or give the note its new name.
+    Submit
+    /// Run the action in row `n` (a click).
+    Pick { n: u64 }
+    Close
+}
+
+pub enum Effect {
+    Run { action: Action }
+    /// Rename the note, then send [[Event.Close]] or [[Event.Refused]].
+    Rename { id: str, title: str }
+    /// Copy or paste, in the field.
+    Clip { copy: Option<str> }
+}
+
+pub fn Phase.is_open(p: Phase) -> bool { !(p is .Closed) }
+
+/// What its field holds while open.
+pub fn Phase.query(p: Phase) -> Option<str> {
+    match p {
+        .Open(s) => .Some(s.query.value.clone())
+        .Renaming(n) => .Some(n.title.value.clone())
+        .Closed => .None
+    }
+}
+
+/// The titles showing.
+pub fn Phase.titles(p: Phase) -> Vec<str> {
+    let out: Vec<str> = []
+    if p is .Open(s) { for i in s.found { out.push(s.items[i].title.clone()) } }
+    out
+}
+
+pub fn step(mut p: Phase, move ev: Event) -> Vec<Effect> {
+    match ev {
+        .Open { items, query } => {
+            let s = Search { found: find(items, query), items: items.clone() }
+            s.query.set(query)
+            p = .Open { on: s }
+            return []
+        }
+        .Rename { id, title } => {
+            let n = Name { id: id.clone(), title: ui.TextField {} }
+            n.title.set(title)
+            // Selected, so typing replaces it and an arrow edits it.
+            n.title.select_all()
+            p = .Renaming { name: n }
+            return []
+        }
+        .Close => {
+            p = .Closed
+            return []
+        }
+        _ => {}
+    }
+    match std.mem.replace(mut p, .Closed) {
+        .Closed => []
+        .Open { on } => {
+            let s = on
+            let fx = s.step(ev)
+            // Running an action closes it.
+            if fx.is_empty() || !(fx[0] is .Run { .. }) { p = .Open { on: s } }
+            fx
+        }
+        .Renaming { name } => {
+            let n = name
+            let fx = n.step(ev)
+            p = .Renaming { name: n }
+            fx
+        }
+    }
+}
+
+priv fn Search.step(mut s: Search, ev: Event) -> Vec<Effect> {
+    match ev {
+        .Typed { ev } => s.edited { f => typed(mut f, ev) }
+        .Pasted { text } => s.edited { f =>
+            let _ = f.paste(text)
+            []
+        }
+        .Move { by } => {
+            let n = s.found.len()
+            if n > 0 {
+                s.picked = ((s.picked + n).to_i64() + by).to_u64() % n
+                s.scroll.reveal_row(s.entries(), s.picked)
+            }
+            []
+        }
+        .Wheel { dy } => {
+            let all = s.entries()
+            s.scroll.wheel(dy, look.entries_view(all), look.entries_h(all))
+            []
+        }
+        .Submit => s.pick(s.picked)
+        .Pick { n } => s.pick(n)
+        _ => []
+    }
+}
+
+priv fn Search.edited(mut s: Search, edit: |mut ui.TextField| -> Vec<Effect>) -> Vec<Effect> {
+    let before = s.query.value.clone()
+    let fx = edit(mut s.query)
+    if s.query.value != before {
+        s.found = find(s.items, s.query.value)
+        s.picked = 0
+        s.scroll.at = 0.0
+    }
+    fx
+}
+
+priv fn Search.pick(s: Search, n: u64) -> Vec<Effect> {
+    if n < s.found.len() { [.Run { action: s.items[s.found[n]].action }] } else { [] }
+}
+
+priv fn Name.step(mut n: Name, ev: Event) -> Vec<Effect> {
+    match ev {
+        .Typed { ev } => typed(mut n.title, ev)
+        .Pasted { text } => {
+            let _ = n.title.paste(text)
+            []
+        }
+        .Submit => [.Rename { id: n.id.clone(), title: n.title.value.trim().clone() }]
+        .Refused { why } => {
+            n.refused = .Some((n.title.value.clone(), why.clone()))
+            []
+        }
+        _ => []
+    }
+}
+
+priv fn typed(mut f: ui.TextField, ev: ui.InputEvent) -> Vec<Effect> {
+    match look.typed(mut f, ev) {
+        .Copy => [.Clip { copy: .Some(f.selected()) }]
+        .Cut => {
+            let text = f.selected()
+            let _ = f.cut()
+            [.Clip { copy: .Some(text) }]
+        }
+        .Paste => [.Clip { copy: .None }]
+        _ => []
+    }
+}

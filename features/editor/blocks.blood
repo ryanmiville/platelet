@@ -1,0 +1,137 @@
+/// What is drawn in place of a note's lines: a table's cells, a diagram, a picture. Each is measured
+/// when the page is laid out ([[Drawn.make]]), so the rows after it know where they start, and
+/// painted with the rest.
+namespace editor
+
+pub enum Drawn {
+    Table { table: page.Table }
+    Picture { image: ui.ImageId, w: f32, h: f32 }
+    /// A picture on its way, or one that can't be shown: its caption, or its source.
+    NoPicture { label: str, broken: bool }
+    /// A Mermaid diagram, ready to paint.
+    Diagram { plate: Plate }
+    /// A diagram that can't be drawn: its source, as code.
+    Source { text: str, page: page.Page }
+}
+
+priv fn Drawn.tall(d: Drawn) -> f32 {
+    match d {
+        .Table { table } => table.h
+        .Picture { h, .. } => h + 2.0 * look.PICTURE_GAP
+        .NoPicture { .. } => 17.0 + 2.0 * look.PICTURE_GAP
+        .Diagram { plate } => plate.tall()
+        .Source { page, .. } => page.h + 2.0 * DIAGRAM_GAP
+    }
+}
+
+/// Measures every block of the note, set `w` wide.
+fn Sheet.make_blocks(mut s: Sheet, text: str, w: f32) needs { page.Type } {
+    let was = std.mem.replace(mut s.drawn, [])
+    for b in s.live.blocks {
+        let set: page.Setting = .{ size: s.size, w }
+        match b {
+            .Table { at } => s.drawn.push(.Table { table: page.lay_table(text, at, set, mut s.ruler) })
+            .Picture { src, alt, .. } => s.drawn.push(match s.album.find(src) {
+                .Ready { image, w: px, h: tall } => {
+                    // Two pixels a point, as a Retina screenshot is, and never wider than the page.
+                    let wide = std.f32.min(std.f32.max(px.to_f32() / 2.0, 1.0), w)
+                    .Picture { image, w: wide, h: wide * tall.to_f32() / px.to_f32() }
+                }
+                shot => .NoPicture { label: if alt.is_empty() { src.clone() } else { alt.clone() }, broken: shot is .Broken }
+            })
+            .Diagram { source, .. } => {
+                let code = text[source.from..source.to].clone()
+                if plate_of(mut was, code, .{ size: s.size / 15.0, w }, mut s.ruler) is .Some(plate) {
+                    s.drawn.push(.Diagram { plate })
+                    continue
+                }
+                let live = notes.live.Live { lines: Vec.filled<notes.live.Line>(code.split("\n").len(), .Code) }
+                let page = page.lay(code, live, [], [], set, mut s.ruler)
+                s.drawn.push(.Source { text: code, page })
+            }
+        }
+    }
+}
+
+fn Sheet.heights(s: Sheet) -> Vec<f32> {
+    let out: Vec<f32> = []
+    for d in s.drawn { out.push(d.tall()) }
+    out
+}
+
+/// Draws the shapes and the text of block `ix`, its top at `y` of the page.
+fn Sheet.shapes<Msg>(s: Sheet, b: Brush, ix: u64, y: f32, text: str, mut v: ui.View<Msg>) needs { page.Type } {
+    match s.drawn[ix] {
+        .Table { table } => b.table(mut v, text, table, y)
+        .NoPicture { label, broken } => {
+            let ink = if broken { b.p.tertiary } else { b.p.secondary }
+            let mid = b.y + y + look.PICTURE_GAP + 8.5
+            if mid < -20.0 || mid > b.h + 20.0 { return }
+            look.icon(mut v, .Image, b.x, mid, 16.0, ink)
+            let words = look.cut(if broken { "Can't show $label" } else { label.clone() }, s.page.w - 22.0, look.BAR_TEXT)
+            let _ = look.words(mut v, b.x + 22.0, mid, words, look.BAR_TEXT, ink)
+        }
+        .Source { text, page } => {
+            let y = y + DIAGRAM_GAP
+            b.fill(mut v, ui.Rect.new(0.0, y, page.w, page.h), b.p.control, 6.0)
+            for row in page.rows {
+                if row.holds is .Text { runs } { for r in runs { b.run(mut v, text, r, y + row.baseline()) } }
+            }
+        }
+        .Picture { .. } | .Diagram { .. } => {}
+    }
+}
+
+/// Draws the rest of block `ix`, which needs boxes of its own.
+fn Sheet.boxes<Msg>(s: Sheet, b: Brush, ix: u64, y: f32, mut v: ui.View<Msg>) needs { page.Type } {
+    match s.drawn[ix] {
+        .Picture { image, w, h } => b.place(mut v, ix, ui.Rect.new(0.0, y + look.PICTURE_GAP, w, h)) { mut v =>
+            v.col("frame", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: v.style(ui.Style { radius: look.PICTURE_RADIUS, clip_children: true }) }) { mut v => v.image("picture", ui.Size { w, h }, image) }
+        }
+        .Diagram { plate } => b.place(mut v, ix, ui.Rect.new(0.0, look.snap(y + PLATE_GAP), s.page.w, plate.drawing.h)) { mut v => plate.paint(b.p, s.page.w, mut v) }
+        _ => {}
+    }
+}
+
+/// Opens a box at `at` of the page for something that isn't shapes and text, if it is in sight.
+@inline
+fn Brush.place<Msg>(b: Brush, mut v: ui.View<Msg>, ix: u64, at: ui.Rect, body: |mut ui.View<Msg>| -> ()) {
+    let y = b.y + at.y
+    if y + at.h <= 0.0 || y >= b.h { return }
+    // Hung from its foot, so that it can start above the top.
+    let g = v.open_col_at("block", ix, ui.Box { w: .Fill, h: .Fixed { pt: y + at.h }, justify: .End, pad: ui.Insets { left: b.x + at.x, top: 0.0, right: 0.0, bottom: 0.0 } })
+    body(mut v)
+    v.end(move g)
+}
+
+/// A table in a hairline frame, its header tinted (Rycast's Markdown table).
+priv fn Brush.table<Msg>(b: Brush, mut v: ui.View<Msg>, text: str, t: page.Table, y: f32) needs { page.Type } {
+    if t.rows.is_empty() { return }
+    let w = t.edges[t.edges.len() - 1] + page.RULE
+    let head = t.rows[0].y + t.rows[0].h
+    // Solid, so that its two shapes make one.
+    let tint = b.p.solid(b.p.control)
+    b.fill(mut v, ui.Rect.new(0.0, y, w, head), tint, TABLE_RADIUS)
+    // Its bottom corners are square: the rows go on.
+    if t.rows.len() > 1 { b.fill(mut v, ui.Rect.new(0.0, y + TABLE_RADIUS, w, head - TABLE_RADIUS), tint, 0.0) }
+    for i in 1..t.rows.len() { b.rule(mut v, ui.Rect.new(0.0, y + t.rows[i].y - page.RULE, w, page.RULE), b.p.border) }
+    for i in 1..t.edges.len() - 1 {
+        for r in t.rows { b.rule(mut v, ui.Rect.new(t.edges[i], y + r.y, page.RULE, r.h), b.p.border) }
+    }
+    b.outline(mut v, ui.Rect.new(0.0, y, w, t.h), b.p.border, TABLE_RADIUS)
+    for r in t.rows {
+        for cell in r.cells {
+            for row in cell.rows {
+                let .Text { runs } = row.holds else { continue }
+                for run in runs {
+                    b.pill(mut v, run, y + r.y + row.baseline())
+                    b.run(mut v, text, run, y + r.y + row.baseline())
+                }
+            }
+        }
+    }
+}
+
+/// Room above and below a diagram.
+const DIAGRAM_GAP: f32 = 6.0
+const TABLE_RADIUS: f32 = 6.0

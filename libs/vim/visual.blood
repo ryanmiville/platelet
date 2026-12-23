@@ -1,0 +1,174 @@
+/// Visual mode.
+namespace vim
+
+fn Engine.visual_range(v: Engine) -> vim.text.Range {
+    let a = std.num.min(v.anchor, v.cursor)
+    let b = std.num.max(v.anchor, v.cursor)
+    if v.mode is .VisualLine { return .{ from: vim.text.line_start(v.text, a), to: vim.text.line_end(v.text, b) } }
+    .{ from: a, to: vim.text.next_char(v.text, b) }
+}
+
+priv fn Engine.leave_visual(mut v: Engine) {
+    v.last_visual = .Some(.{ anchor: v.anchor, cursor: v.cursor, mode: v.mode })
+    v.mode = .Normal
+}
+
+/// Whether `.` repeats it.
+priv fn changes(a: vim.parse.VisualAction) -> bool {
+    match a {
+        .Op(op) => !(op is .Yank)
+        .DeleteLines | .ChangeLines | .Put(_) | .Join(_) | .ReplaceChar(_) | .Increment(_) => true
+        _ => false
+    }
+}
+
+fn Engine.visual(mut v: Engine, cmd: vim.parse.VisualCommand) needs { Clipboard } {
+    let line = v.mode is .VisualLine
+    if changes(cmd.action) && !v.replaying {
+        let r = v.visual_range()
+        let lines = vim.text.line_of(v.text, r.to) - vim.text.line_of(v.text, r.from) + 1
+        let far = std.num.max(v.anchor, v.cursor)
+        let cols = if lines == 1 {
+            std.text.char_count(v.text[r.from..r.to])
+        } else {
+            far - vim.text.line_start(v.text, far)
+        }
+        let again: vim.parse.Action = .VisualAgain { action: cmd.action, line, lines, cols }
+        v.recording = .Some(.{ cmd: .{ register: cmd.register, count: cmd.count, action: again } })
+    }
+    v.visual_action(cmd, line)
+    if !v.mode.is_typing() { v.keep_recording() }
+}
+
+priv fn Engine.visual_action(mut v: Engine, cmd: vim.parse.VisualCommand, line: bool) needs { Clipboard } {
+    let n = vim.parse.count1(cmd.count)
+    let reg = cmd.register
+    let r = v.visual_range()
+    match cmd.action {
+        .Move(.SearchWord { fwd, .. }) => {
+            // As in Neovim, the selected text is what's searched for (its register is left
+            // alone here).
+            v.leave_visual()
+            v.last_search = .Some(.{ text: v.text[r.from..r.to].clone(), fwd })
+            v.cursor = vim.text.clamp_normal(v.text, r.from)
+            v.move_by(.SearchNext(false), cmd.count)
+        }
+        .Move(m) => v.move_by(m, cmd.count)
+        .Scroll(s) => v.scroll(s, cmd.count)
+        .SetMark(c) => v.set_mark(c)
+        .Object { obj, inner } => v.select_object(obj, inner, n)
+        .SwapEnds => {
+            let anchor = v.anchor
+            v.anchor = v.cursor
+            v.cursor = anchor
+        }
+        .Switch(to_line) => {
+            if to_line == line {
+                v.leave_visual()
+                v.clamp()
+            } else {
+                v.mode = if to_line { .VisualLine } else { .Visual }
+            }
+        }
+        .Exit => {
+            v.leave_visual()
+            v.clamp()
+        }
+        .Op(op) => {
+            let shifts = if op is .Indent | .Outdent { n } else { 1 }
+            v.visual_op(op, r, line, reg, shifts)
+            if !line && op is .Yank | .ToggleCase | .Lower | .Upper {
+                v.cursor = vim.text.clamp_normal(v.text, r.from)
+            }
+        }
+        .DeleteLines => v.visual_op(.Delete, r, true, reg, 1)
+        .ChangeLines => v.visual_op(.Change, r, true, reg, 1)
+        .YankLines => v.visual_op(.Yank, r, true, reg, 1)
+        .Put(keep) => {
+            let new = v.read_register(reg) ?? {
+                // Nothing to put: the selection just goes. `p` still keeps what it replaced; `P`
+                // doesn't.
+                v.visual_op(.Delete, r, line, if keep { .Some('_') } else { reg }, 1)
+                return
+            }
+            v.leave_visual()
+            v.cursor = r.from
+            v.begin_change()
+            if !keep { v.write_register(.None, .{ text: v.text[r.from..r.to].clone(), linewise: line }, false) }
+            // Over lines, the register's text takes their place, itself lines or not.
+            let apart = new.linewise && !line
+            v.replace(r.from, r.to, if apart { "\n${new.text}\n" } else { new.text.clone() })
+            v.cursor = if line || apart {
+                vim.text.first_non_blank(v.text, if apart { r.from + 1 } else { r.from })
+            } else {
+                std.num.max(vim.text.prev_char(v.text, r.from + new.text.len()), r.from)
+            }
+            v.clamp()
+            v.set_want()
+            v.end_change()
+        }
+        .Join(spaces) => {
+            let first = vim.text.line_of(v.text, r.from)
+            let last = vim.text.line_of(v.text, r.to)
+            v.leave_visual()
+            v.cursor = r.from
+            v.begin_change()
+            if first + 1 < vim.text.line_count(v.text) { v.join(first, std.num.max(last - first, 1), spaces) }
+            v.end_change()
+        }
+        .ReplaceChar(c) => {
+            v.leave_visual()
+            v.cursor = r.from
+            v.begin_change()
+            let new = ""
+            for old in v.text[r.from..r.to].chars() { std.text.push_scalar(mut new, if old == '\n' { '\n' } else { c }) }
+            v.replace(r.from, r.to, new)
+            v.cursor = vim.text.clamp_normal(v.text, r.from)
+            v.end_change()
+        }
+        .Increment(by) => {
+            let first = vim.text.line_of(v.text, r.from)
+            let last = vim.text.line_of(v.text, r.to)
+            v.leave_visual()
+            v.cursor = r.from
+            v.begin_change()
+            for line in first..=last {
+                v.cursor = vim.text.line_range(v.text, line).from
+                v.increment(by * n.to_i64())
+            }
+            v.cursor = vim.text.clamp_normal(v.text, vim.text.line_range(v.text, first).from)
+            v.end_change()
+        }
+    }
+}
+
+/// Runs an operator over the selection, as one change.
+priv fn Engine.visual_op(mut v: Engine, op: vim.parse.Operator, r: vim.text.Range, linewise: bool, reg: Option<u32>, shifts: u64)
+    needs { Clipboard }
+{
+    v.leave_visual()
+    v.begin_change()
+    v.apply(op, r, linewise, reg, shifts)
+    if !v.mode.is_typing() { v.end_change() }
+}
+
+priv fn Engine.select_object(mut v: Engine, obj: vim.parse.Object, inner: bool, n: u64) {
+    if obj is .Word(_) && v.cursor > v.anchor {
+        // A selection already: extend it by the next word (or blanks).
+        let from = vim.text.next_char(v.text, v.cursor)
+        if from < vim.text.line_end(v.text, from) && vim.object.select(v.text, from, obj, inner, n) is .Some(sel) {
+            v.cursor = std.num.max(vim.text.prev_char(v.text, sel.range.to), from)
+        }
+        return
+    }
+    let sel = vim.object.select(v.text, v.cursor, obj, inner, n) ?? { return }
+    if sel.range.is_empty() { return }
+    v.anchor = sel.range.from
+    v.cursor = std.num.max(vim.text.prev_char(v.text, sel.range.to), sel.range.from)
+    if sel.linewise && obj != vim.parse.Object.Sentence {
+        v.mode = .VisualLine
+        v.cursor = v.line_start()
+    } else if !(obj is .Paragraph) {
+        v.mode = .Visual
+    }
+}

@@ -1,0 +1,40 @@
+/// The global hotkey that shows and hides the window, registered with the system while rymi runs,
+/// so Settings and `rymi-blood set hotkey` can change it. An explicit state machine: a change makes
+/// it [[Hotkey.Pending]], and the event loop registers it with the window's handle.
+namespace app
+
+@derive(Eq, Show)
+pub enum Hotkey {
+    /// To register: at launch, or after a change.
+    Pending
+    Live
+    /// The system (or its spelling) refused it, and why.
+    Refused { why: str }
+}
+
+/// The hotkey's number with the toolkit.
+const SUMMON: u32 = 1
+
+/// Why the hotkey isn't working, if it isn't.
+pub fn Hotkey.refused(h: Hotkey) -> Option<str> { if h is .Refused(why) { .Some(why.clone()) } else { .None } }
+
+/// Registers a pending hotkey.
+fn App.register(mut a: App, mut r: ui.app.Runner<Win, Msg>) needs { ui.WindowHost, std.Log } {
+    if !(a.hotkey is .Pending) { return }
+    let spelled = a.prefs.hotkey.clone()
+    let chord = look.Chord.parse(spelled)
+    let code: Option<u32> = if chord is .Some(c) { c.mac_code() } else { .None }
+    let taken = false
+    if chord is .Some(c) && code is .Some(k) {
+        let mods = c.mods
+        let _ = r.with_window(.Notes) { mut w =>
+            let _ = w.unregister_hotkey(SUMMON)
+            taken = w.register_hotkey(SUMMON, k, mods)
+        }
+    }
+    a.hotkey = if taken { .Live } else {
+        let why = if !(std.os.target() is .MacOs) { "bind `${control.PROGRAM} toggle` in your desktop's settings" } else if code.is_none() { "$spelled isn't a key this Mac knows" } else { "another app has $spelled" }
+        if std.os.target() is .MacOs { std.Log.warn("can't use $spelled as the hotkey: $why") }
+        .Refused { why }
+    }
+}

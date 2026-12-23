@@ -1,0 +1,244 @@
+/// `rymi-blood`: the notes window and its command line in one.
+namespace app
+
+pub const VERSION: str = "0.1.0"
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.Log = std.Log.Words, std.tasks.Tasks = std.tasks.PoolTasks, ui.WindowHost, Wake, ui.desktop.Host = ui.desktop.Host.Live } {
+        let args: Vec<str> = []
+        while std.sys.Env.arg(args.len()) is .Some(a) { args.push(a) }
+        if control.is_command(args) { return control.run(args, VERSION) }
+        let l = parse_launch()
+        if l.snap.is_some() { snap(l) } else { serve(l) }
+    }
+}
+
+/// What the command line asks for.
+pub struct Launch {
+    /// Draw one frame to this file and leave, with no window.
+    pub snap: Option<str> = .None
+    pub scene: str = "note"
+    /// Keys to type first.
+    pub keys: str = ""
+    /// Whether the window has the keyboard in it (shows the cursor).
+    pub focused: bool = false
+}
+
+priv fn parse_launch() -> Launch needs { std.sys.Env } {
+    let l = Launch {}
+    let i: u64 = 0
+    while std.sys.Env.arg(i) is .Some(a) {
+        i += 1
+        match a {
+            "--focus" => l.focused = true
+            "--snap" => { l.snap = std.sys.Env.arg(i); i += 1 }
+            "--scene" => { l.scene = std.sys.Env.arg(i) ?? "note"; i += 1 }
+            "--keys" => { l.keys = std.sys.Env.arg(i) ?? ""; i += 1 }
+            _ => {}
+        }
+    }
+    l
+}
+
+/// Where the fonts and the welcome note are: beside the executable, in the Mac app's Resources, or
+/// the project's own while developing.
+priv fn assets() -> str needs { std.sys.Fs, std.sys.Process } {
+    let me = std.sys.Process.self_path() ?? ""
+    let dir = std.path.parent(me) ?? "."
+    for at in ["$dir/assets", "$dir/../Resources/assets", "$dir/../share/rymi-blood"] {
+        if std.sys.Fs.exists("$at/fonts") ?? false { return at.clone() }
+    }
+    "assets"
+}
+
+/// Warnings, on stderr, after rymi's name.
+priv layer std.Log.Words: std.Log needs { std.sys.Stdio } {
+    fn enabled(level: std.log.Level, _target: str) -> bool { level is .Warn | .Error }
+    fn emit(_level: std.log.Level, _target: str, _ctx: Option<std.log.SpanContext>, msg: str, _fields: [std.log.Field]) {
+        std.sys.Stdio.eprintln("rymi-blood: $msg")
+    }
+    fn begin_span(_level: std.log.Level, _target: str, _parent: Option<std.log.SpanContext>, _name: str, _fields: [std.log.Field]) -> Option<std.log.SpanOpen> { .None }
+    fn end_span(move open: std.log.SpanOpen, _status: std.log.SpanStatus, _fields: [std.log.Field]) { let _ = open.into_parts() }
+}
+
+/// The system clipboard, through the window.
+priv layer vim.Clipboard.Window(host: u64): vim.Clipboard needs { ui.WindowHost } {
+    fn read() -> Option<str> { ui.engine.host_clipboard_read(host) }
+    fn write(text: str) { let _ = ui.WindowHost.clipboard_write(host, std.bytes.of_str(text)) }
+}
+
+/// How long something moving waits between frames: a 120 Hz display's.
+const FRAME_MS: i64 = 8
+
+priv fn shell(a: App, mut sh: ui.app.Shell<Win, Msg>) {
+    sh.window_with(.Notes, "rymi", .{
+        // A Mac's panel takes the keyboard without making rymi the active app, so hiding it leaves
+        // someone where they were.
+        kind: .FloatingPanel {
+            size: .{ w: a.opened_at.w, h: a.opened_at.h }
+            origin: a.opened_at.corner()
+            min: .Some(.{ w: look.WINDOW_MIN_W, h: look.WINDOW_MIN_H })
+            focus: .NonActivating
+            resizable: true
+            visible: a.shown is .Shown
+        }
+        theme: if a.dark() { .Dark } else { .Light }
+    })
+    sh.on_close(.Button { b: .Hide })
+    sh.on_change { info => .Window { win: .Notes, info } }
+    if a.settings.is_open() {
+        sh.window_with(.Settings, "rymi Settings", .{
+            kind: .Standard {
+                initial_size: .{ w: look.SETTINGS_W, h: look.SETTINGS_H }
+                min: .Some(.{ w: 620.0, h: 400.0 })
+                toolbar: .Unified {}
+            }
+            theme: if a.dark() { .Dark } else { .Light }
+        })
+        sh.on_close(.Settings { ev: .Close })
+        sh.on_change { info => .Window { win: .Settings, info } }
+    }
+    sh.on_quit(.Quit)
+    for fd in a.sockets { sh.fd(fd, .Socket) }
+    // A command that stops halfway is given up on in time.
+    if a.reading { sh.every("command", std.time.millis(100), .Socket) }
+    if a.editor.flash.is_due(a.editor.vim.engine.yanked) { sh.every("flash", std.time.millis(FRAME_MS), .Tick) }
+    if a.is_typing() { sh.at("blink", a.blink.due(), .Blink { now: a.blink.due() }) }
+    if a.tip.due() is .Some(at) { sh.at("tip", at, .Tip { win: a.tip_in, ev: .Due { now: at } }) }
+}
+
+/// One turn of the event loop: draws what changed, then hands on what happened. False: time to go.
+priv fn turn(mut r: ui.app.Runner<Win, Msg>, mut a: App) -> bool needs { Ground, ui.WindowHost } {
+    let now = notes.wall_ms()
+    r.next(mut a, shell, { w, a, v => view(w, a, now, mut v) }) { a, move m, c =>
+        let own = m is .Input { .. } | .SettingsInput { .. }
+        a.update(move m)
+        // A press on a button takes the keyboard with it: give it back.
+        if !own { c.focus(root()) }
+    }
+}
+
+/// The window as it first draws, with its fonts: what the page measures with.
+priv fn open_window(mut r: ui.app.Runner<Win, Msg>, mut a: App, assets: str) needs { std.sys.Host, std.Log, ui.WindowHost } {
+    for i in 0..look.FILES.len { r.font(look.TEXT + i.to_u8(), std.path.join(assets, "fonts/${look.FILES[i]}")) }
+    r.set_idle_wait_ms(0)
+    provide { page.Type = page.Type.Even, vim.Clipboard = vim.Clipboard.None, Desk = Desk.Quiet } { let _ = turn(mut r, mut a) }
+}
+
+/// The app itself: this run is the one rymi of its data folder, or it asks the one that is to show
+/// its window and leaves.
+priv fn serve(l: Launch) -> u8 needs { std.sys.Host, std.Log, std.tasks.Tasks, ui.WindowHost, ui.desktop.Host, Wake } {
+    let a = App.load()
+    match control.bind(a.paths.data) {
+        .Running => {
+            let reply = control.send(control.socket_path(a.paths.data), .Show, .None)
+            if reply is .Error { message, .. } {
+                std.Log.warn("another rymi is running but didn't answer: $message")
+                return 1
+            }
+            0
+        }
+        .Unbound { why } => {
+            std.Log.warn("no command line this run: $why")
+            live(l, move a, .None)
+        }
+        .Bound { server } => live(l, move a, .Some(move server))
+    }
+}
+
+priv fn live(l: Launch, move a: App, move server: Option<control.Server>) -> u8 needs { std.sys.Host, std.Log, std.tasks.Tasks, ui.WindowHost, ui.desktop.Host, Wake } {
+    let a = a
+    let r = ui.app.Runner.open<Win, Msg>()
+    defer r.close()
+    let dir = assets()
+    open_window(mut r, mut a, dir)
+    let host = r.window_handle(.Notes)
+    provide { page.Type.Window(host), vim.Clipboard.Window(host), Desk.Window(host) } {
+        a.start(dir)
+        a.resized(r.window(.Notes) ?? ui.WindowInfo { w: a.opened_at.w, h: a.opened_at.h })
+        if !l.keys.is_empty() { a.type_keys(l.keys) }
+        r.invalidate_all()
+        let jobs = std.sync.Channel.unbounded<str>()
+        let done = std.sync.Channel.unbounded<Developed>()
+        let (ask, tell) = (jobs.sink(), done.sink())
+        scope(max_concurrency = 1) {
+            let worker = fork { work(jobs, tell, host) }
+            match move server {
+                .Some(s) => {
+                    let s = s
+                    a.sockets = s.fds()
+                    while a.life is .Running && turn(mut r, mut a) {
+                        a.settle(mut r, ask, done)
+                        if s.turn({ req => a.answer(req) }) { r.invalidate_all() }
+                        a.sockets = s.fds()
+                        a.reading = s.is_reading()
+                    }
+                    s.close()
+                }
+                .None => while a.life is .Running && turn(mut r, mut a) { a.settle(mut r, ask, done) }
+            }
+            a.keep_frame()
+            ask.close()
+            done.close()
+            let _ = worker.join()
+        }
+        ask.release()
+        tell.release()
+        let _ = std.sync.Channel.into_vec(move jobs)
+        let _ = std.sync.Channel.into_vec(move done)
+    }
+    0
+}
+
+/// What a turn asked of the windows themselves.
+priv fn App.settle(mut a: App, mut r: ui.app.Runner<Win, Msg>, ask: std.sync.Sink<str>, done: std.sync.Channel<Developed>) needs { Ground, ui.WindowHost } {
+    for path in move std.mem.replace(mut a.pictures.jobs, []) { let _ = ask.send(move path) }
+    let developed: Vec<Developed> = []
+    let _ = done.drain(mut developed)
+    for d in move developed {
+        let _ = r.with_window(.Notes) { mut w => a.pictured(d, mut w) }
+        r.invalidate_all()
+    }
+    if a.look_in_time() { r.invalidate_all() }
+    r.set_idle_wait_ms(a.look_wait_ms())
+    a.register(mut r)
+    let shape = a.pointer_shape()
+    let _ = r.with_window(.Notes) { mut w => { let _ = w.set_cursor(shape) } }
+    let caret = a.ime_cursor()
+    if caret != a.told {
+        a.told = caret
+        let _ = r.with_window(.Notes) { mut w => { let _ = w.set_ime_cursor(caret) } }
+    }
+    // While Settings is open rymi is a regular app (a Dock icon, ⌘⇥), as Rycast's Settings makes
+    // Rycast. Only a Mac has one.
+    let dock = a.settings.is_open()
+    if dock != a.in_dock {
+        a.in_dock = dock
+        let _ = r.with_window(.Notes) { mut w => { let _ = w.set_dock_icon_visible(dock) } }
+    }
+    if a.raise { a.raise = !r.with_window(.Settings) { mut w => w.set_visible(true) } }
+}
+
+/// Draws one frame to a file and leaves, with no window.
+priv fn snap(l: Launch) -> u8 needs { std.sys.Host, std.Log, ui.WindowHost } {
+    let a = App.load()
+    a.shown = .Shown
+    let r = ui.app.Runner.open_headless<Win, Msg>()
+    defer r.close()
+    let dir = assets()
+    open_window(mut r, mut a, dir)
+    let host = r.window_handle(.Notes)
+    provide { page.Type.Window(host), vim.Clipboard.Window(host), Desk.Headless(std.path.join(a.paths.data, "opened.txt")) } {
+        a.start(dir)
+        a.scene(l.scene)
+        if !l.keys.is_empty() { a.type_keys(l.keys) }
+        a.resized(r.window(.Notes) ?? ui.WindowInfo { w: look.WINDOW_W, h: look.WINDOW_H })
+        if l.focused { a.window.focused = true }
+        for path in move std.mem.replace(mut a.pictures.jobs, []) { let _ = r.with_window(.Notes) { mut w => a.pictured(develop(path), mut w) } }
+        r.invalidate_all()
+        for _ in 0..3 { let _ = turn(mut r, mut a) }
+        let ok = false
+        if l.snap is .Some(path) { let _ = r.with_window(.Notes) { sh => ok = sh.screenshot(path) } }
+        if ok { 0 } else { 1 }
+    }
+}

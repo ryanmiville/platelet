@@ -1,0 +1,5 @@
+Workspace {
+    // pkg/: Blood's own packages, staged and patched by scripts/deps.sh.
+    members: ["libs/*", "features/*", "app", "tools/*", "pkg/**"]
+    default: ["libs/*", "features/*", "app", "tools/*"]
+}

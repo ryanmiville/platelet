@@ -1,0 +1,71 @@
+namespace notes
+
+test "notes live in a folder of files" {
+    provide { std.sys.MemFs } {
+        let s = Store.open("/notes")
+        assert s.list()?.is_empty()
+        let a = s.create(.None, "# Hello *you*\n")?
+        let b = s.create(.None, "")?
+        let c = s.create(.Some("Plans/2027"), "- [ ] buy eggs\n")?
+        assert a == "Untitled" && b == "Untitled 2" && c == "Plans 2027"
+        assert s.read(c)? == "- [ ] buy eggs\n"
+        assert s.resolve("plans 2027")? == c && s.resolve("hello")? == a
+        assert s.search("eggs")?[0].id == c
+        assert s.rename(a, "plans 2027")? == "plans 2027 2"
+        s.trash(b)?
+        assert !s.exists(b) && std.sys.Fs.exists("/notes/.trash/Untitled 2.md")?
+        assert (try s.write("../x", "no")).is_err()
+        assert s.attach(c, "a b.png", b"123")? == "attachments/a b.png"
+        assert s.attach(c, "a b.png", b"123")? == "attachments/a b 2.png"
+        assert image_line("attachments/a b.png") == "![](<attachments/a b.png>)"
+    }
+}
+
+test "prefs survive a save, and each setting checks its value" {
+    provide { std.sys.MemFs } {
+        let p = Prefs.load("/data")
+        assert p == Prefs.new()
+        assert p.apply(.TextSize(.XLarge))? == "text size: x-large"
+        assert p.apply(.NotesFolder(.Some("/synced")))? == "notes folder: /synced"
+        assert (try p.apply(.Hotkey("n"))).is_err()
+        p.show("/code/app/README.md")
+        p.save("/data")?
+        assert Prefs.load("/data") == p && p.recent_files.len() == 1
+    }
+}
+
+test "lines keep their author through edits" {
+    let mine = "# Ski trip\n\n- [ ] book the cabin\n- [ ] call Sam about the car\n"
+    let next = "# Ski trip\n\n- [ ] book the cabin\n- [ ] pack boots\n- [ ] call Sam about the car\n- [ ] check the weather\n"
+    let a = Authors {}
+    a.follow("", mine, .None)
+    a.follow(mine, next, .Some("Claude"))
+    assert a.runs(next) == [AuthorRun { name: "Claude", from: 3, to: 4 }, AuthorRun { name: "Claude", from: 5, to: 6 }]
+    a.follow(next, mine, .None)
+    assert a.is_empty()
+}
+
+test "the journal remembers what an agent read" {
+    provide { std.sys.MemFs, std.Log.Null } {
+        let j = Journal.open("/data")
+        let v = j.remember("hello")
+        assert j.recall(v) == .Some("hello") && j.recall("nope") is .None
+        j.agent_wrote("Trip", "Claude", "hello", 7)
+        assert j.agent_edits()[0].id == "Trip"
+        j.renamed("Trip", "Ski trip")
+        assert j.agent_edit("Ski trip").is_some() && j.agent_edit("Trip").is_none()
+    }
+}
+
+test "pasted pictures are named by the clock" {
+    assert pasted_name(1_797_880_426_000, "png") == "pasted-20261221-191346.png"
+}
+
+test "tasks and words" {
+    let t = "- [ ] one\n```\n- [ ] no\n```\n1. [x] two\n- [x](u)\n"
+    let all = notes.edit.tasks(t)
+    assert all.len() == 2 && all[1].done && all[1].text == "two"
+    assert notes.edit.toggle_task(t, 2) == .Some(notes.merge.Splice { at: all[1].offset + 1, del: 1, ins: " " })
+    assert notes.edit.word_count("**Don't** stop-now 3") == 4
+    assert notes.search.fuzzy("st", "Ski Trip").is_some() && notes.search.fuzzy("x", "Ski").is_none()
+}
