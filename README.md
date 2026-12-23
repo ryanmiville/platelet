@@ -1,10 +1,7 @@
-# Platelet, in Blood
+# Platelet
 
 Quick Markdown notes in a floating window you summon with a hotkey, with Vim motions when you
-write, written in [Blood](https://github.com/anomalyco/blood), in the same look
-as [Rycast](https://github.com/ryanmiville/rycast) (Raycast's notes, for the Rycast family). It
-began as a Rust app called rymi, whose code ends at
-[`0bb9126`](https://github.com/ryanmiville/platelet/tree/0bb9126); both can be installed at once.
+write. Written in [Blood](https://github.com/anomalyco/blood).
 
 - **Notes are files:** one `.md` file per note in a folder you can open in anything. A note you
   haven't named shows its first line as its title.
@@ -38,27 +35,11 @@ began as a Rust app called rymi, whose code ends at
 Off macOS `⌘` is `Ctrl`, and there is no global hotkey: bind `platelet toggle` in your desktop's
 settings.
 
-## Beside the Rust app
+## Where things are kept
 
-Both install and run at once. They share no file but the Vim mappings, on purpose. The Rust
-app keeps its old name, rymi.
-
-| | Rust | Blood |
-| --- | --- | --- |
-| Command | `rymi` | `platelet` |
-| macOS app | `rymi.app` | `Platelet.app` (`app.platelet.Platelet`) |
-| Hotkey | `⌥⌘N` | `⌥⌘B` |
-| Notes, settings and socket (macOS) | `~/Library/Application Support/rymi` | `~/Library/Application Support/platelet` |
-| The same on Linux | `~/.local/share/rymi` | `~/.local/share/platelet` |
-| A scratch folder, another notes folder | `RYMI_HOME`, `RYMI_NOTES_DIR` | `PLATELET_HOME`, `PLATELET_NOTES_DIR` |
-
-It is meant to look, feel and answer the same: the same words on the command line and over MCP, the
-same files on disk. To use one set of notes in both, choose the same notes folder in both Settings:
-each merges what the other writes into the note as typed.
-
-What differs on purpose beyond the names: off macOS the hotkey is your desktop's to bind, charts'
-quiet fills are light in the light theme (their text was hard to read), and in two rare corners the
-Vim keys do as Neovim does ([which](libs/blood-vim/README.md#checks)).
+Notes, settings and the socket are in `~/Library/Application Support/platelet` on macOS and
+`~/.local/share/platelet` on Linux. `PLATELET_HOME` uses another folder for all of it, and
+`PLATELET_NOTES_DIR` (or Settings) another folder for the notes.
 
 ## Install
 
@@ -84,13 +65,8 @@ scripts/build-app.sh --install     # Platelet.app in /Applications, platelet on 
 ```
 
 (Don't `cp` over an installed app: macOS then kills it at launch.) The app runs on macOS 13 and
-newer. Releases are manual and separate from the Rust app's: `scripts/release.sh`, on a Mac or as the
-Release workflow, publishes `platelet.zip` and the `platelet` cask. None is out yet.
-
-**It was called Rymi Blood** until December 2026 (`rymi-blood` on the command line). The first start of
-Platelet quits a running Rymi Blood and moves its data folder, notes and settings included, to
-`platelet`, with a link left at the old path. After that `/Applications/Rymi Blood.app` can go to the
-Trash. An agent set up with the old app's path needs the new one: `platelet agent` prints it.
+newer. Releases are manual: `scripts/release.sh`, on a Mac or as the Release workflow, publishes
+`platelet.zip` and the `platelet` cask. None is out yet.
 
 ## Run
 
