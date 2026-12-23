@@ -277,7 +277,7 @@ pub fn draw(s: diagram.source.Source, set: diagram.Setting, mut ruler: page.Rule
     let at = diagram.wires.draw(mut c, web, set, mut ruler)?
     for i in 0..f.nodes.len() {
         let n = web.nodes[i]
-        c.node(n.shape, diagram.Rect.around(at[i], n.w, n.h), labels[i], type, .{ radius: RADIUS, ..f.sheet.of(f.nodes[i].id).coat() })
+        c.shape(n.shape, diagram.Rect.around(at[i], n.w, n.h), labels[i], type, .{ radius: RADIUS, ..f.sheet.of(f.nodes[i].id).coat() })
     }
     c.done(f.title, mut ruler)
 }
