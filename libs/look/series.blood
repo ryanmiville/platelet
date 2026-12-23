@@ -1,8 +1,6 @@
 /// The colours of charts, after Rune's (`rune-mermaid`'s `src/chart/mod.rs`): one hue for each
 /// series, as a solid, as a quiet fill for boxes that hold text, and as the line around one.
-///
-/// The Rust app draws its light theme's quiet fills as dark as the dark theme's, which leaves dark
-/// text on them unreadable; these are the light ones Rune means for it.
+/// The light theme's fills are light, so that its dark text reads on them.
 namespace look
 
 /// Spread so neighbours never look alike.

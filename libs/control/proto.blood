@@ -1,13 +1,13 @@
 /// The control protocol: one [[Request]] in, one [[Reply]] out, each a single JSON line. Every
 /// action Platelet can take is a [[Command]]: the CLI builds one, and either the running app answers
 /// it or, for a command about the notes alone with the app closed, [[answer]] does in the CLI's
-/// own process with the same functions. The words are the Rust rymi's, so its scripts work here.
+/// own process with the same functions.
 namespace control
 
 /// Bumped on any breaking change to [[Command]] or [[Reply]]. An app and a CLI that disagree
 /// answer [[ErrorCode.Outdated]] instead of guessing.
 pub const VERSION: u64 = 4
-/// The program's own name: beside the Rust `rymi`, never in its place.
+/// The program's own name.
 pub const PROGRAM: str = "platelet"
 
 /// What goes with a command.

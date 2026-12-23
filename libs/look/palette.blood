@@ -1,8 +1,6 @@
-/// Platelet's look: the only place colours, type and sizes are chosen, so the Blood app looks as the
-/// Rust one does, and both as Rycast does. The palettes are Rycast's default themes exactly
-/// (`ryanmiville/rycast` `crates/rycast-ui/src/theme.rs`, `Palette::base`): neutral translucent
-/// surfaces and macOS's greys, with a red of our own, garnet,
-/// as the accent unless the person picks Rycast's iris ([[Accent]]). Kept in step by hand.
+/// Platelet's look: the only place colours, type and sizes are chosen. Neutral translucent
+/// surfaces and macOS's greys, the same as Blood Type's defaults (kept in step by hand), with garnet
+/// as the accent unless the person picks iris ([[Accent]]).
 namespace look
 
 @derive(Copy)
@@ -132,7 +130,7 @@ priv fn veil(alpha: f32, page: ui.Color, text: ui.Color) -> ui.Color {
 pub enum Accent {
     /// Iris turned red: the same lightness and chroma (OKLCH), so it sits on the page as gently.
     Garnet
-    /// Rycast's.
+    /// A soft purple, Blood Type's default.
     Iris
 }
 

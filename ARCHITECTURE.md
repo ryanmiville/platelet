@@ -1,6 +1,6 @@
 # Architecture
 
-Platelet keeps Rycast's **progressive disclosure** layout: engines at the bottom, one package per feature
+Platelet is laid out for **progressive disclosure**: engines at the bottom, one package per feature
 above them, and a thin app on top. Every package of the workspace (`workspace.blood`) is listed once
 below. Packages are folders with a `package.blood`, and a package's name is its folder's.
 
@@ -18,7 +18,7 @@ between them.
 | `palette` | The command palette (⌘K): every `Action` with its shortcut, for what's showing (`actions.blood`), searched by name, then by the other words it answers to. Rename Note… asks for the new name in the same popover | `app/panels.blood` |
 | `switcher` | The note switcher (⌘P): its search field, rows, and the delete shortcut on the picked note | `app/panels.blood` |
 | `confirm` | The question before a note is deleted; it has the whole keyboard while it asks. `platelet delete` doesn't ask | `app/panels.blood` |
-| `settings` | The Settings window (⌘,), after Rycast's: a floating sidebar and inset cards. General: the hotkey and the delete shortcut (recorded by pressing them), the folders. Appearance: theme, accent, text size, counts, a preview. Every change is a `notes.Setting`, applied as `platelet set` applies it | `app/settings.blood` |
+| `settings` | The Settings window (⌘,): a floating sidebar and inset cards. General: the hotkey and the delete shortcut (recorded by pressing them), the folders. Appearance: theme, accent, text size, counts, a preview. Every change is a `notes.Setting`, applied as `platelet set` applies it | `app/settings.blood` |
 
 ### `libs/`: engines, and the look
 
@@ -27,13 +27,13 @@ None but `look` reaches the UI toolkit.
 | Package | Scope |
 | --- | --- |
 | `notes` | The notes folder (`store.blood`: one `.md` file per note, its name the id and title; atomic writes; trash to `.trash/`; a Markdown file elsewhere is a note whose id is its absolute path), derived titles, fuzzy search, Markdown edits (`edit.blood`), what the live preview hides and styles (`live.blood`), pictures beside notes (`attach.blood`), agents' edits (`merge.blood`: 3-way merges; `authors.blood`: who wrote each line; `journal.blood`: the versions agents read), and the prefs the app and the command line share (`prefs.json`). `paths.blood` is the one place that decides where Platelet keeps things |
-| `blood-vim` | The Vim engine (namespace `vim`), a port of [rune-vim](https://github.com/ryanmiville/rune-vim)'s, to become a library of its own: it depends on nothing of Platelet's. [Its README](libs/blood-vim/README.md) has the key list |
+| `blood-vim` | The Vim engine (namespace `vim`), to become a library of its own: it depends on nothing of Platelet's. [Its README](libs/blood-vim/README.md) has the key list |
 | `page` | A note laid out: every visual row, where each piece of text sits, which bytes it shows, tables included; and the way back, from a point to a byte. Draws nothing |
 | `code` | Fenced code's colours: Blood's lexers (`pkg/syntax`), and a plain one for the languages it hasn't |
 | `diagram` | Mermaid diagrams as plain shapes, lines and labels, after Rune's `rune-mermaid`. Boxes and arrows share one layout in ranks (`graph/`). A diagram that doesn't read shows as code |
 | `pictures` | Image files decoded, turned upright and made small enough to draw |
 | `control` | The control protocol (`Command`, `Reply`, `VERSION`), the one command table (usage, docs, MCP tools), the owner-only Unix socket (`transport.blood`), the command line (`cli.blood`), the answers to commands about notes (`exec.blood`), and the MCP server (`mcp.blood`) |
-| `look` | The design system on the toolkit: Rycast's palettes, type, sizes, icons and widgets (keycaps, popover, rows, fields, tooltips, the caret's blink, Settings' cards). The only place colours and sizes are chosen |
+| `look` | The design system on the toolkit: palettes, type, sizes, icons and widgets (keycaps, popover, rows, fields, tooltips, the caret's blink, Settings' cards). The only place colours and sizes are chosen |
 
 ### `app/`
 
@@ -82,8 +82,8 @@ template, and `assets/` the fonts and the welcome note, which ship with the app.
   process, on the same folder and `prefs.json`; commands about the window say Platelet isn't running
   (`show`, `toggle` and `open` start it).
 - **One app per data folder:** whoever holds the lock on `<data>/control.lock` is Platelet; starting it
-  again shows the window of the one that runs. The first start also gives the data folder from when it
-  was called Rymi Blood its new name (`adopt.blood`).
+  again shows the window of the one that runs. The first start also moves a data folder
+  from under the app's old name (`adopt.blood`).
 - **Agents:** an agent runs `platelet mcp` (stdio) with the name it gives in `initialize`. Each tool
   call is a command sent with `by: <name>`. `read` hands back a version; `write` with that `base` is
   merged onto the note as it is now, unsaved typing included, and refused when both touched the same
@@ -164,9 +164,8 @@ A **property** (`verify.property`) draws any input from a seed, and shrinks what
 | `libs/code`, `libs/pictures` | code, however broken; bytes, however wrong |
 | `libs/diagram` | diagram source: it is drawn, all of it finite and in its place, or left as code; and any graph: nodes never overlap, and every line runs from its own node to its own node |
 
-Beside them are answers from the originals: about 700 cases recorded from Neovim
-(`libs/blood-vim/cases/golden.txt`), and in `libs/notes` versions and titles as the Rust app makes them.
-Why there are any, when the Rust repository has none, is in [`AGENTS.md`](AGENTS.md#checks-engines-yes-ui-no).
+Beside them are examples: about 700 cases recorded from Neovim (`libs/blood-vim/cases/golden.txt`), and
+in `libs/notes` a few titles and merges. Why only the engines have any is in [`AGENTS.md`](AGENTS.md#checks-engines-yes-ui-no).
 
 ## 7. Patches to Blood
 

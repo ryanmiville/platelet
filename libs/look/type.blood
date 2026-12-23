@@ -1,5 +1,4 @@
-/// The faces the app registers and the text styles made of them, after Rycast's
-/// (`rycast-ui` `style.rs`).
+/// The faces the app registers and the text styles made of them.
 namespace look
 
 pub const TEXT: u8 = 16

@@ -106,7 +106,7 @@ fn Brush.place<Msg>(b: Brush, mut v: ui.View<Msg>, ix: u64, at: ui.Rect, body: |
     v.end(move g)
 }
 
-/// A table in a hairline frame, its header tinted (Rycast's Markdown table).
+/// A table in a hairline frame, its header tinted.
 priv fn Brush.table<Msg>(b: Brush, mut v: ui.View<Msg>, text: str, t: page.Table, y: f32, coming: Coming) needs { page.Type } {
     if t.rows.is_empty() { return }
     let whole = b

@@ -1,5 +1,5 @@
-/// The Settings window's building blocks, after Rycast's (`features/settings/src/ui.rs`, itself
-/// after macOS System Settings): a floating sidebar of tabs with coloured icon tiles, a toolbar
+/// The Settings window's building blocks, after macOS System
+/// Settings: a floating sidebar of tabs with coloured icon tiles, a toolbar
 /// with the page's title, and a page of titled sections whose inset cards hold rows (title, grey
 /// subtitle, control at the right).
 ///

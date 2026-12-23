@@ -2,9 +2,8 @@
 
 Vim's editing model over one text, in [Blood](https://github.com/anomalyco/blood): it owns the text,
 the cursor, the mode, the registers and the undo history, and takes keys one at a time. It draws
-nothing and reads nothing by itself, so it goes into any app that can hand it keys. It is a port of
-the engine of [rune-vim](https://github.com/ryanmiville/rune-vim), and is meant to become a
-library of its own: it depends on nothing of Platelet, only on Blood's `toml`. The package is
+nothing and reads nothing by itself, so it goes into any app that can hand it keys. It is meant to
+become a library of its own: it depends on nothing of Platelet, only on Blood's `toml`. The package is
 `blood-vim`; code calls it `vim`.
 
 ## Use
@@ -119,14 +118,14 @@ puts the mappings in front. Positions are byte offsets on character boundaries, 
 `blood test libs/blood-vim` runs them all in seconds:
 
 - `neovim_tests.blood`: about 700 cases with what Neovim answered (`cases/golden.txt`): the text, mode,
-  cursor, Visual anchor and unnamed register. The file comes from rune-vim, which records it from
-  a headless Neovim. `mapping_tests.blood` does the same for mappings.
+  cursor, Visual anchor and unnamed register. The answers were recorded from a
+  headless Neovim. `mapping_tests.blood` does the same for mappings.
 - `any_tests.blood`: `verify` properties over any keys on any text, with clicks, views and other
   programs' edits in between. Nothing traps, every position stays on a character, undo walks back to
   the first text and redo through the same texts again, and one command is one undo.
 - `engine_tests.blood`: the view, the clipboard and outside edits, which Neovim can't be asked about.
 
-Two places follow Neovim rather than rune-vim. `<C-u>` and `<C-w>` stop where typing began, and typing
+Two rare corners, as Neovim has them: `<C-u>` and `<C-w>` stop where typing began, and typing
 before that point (after `<Home>`, say) begins it anew. A Visual `*` over a line break leaves
 the cursor on a character.
 

@@ -1,5 +1,5 @@
 /// Note search: a fuzzy match on the title (word starts and runs of letters score higher, as
-/// Tinycast's and Rycast's matchers do) and a plain, case-insensitive match in the body below
+/// Tinycast's matcher does) and a plain, case-insensitive match in the body below
 /// every title hit.
 namespace notes.search
 

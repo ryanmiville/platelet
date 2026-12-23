@@ -108,7 +108,7 @@ priv fn appearance(mut out: Vec<look.Block<Event>>, prefs: notes.Prefs) {
     let counts: Vec<look.Segment<Event>> = []
     for (to, label) in [(true, "Show"), (false, "Hide")] { counts.push(.{ label: label.clone(), on: prefs.counts == to, press: .Change { setting: .Counts(to) } }) }
     out.push(.Section { title: .None, rows: [
-        .{ title: "Appearance", subtitle: "Rycast Light or Rycast Dark, or whichever the system shows.", controls: [.Segments { items: themes }] }
+        .{ title: "Appearance", subtitle: "Light or dark, or whichever the system shows.", controls: [.Segments { items: themes }] }
         .{ title: "Accent", subtitle: "Links, bullets, task boxes and the picked row.", controls: [.Segments { items: accents }] }
         .{ title: "Text size", subtitle: "How large notes are drawn.", controls: [.Segments { items: sizes }] }
         .{ title: "Position and word count", subtitle: "Line, column and words, beside the Vim mode.", controls: [.Segments { items: counts }] }

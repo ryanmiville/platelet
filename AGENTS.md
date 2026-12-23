@@ -1,16 +1,11 @@
-# Platelet, in Blood
+# Platelet
 
-Platelet is quick Markdown notes in a floating window you toggle with a hotkey: the notes half of
-[Rycast](https://github.com/ryanmiville/rycast) (a Raycast alternative), a separate app that looks
-and behaves like part of the same family. Notes are edited with Vim motions in a live preview
-(rendered Markdown, the cursor's line as source, like Obsidian).
+Platelet is quick Markdown notes in a floating window you toggle with a hotkey. Notes are edited with
+Vim motions in a live preview (rendered Markdown, the cursor's line as source, like Obsidian).
 
-It is written in [Blood](https://github.com/anomalyco/blood). The Rust app it came from, rymi (`git show 0bb9126`),
-is the reference: **a person should notice no difference**, unless something is better or faster. Read
-its code when a behaviour is in doubt, and cite the file where ours follows it for a reason that isn't
-plain. Both install side by side, so nothing here may touch what is the Rust app's (its name, data
-folder, socket, hotkey): the names are `control.PROGRAM`, `notes.HOME_ENV` and `notes.DEFAULT_HOTKEY`.
-It was called Rymi Blood at first: `libs/control/adopt.blood` takes over the data from then.
+It is written in [Blood](https://github.com/anomalyco/blood). `libs/control/adopt.blood` and the end of
+`scripts/build-app.sh` carry over an install from under the app's old name, notes included: keep them
+working. They, and what they rest on, are the only places that name belongs.
 
 ## Layout (Progressive Disclosure)
 
@@ -31,9 +26,8 @@ nothing of Platelet's.
 
 ## Checks: engines yes, UI no
 
-The Rust repository has no tests at all ("Application code is truth, tests are a poor replica"). Here
-the engines have some, because an engine is ported from one that is right, and the truth can be
-written down: what Neovim answers, what the Rust app answers, and what must hold for any input.
+Application code is truth, and tests are a poor replica of it. The engines have some all the same,
+because there the truth can be written down: what Neovim answers, and what must hold for any input.
 
 - In `libs/` only, next to the code (`*_tests.blood`). Prefer a `verify.property` over any input to a
   list of examples, and a contract (`requires`, `ensures`) to a comment about what a caller must do.
@@ -62,25 +56,27 @@ UI calls:
   row says whether agents may run it (`Agents`: `Read`, `Act` or `No`); the tools in `mcp.blood` cover
   exactly the `Read` and `Act` rows (`scripts/docs.sh --check` fails otherwise). Agents edit notes,
   never the window: no tool may switch the note, move the cursor or show anything.
-- The protocol and the words are the Rust app's, so scripts work with both. Breaking a `Command` or
-  `Reply` bumps `control.VERSION`.
+- People's scripts and agents rely on the protocol and the words. Breaking a `Command` or `Reply` bumps
+  `control.VERSION`.
 - Drive the live app: `platelet toggle`, `platelet new --title Ideas "# Ideas"`,
   `platelet keys "Gohello<Esc>"`, `platelet browse ideas`, `platelet --json status`.
   `PLATELET_HOME=/tmp/x` runs against a scratch folder.
 
-## Look: Rycast's
+## Look
 
-Platelet must read as part of Rycast. `libs/look/palette.blood` is Rycast's default dark and light palettes
-exactly (`rycast-ui` `Palette::base`) but for the accent: garnet by default, with orange for what is
-dangerous, or Rycast's iris (`look.Accent`). The widgets are Rycast's (keycaps, the popover, result rows)
-and Markdown is styled as Rycast styles it. Change a colour there first, then here. Features draw with
-`look`, never literal colours or sizes.
+`libs/look` is the whole design: neutral translucent surfaces and macOS's greys (`palette.blood`), one
+accent, and a few widgets (keycaps, the popover, rows). The accent is garnet by default, with orange for
+what is dangerous, or iris (`look.Accent`). Features draw with `look`, never literal colours or sizes.
+
+Platelet should look like a sibling of Blood Type, the launcher, also written in Blood: its default dark
+and light colours (`blood/libs/kit/palette.blood` in its repository) are ours but for the accent. Keep
+the two in step by hand.
 
 The notes window is minimal, after Raycast Notes: at rest only the note, a dim title and the status
 line. Buttons are icons with tooltips that show while the pointer is over the window; a new action
 goes in the palette, not on the window.
 
-Blood blends in linear light, so a translucent grey isn't the grey it is in the Rust app: mix with
+Blood blends in linear light, so a translucent grey isn't the grey it is in CSS or AppKit: mix with
 `look.over`, `Palette.tint` or `Palette.solid`.
 
 ## Effects say what code may touch
@@ -92,7 +88,7 @@ layer for runs with no screen, so no code asks whether it is one
 
 ## Explicit state machines
 
-No implicit state machines (Rycast's rule). Anything with modes or phases is one `enum` whose
+No implicit state machines. Anything with modes or phases is one `enum` whose
 variants carry only their data, and one `step(mut state, event)` that returns effects; effects
 (saving, focus, window moves) are run by the caller. Never state in a combination of `bool`s and
 `Option`s. [They are listed here](ARCHITECTURE.md#5-state-machines).
@@ -124,8 +120,7 @@ The loop is the budget: edit, see it, move on. No guardrail scripts, no lint gat
 - **Assets:** the icon font, the slanted and the tabular faces in `assets/fonts` are made by
   `scripts/icons.py`, `oblique.py` and `figures.py`; run them after changing what they read.
 - **Release:** manual only: `gh workflow run release.yml` (or `scripts/release.sh` on an Apple Silicon
-  Mac) publishes `platelet.zip` and updates `Casks/platelet.rb` in `ryanmiville/homebrew-tap`. It
-  never touches the Rust app's releases or cask.
+  Mac) publishes `platelet.zip` and updates `Casks/platelet.rb` in `ryanmiville/homebrew-tap`.
 - Keep personal paths, hostnames and credentials out of code, scripts and commits.
 
 ## Blood, learned here
@@ -144,5 +139,5 @@ The loop is the budget: edit, see it, move on. No guardrail scripts, no lint gat
 - [Tinycast](https://github.com/abue-ammar/tinycast) `Tinycast/Features/Notes/` and
   `docs/features/notes.md` (Swift) for how notes behave: one `.md` file per note, derived titles,
   the switcher, ⌘N/⌘P/⌘W. Ideas only: cite the file in a comment where behaviour follows it.
-- Raycast Notes for the feel. Rycast for the look and the structure.
+- Raycast Notes for the feel.
 - [Crypt](https://github.com/anomalyco/crypt), Anomaly's mail app, for Blood at this size.

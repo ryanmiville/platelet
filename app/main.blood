@@ -217,9 +217,8 @@ priv fn App.settle(mut a: App, mut r: ui.app.Runner<Win, Msg>, ask: std.sync.Sin
         a.told = caret
         let _ = r.with_window(.Notes) { mut w => { let _ = w.set_ime_cursor(caret) } }
     }
-    // While Settings is open Platelet is a regular app (a Dock icon, ⌘⇥), as Rycast's Settings makes
-    // Rycast. Only a Mac has one. Meanwhile the notes window doesn't float, or it would cover
-    // Settings where the two meet.
+    // While Settings is open Platelet is a regular app (a Dock icon, ⌘⇥). Only a Mac has
+    // one. Meanwhile the notes window doesn't float, or it would cover Settings where the two meet.
     let dock = a.settings.is_open()
     if dock != a.in_dock {
         a.in_dock = dock

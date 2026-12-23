@@ -28,7 +28,7 @@ pub fn display(stem: str, text: str) -> str {
 }
 
 /// A Markdown file outside the notes folder, as Platelet names it: its folder and file name
-/// (`rycast/README.md`), since many folders hold a README.
+/// (`platelet/README.md`), since many folders hold a README.
 pub fn of_file(path: str) -> str {
     let name = std.path.file_name(path) ?? path.clone()
     let dir = std.path.file_name(std.path.parent(path) ?? "") ?? ""

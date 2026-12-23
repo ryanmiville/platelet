@@ -1,4 +1,4 @@
-/// A diagram's inks in the palette: Rust's "quiet cards" (`rymi-ui` `markdown.rs` `diagram`), and
+/// A diagram's inks in the palette: quiet cards, and
 /// an author's own colours made to sit in it.
 namespace look
 
@@ -55,7 +55,7 @@ pub fn Palette.written(p: Palette, ink: diagram.Ink) -> ui.Color {
 priv fn given(rgba: u32) -> ui.Color { ui.Color.from_rgb(rgba >> 8, (rgba & 255).to_f32() / 255.0) }
 
 /// An author's colour, usually chosen for a white page, as a node's faint fill in this theme: its
-/// hue, and little more (after rune-mermaid `sheet.rs`; the Rust app loses the fill at night).
+/// hue, and little more (after rune-mermaid `sheet.rs`).
 priv fn Palette.tinted(p: Palette, c: ui.Color) -> ui.Color {
     let lab = Lab.of(c)
     let page = Lab.of(p.background)

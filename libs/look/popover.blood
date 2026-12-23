@@ -1,4 +1,4 @@
-/// A menu or a dialog over the note, as Rycast's popover: rounded, with a hairline border,
+/// A menu or a dialog over the note: rounded, with a hairline border,
 /// on a veil that closes it. It answers a key, so nothing about it fades or glides.
 namespace look
 

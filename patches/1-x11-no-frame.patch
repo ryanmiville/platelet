@@ -1,5 +1,5 @@
 A floating panel is all its own drawing, but X11 window managers put a title bar and a frame round
-it: tell them not to, with the Motif hint they all read. (Also in Rycast's Blood port.)
+it: tell them not to, with the Motif hint they all read.
 
 --- a/ui/linux/x11_linux.c
 +++ b/ui/linux/x11_linux.c
