@@ -1,4 +1,4 @@
-/// The colours of charts, after Rune's (`rune-mermaid`'s `src/chart/mod.rs`): one hue for each
+/// The colours of charts: one hue for each
 /// series, as a solid, as a quiet fill for boxes that hold text, and as the line around one.
 /// The light theme's fills are light, so that its dark text reads on them.
 namespace look

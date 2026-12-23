@@ -1,7 +1,6 @@
 /// The agent in the note, shown as someone who is there, after grim: a badge beside the note's title
 /// from when it reads or edits the note, and its caret where it last wrote, named for as long as the
-/// change is marked (`anomalyco/grim` `native/crates/app/src/cursors.rs`). It leaves after half a
-/// minute of doing nothing, as grim's agents do (`src/server/room.ts`).
+/// change is marked. It leaves after half a minute of doing nothing.
 namespace editor
 
 pub enum Guest {

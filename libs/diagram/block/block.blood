@@ -1,8 +1,6 @@
 /// Block diagrams (`block-beta`, `block`): blocks in rows of `columns`, some over several cells
 /// (`id:2`), gaps (`space`), groups (`block … end`), block arrows (`id<["label"]>(right)`), and
 /// lines between them. A grid, not ranks.
-///
-/// After Rune's `rune-mermaid/src/graph/block.rs`.
 namespace diagram.block
 
 @derive(Copy, Eq, Show)

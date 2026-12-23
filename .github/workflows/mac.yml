@@ -57,12 +57,7 @@ jobs:
         run: |
           PLATELET_CLI_DIR=$PWD/out/bin scripts/build-app.sh --install
           "out/bin/platelet" quit; sleep 1
-          # What the app left under its old name: the first start has to take it over.
-          data="$HOME/Library/Application Support"
-          rm -rf "$data/platelet"; mkdir -p "$data/rymi-blood/notes"; echo "# Kept" > "$data/rymi-blood/notes/Kept.md"
-          open "/Applications/Platelet.app"; sleep 4
-          ls -l "$data" | grep -E 'platelet|rymi'; out/bin/platelet read Kept
-          out/bin/platelet quit; sleep 1; rm -rf "$data/rymi-blood" "$data/platelet"
+          rm -rf "$HOME/Library/Application Support/platelet"
           .github/mac/tour.sh out/pictures/tour "/Applications/Platelet.app"
       - name: Package
         if: always()

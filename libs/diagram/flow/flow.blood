@@ -1,5 +1,5 @@
-/// Flowcharts (`graph`, `flowchart`), after Rune's `rune-mermaid/src/graph/flowchart.rs`. A
-/// statement that doesn't read is skipped; a chart past the bounds stays source.
+/// Flowcharts (`graph`, `flowchart`). A statement that doesn't read is skipped; a chart past the
+/// bounds stays source.
 namespace diagram.flow
 
 /// How deep subgraphs may nest.

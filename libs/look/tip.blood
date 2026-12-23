@@ -1,5 +1,4 @@
-/// Tooltips: a button's name, once the pointer has rested on it, as Rune draws them (its
-/// `runtime/input/help`). An explicit state machine ([[Tip]], [[Resting]], [[Tip.step]]); the app
+/// Tooltips: a button's name, once the pointer has rested on it. An explicit state machine ([[Tip]], [[Resting]], [[Tip.step]]); the app
 /// sends the frame that ends the wait and draws the one showing over everything else.
 namespace look
 

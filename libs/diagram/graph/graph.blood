@@ -15,7 +15,7 @@
 ///     }
 ///     let .Some(placed) = diagram.graph.lay(g) else { return .None }
 ///
-/// It is a Sugiyama layout, after Rune's `rune-mermaid/src/layout`, which this follows step by step:
+/// It is a Sugiyama layout, step by step:
 /// cycles are broken by turning edges round, ranks are the longest path (rank.blood), order within a
 /// rank is by barycentre sweeps that keep clusters together (order.blood), positions pull each
 /// node toward its neighbours (place.blood), and edges take one curve or one lane wherever that

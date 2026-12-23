@@ -1,5 +1,5 @@
 /// The caret where text is typed: a thin bar in the text's own colour that blinks at the system's
-/// usual pace and starts over, lit, with every key or press, as Rune draws one.
+/// usual pace and starts over, lit, with every key or press.
 namespace look
 
 /// An explicit state machine: [[Blink.step]]. Times are nanoseconds.

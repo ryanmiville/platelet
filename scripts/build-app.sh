@@ -76,7 +76,7 @@ echo "built $APP ($(du -sh "$APP" | cut -f1), signed ${SIGN/#-/ad hoc})"
 # Quit the running app (not the command lines and MCP servers of the same binary: those have
 # arguments), and wait, so that the new one doesn't hand its launch to it.
 "$OUT/platelet" quit >/dev/null 2>&1 || true
-for _ in $(seq 1 50); do pgrep -f 'MacOS/(platelet|rymi-blood)$' >/dev/null || break; sleep 0.1; done
+for _ in $(seq 1 50); do pgrep -f 'MacOS/platelet$' >/dev/null || break; sleep 0.1; done
 
 DEST="${PLATELET_APPS_DIR:-/Applications}/$NAME.app"
 mkdir -p "$(dirname "$DEST")"
@@ -95,13 +95,6 @@ CLI_DIR=${CLI_DIR:-$HOME/.local/bin}
 mkdir -p "$CLI_DIR"
 ln -sf "$DEST/Contents/MacOS/platelet" "$CLI_DIR/platelet"
 echo "linked $CLI_DIR/platelet"
-# The app's old name: scripts and agents that still use it get this app.
-if [ -L "$CLI_DIR/rymi-blood" ]; then
-  ln -sf "$DEST/Contents/MacOS/platelet" "$CLI_DIR/rymi-blood"
-  echo "linked $CLI_DIR/rymi-blood, its old name, too"
-fi
-OLD="$(dirname "$DEST")/Rymi Blood.app"
-[ ! -d "$OLD" ] || echo "note: $OLD is this app under its old name; Platelet has its notes, so it can go to the Trash" >&2
 on_path "$CLI_DIR" || echo "note: $CLI_DIR isn't on your PATH; add it to use \`platelet\` from a shell" >&2
 
 /usr/bin/open "$DEST"

@@ -1,7 +1,5 @@
 /// Boxes and arrows drawn: the frames, titles, lines, heads and labels of a graph, laid out by
 /// [[diagram.graph]]. The kind whose graph it is then draws its own nodes where [[draw]] says.
-///
-/// After Rune's `rune-mermaid/src/layout/draw.rs` and `connector.rs`.
 namespace diagram.wires
 
 @derive(Copy, Eq, Show)

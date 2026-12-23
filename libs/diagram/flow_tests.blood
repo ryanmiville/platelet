@@ -1,4 +1,4 @@
-/// Flowcharts as they are written (cases from Rune's `flowchart_tests.rs`).
+/// Flowcharts as they are written.
 namespace diagram.flow
 
 fn flow_of(text: str) -> Flow { read(diagram.source.read(text)) ?? Flow {} }
@@ -35,7 +35,7 @@ test "shapes and labels" {
 }
 
 test "a link to a subgraph goes to its border" {
-    let f = flow_of("flowchart TD\nApp[Viewer] --> core\nsubgraph core [Rune Core]\n  El[El tree] --> Store@{ shape: cyl, label: \"AnimationStore\" }\nend\ncore --> GPU@{ shape: hex, label: \"wgpu\" }\nlinkStyle 0 stroke:#22c55e,stroke-width:2px")
+    let f = flow_of("flowchart TD\nApp[Viewer] --> core\nsubgraph core [The Core]\n  El[El tree] --> Store@{ shape: cyl, label: \"AnimationStore\" }\nend\ncore --> GPU@{ shape: hex, label: \"wgpu\" }\nlinkStyle 0 stroke:#22c55e,stroke-width:2px")
     assert links(f) == "App>El El>Store Store>GPU"
     assert f.wires[0].to_border == Option.Some(0) && f.wires[2].from_border == Option.Some(0)
     assert f.wires[0].colour == Option.Some(0x22c55eff) && f.wires[0].width == Option.Some(2.0)

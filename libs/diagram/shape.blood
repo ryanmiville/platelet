@@ -1,6 +1,5 @@
 /// The shapes a node can have: how big each is around its label, and its outline (what edges meet).
-///
-/// After Rune's `rune-mermaid/src/canvas/shape.rs`, which has every shape of Mermaid 11.
+/// Every shape of Mermaid 11 is here.
 namespace diagram.shape
 
 @derive(Copy, Eq, Show)

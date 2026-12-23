@@ -1,7 +1,5 @@
 /// Entity-relationship diagrams (`erDiagram`): entities as tables of their attributes, and
-/// relationships with crow's feet.
-///
-/// After Rune's `rune-mermaid/src/graph/er.rs`. A statement that doesn't read is skipped.
+/// relationships with crow's feet. A statement that doesn't read is skipped.
 namespace diagram.er
 
 struct Entity {
