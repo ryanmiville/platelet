@@ -20,21 +20,68 @@ pub fn inks(text: str, blocks: [notes.live.Code]) -> Vec<page.Inked> {
             spans.clear()
             let line = text[from..to]
             syntax.lex_line(mut lexer, line, mut spans)
-            let shell = syntax.lang_from_name(lang) is .Shell
-            for i in 0..spans.len() {
-                let s = spans[i]
-                if s.tone is .StringLit && line.byte(s.start) == '`' {
-                    template(line, from, s, mut out)
-                    continue
-                }
-                let here: Option<Option<page.Token>> = if s.tone is .Variable | .Plain | .Operator | .Function { placed(line, spans, i, shell) } else { .None }
-                let kind = here ?? token(s.tone)
-                if kind is .Some(token) { out.push(.{ at: .{ from: from + s.start, to: from + s.end }, token }) }
-            }
+            colour(line, from, spans, lang, mut out)
             from = to + 1
         }
     }
     out
+}
+
+/// Colours one lexed line, which starts at `base` of the note.
+priv fn colour(line: str, base: u64, spans: [syntax.Span], lang: str, mut out: Vec<page.Inked>) {
+    let shell = syntax.lang_from_name(lang) is .Shell
+    let i = 0
+    while i < spans.len {
+        let s = spans[i]
+        i += 1
+        if s.tone is .StringLit && line.byte(s.start) == '`' {
+            template(line, base, s, lang, mut out)
+            continue
+        }
+        if shell && s.tone is .StringLit && line.byte(s.start) == '"' {
+            template(line, base, s, lang, mut out)
+            continue
+        }
+        if shell && !(s.tone is .Space | .StringLit | .Comment | .Keyword | .Number | .Constant) && !is_break(line.byte(s.start)) && !is_expansion(line, s.start) {
+            // The words of a command: the first is what it runs, `my-tool` or `./run.sh` as one,
+            // and the rest are plain, a file's ending too.
+            let to = s.end
+            while i < spans.len && !(spans[i].tone is .Space | .StringLit | .Comment) && !is_break(line.byte(spans[i].start)) {
+                to = spans[i].end
+                i += 1
+            }
+            if is_command(line, s.start) && line.byte(to - 1) != '=' && !(to < line.len() && line.byte(to) == '=') { out.push(.{ at: .{ from: base + s.start, to: base + to }, token: .Function }) }
+            continue
+        }
+        let here: Option<Option<page.Token>> = if s.tone is .Variable | .Plain | .Operator | .Function { placed(line, spans, i - 1, shell) } else { .None }
+        let kind = here ?? token(s.tone)
+        if kind is .Some(token) { out.push(.{ at: .{ from: base + s.start, to: base + s.end }, token }) }
+    }
+}
+
+/// Whether a shell word at `at` is a variable set in, or being set.
+priv fn is_expansion(line: str, at: u64) -> bool {
+    line.byte(at) == '$' || (at > 0 && (line.byte(at - 1) == '$' || line.byte(at - 1) == '{'))
+}
+
+/// Whether a shell command ends at `b`.
+priv fn is_break(b: u8) -> bool { b == ';' || b == '|' || b == '&' || b == '(' || b == ')' || b == '<' || b == '>' || b == '$' || b == '=' }
+
+/// Whether the shell word at `at` is the first of its command, and one: `[` is only a bracket.
+priv fn is_command(line: str, at: u64) -> bool {
+    if line.byte(at) == '[' || (at > 0 && line.byte(at - 1) != ' ' && !is_break(line.byte(at - 1))) || (at > 0 && line.byte(at - 1) == '=') { return false }
+    let before = line[..at].trim_end()
+    if before.is_empty() { return true }
+    let last = before.byte(before.len() - 1)
+    if last == ';' || last == '|' || last == '&' || last == '(' { return true }
+    let from = before.len()
+    while from > 0 && before.byte(from - 1) != ' ' { from -= 1 }
+    let word = before[from..]
+    match word {
+        "do" | "then" | "else" | "elif" | "if" | "while" | "until" | "!" | "sudo" | "time" => true
+        // `NAME=value` before it is only for it.
+        _ => std.text.find_byte_in(word, 0, word.len(), '=') < word.len() && !word.starts_with("-") && is_command(line, from)
+    }
 }
 
 /// Names for text that isn't code.
@@ -51,13 +98,7 @@ priv fn placed(line: str, spans: [syntax.Span], i: u64, shell: bool) -> Option<O
     let before = i
     while before > 0 && spans[before - 1].tone is .Space { before -= 1 }
     let last = if before > 0 { line[spans[before - 1].start..spans[before - 1].end] } else { "" }
-    if shell {
-        // An option's dashes are part of it; the first word of a command is what it runs.
-        if spans[i].tone is .Operator { return if word.starts_with("-") { .Some(.None) } else { .None } }
-        let first = before == 0 || last == "|" || last == "||" || last == "&&" || last.ends_with(";") || last.ends_with("(")
-        let names = i + 1 < spans.len && line.byte(spans[i + 1].start) == '='
-        return if first && !names { .Some(.Some(.Function)) } else { .None }
-    }
+    if shell { return .None }
     if spans[i].tone is .Operator { return .None }
     if last == "fn" || last == "func" || last == "function" || last == "def" { return .Some(.Some(.Function)) }
     if last == "new" { return .Some(.Some(.Type)) }
@@ -67,8 +108,9 @@ priv fn placed(line: str, spans: [syntax.Span], i: u64, shell: bool) -> Option<O
     .None
 }
 
-/// A template string: what it sets in (`${…}`) isn't part of the string.
-priv fn template(line: str, base: u64, s: syntax.Span, mut out: Vec<page.Inked>) {
+/// A template string, or a shell's in double quotes: what it sets in (`${…}`) isn't part of the
+/// string, but code again.
+priv fn template(line: str, base: u64, s: syntax.Span, lang: str, mut out: Vec<page.Inked>) {
     let at = s.start
     while at < s.end {
         let open = std.text.find_sub_in(line, at, s.end, "$${") ?? s.end
@@ -76,6 +118,13 @@ priv fn template(line: str, base: u64, s: syntax.Span, mut out: Vec<page.Inked>)
         if open == s.end { return }
         let close = std.text.find_byte_in(line, open, s.end, '}')
         out.push(.{ at: .{ from: base + open, to: base + open + 2 }, token: .Keyword })
+        if !(syntax.lang_from_name(lang) is .Shell) {
+            let set_in = line[open + 2..close]
+            let spans: Vec<syntax.Span> = []
+            let lexer = syntax.start(lang)
+            syntax.lex_line(mut lexer, set_in, mut spans)
+            colour(set_in, base + open + 2, spans, lang, mut out)
+        }
         if close == s.end { return }
         out.push(.{ at: .{ from: base + close, to: base + close + 1 }, token: .Keyword })
         at = close + 1

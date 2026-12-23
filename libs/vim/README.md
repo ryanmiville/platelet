@@ -27,8 +27,9 @@ provide { vim.Clipboard.None } {
 | `v.engine.options` | `tabstop`, `shiftwidth`, `expandtab`, `autoindent`, `startofline`, `ignorecase`, `smartcase`, as in Vim |
 
 **The clipboard** is an effect: `service Clipboard` with `read` and `write`, behind the registers
-`"+` and `"*`. Every function whose keys may reach it says `needs { Clipboard }`; an app provides a
-layer over the system's, and `Clipboard.None` (the default) leaves those registers to themselves.
+`"+` and `"*`. With the option `yank_to_clipboard`, a yank to no register goes there too. Every
+function whose keys may reach it says `needs { Clipboard }`; an app provides a layer over the
+system's, and `Clipboard.None` (the default) leaves those registers to themselves.
 
 **The view.** The engine knows lines, not where they are drawn. With
 `v.engine.set_has_view(true)`, a command that depends on that (`<C-d>`, `zz`, `H`, `gj`) stops, and

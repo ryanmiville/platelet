@@ -1,0 +1,56 @@
+Code is set in Menlo, though it asks for the system's fixed-pitch font, SF Mono. And an app's own font
+takes the signs it lacks (⌘ ⇧ ☑) from Apple Symbols, smaller than the system font's own that menus show.
+
+--- a/ui/mac/metal_mac.m
++++ b/ui/mac/metal_mac.m
+@@ -896,6 +896,25 @@ static CTFontRef with_feature_array(CTFontRef base, CGFloat pt, CFArrayRef featu
+     return base;
+ }
+ 
++// A font that isn't the system's takes a character it lacks from the system's first: its ⌘, ⇧ and ☑
++// are the ones menus have, where CoreText would go to Apple Symbols for them.
++static CTFontRef with_system_symbols(CTFontRef base, CGFloat pt) {
++    CTFontRef sys = CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, pt, NULL);
++    CTFontDescriptorRef first = sys ? CTFontCopyFontDescriptor(sys) : NULL;
++    CTFontRef out = NULL;
++    if (first) {
++        NSDictionary *attrs = @{ (__bridge id)kCTFontCascadeListAttribute: @[(__bridge id)first] };
++        CTFontDescriptorRef desc = CTFontDescriptorCreateWithAttributes((__bridge CFDictionaryRef)attrs);
++        out = desc ? CTFontCreateCopyWithAttributes(base, pt, NULL, desc) : NULL;
++        if (desc) CFRelease(desc);
++        CFRelease(first);
++    }
++    if (sys) CFRelease(sys);
++    if (!out) return base;
++    CFRelease(base);
++    return out;
++}
++
+ // Attaches kCTFontOpticalSizeAttribute = pt to a system-face font so SF switches between its
+ // Text and Display optical designs at the exact drawn size instead of a fixed default.
+ static CTFontRef with_optical_size(CTFontRef base, CGFloat pt) {
+@@ -937,10 +956,12 @@ static CTFontRef get_font_locked(UiMetal *m, uint16_t size_milli, uint8_t face)
+     if (base) {
+         // Registered and made: nothing more to choose.
+     } else if (face == FACE_MONO) {
+-        // The system's fixed-pitch UI face (SF Mono): CTFontCreateWithName never answers NULL for
+-        // a name it lacks, it substitutes a proportional face, so a name lookup is no fallback.
+-        system_face = true;
+-        base = CTFontCreateUIFontForLanguage(kCTFontUIFontUserFixedPitch, pt, NULL);
++        // The system's fixed-pitch UI face, SF Mono. (kCTFontUIFontUserFixedPitch is Menlo.)
++#if TARGET_OS_IOS
++        base = (CTFontRef)CFBridgingRetain([UIFont monospacedSystemFontOfSize:pt weight:UIFontWeightRegular]);
++#else
++        base = (CTFontRef)CFBridgingRetain([NSFont monospacedSystemFontOfSize:pt weight:NSFontWeightRegular]);
++#endif
+         if (!base) base = CTFontCreateWithName(CFSTR("Menlo-Regular"), pt, NULL);
+     } else if (face == FACE_LIGHT) {
+         system_face = true;
+@@ -959,6 +980,7 @@ static CTFontRef get_font_locked(UiMetal *m, uint16_t size_milli, uint8_t face)
+     if (!base) base = CTFontCreateWithName(CFSTR("Helvetica"), pt, NULL);
+     if (!base) return NULL;
+     if (system_face) base = with_optical_size(base, pt);
++    if (!system_face) base = with_system_symbols(base, pt);
+     if (m->faces[face].features) base = with_feature_array(base, pt, m->faces[face].features);
+     // The cache always owns the face it returns: a new one takes a free slot, and a full cache
+     // releases its coldest face before overwriting it, so a frame never adds an uncached +1

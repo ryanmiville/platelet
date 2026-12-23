@@ -32,6 +32,7 @@ rm -rf pkg/abi/export_tests pkg/ui/{android,web,win,terminal,examples,inbox}
 find pkg -name '*_tests.blood' -delete
 find pkg -name package.blood -exec sed -i.bak '/name: "tests"/d' {} +
 find pkg -name '*.bak' -delete
-for patch in patches/*.patch; do patch --quiet --directory pkg --strip 1 < "$patch"; done
+# By number: 10 after 9.
+ls patches/*.patch | sort -t / -k 2 -n | while read -r patch; do patch --quiet --directory pkg --strip 1 < "$patch"; done
 find pkg -name "*.orig" -delete
 echo "$stamp" > pkg/.stamp

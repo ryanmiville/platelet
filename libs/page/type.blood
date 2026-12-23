@@ -22,7 +22,8 @@ pub struct Font { pub face: Face, pub size: f32 }
 
 /// How far below its line's middle a font's baseline is.
 pub fn Font.rise(f: Font, lead: f32 = LEADING) -> f32 {
-    if f.face is .Mono { return f.size * 0.3375 }
+    // SF Mono's ascent and descent are Inter's, near enough; DejaVu Sans Mono, elsewhere, hangs lower.
+    if f.face is .Mono && !(std.os.target() is .MacOs) { return f.size * 0.3375 }
     f.baseline(f.size * lead) - f.size * lead / 2.0
 }
 
