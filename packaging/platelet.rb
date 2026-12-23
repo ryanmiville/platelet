@@ -4,10 +4,10 @@ cask "platelet" do
   version "@VERSION@"
   sha256 "@SHA256@"
 
-  url "https://github.com/ryanmiville/rymi-notes/releases/download/platelet-v#{version.csv.first}-#{version.csv.second}/platelet.zip"
+  url "https://github.com/ryanmiville/platelet/releases/download/platelet-v#{version.csv.first}-#{version.csv.second}/platelet.zip"
   name "Platelet"
   desc "Quick Markdown notes in a floating window, with Vim keys"
-  homepage "https://github.com/ryanmiville/rymi-notes"
+  homepage "https://github.com/ryanmiville/platelet"
 
   depends_on arch: :arm64
   depends_on macos: ">= :ventura"

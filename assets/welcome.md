@@ -5,7 +5,7 @@ Quick notes in **Markdown** that render as you write, with *Vim motions*. The li
 ## Getting around
 
 - `⌘P` finds any note, `⌘N` starts a new one, `⇧⌘⌫` deletes one (it asks first)
-- `↵` on a task checks it, and on a [link](https://github.com/ryanmiville/rymi-notes) opens it
+- `↵` on a task checks it, and on a [link](https://github.com/ryanmiville/platelet) opens it
 - Point at the window for its buttons; `⌘K` finds every command, `⌘W` hides the window, the hotkey brings it back
 
 ## Tasks

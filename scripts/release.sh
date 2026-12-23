@@ -21,7 +21,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-REPO=ryanmiville/rymi-notes
+REPO=ryanmiville/platelet
 BRANCH=main
 TAP=ryanmiville/homebrew-tap
 APP="out/Platelet.app"
