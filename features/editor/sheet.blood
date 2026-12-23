@@ -14,9 +14,7 @@ pub struct Sheet {
     pub h: f32 = 596.0
     pub size: f32 = 15.0
     pub scroll: f32 = 0.0
-    /// Whether the cursor waits out of sight, behind something that fills the view.
-    resting: bool = false
-    /// The cursor when it was last scrolled to.
+    /// The cursor when it was last scrolled to, or left to wait behind something that fills the view.
     seen: u64 = 0
     /// Extra room at the left, for the names of agents that wrote some of the lines.
     pub gutter: f32 = 0.0

@@ -48,8 +48,8 @@ fn Editor.answer_view(mut e: Editor) needs { page.Type, vim.Clipboard } {
         // the cursor is in it), so the row is put back where it was meant to be.
         let now = e.sheet.text_row(e.sheet.page.row_of(e.vim.engine.cursor))
         if ask is .Scroll { .. } | .Nudge { .. } | .Place { .. } { e.sheet.scroll = e.sheet.clamped(e.sheet.page.rows[now].y - y) }
-        e.sheet.resting = to.rest == .Behind
-        if to.rest == .Shown { e.sheet.reveal(now) }
+        // Where the scroll left it is where it waits: only moving it from there shows it again.
+        if to.rest == .Shown { e.sheet.reveal(now) } else { e.sheet.seen = e.vim.engine.cursor }
     }
 }
 
@@ -58,12 +58,8 @@ fn Editor.follow_cursor(mut e: Editor) needs { page.Type } {
     let moved = e.sheet.seen != e.vim.engine.cursor || e.sheet.made.text != e.vim.engine.text
     e.lay()
     e.sheet.seen = e.vim.engine.cursor
-    if e.sheet.page.rows.is_empty() || e.sheet.resting && !moved { return }
-    if e.sheet.resting {
-        e.sheet.resting = false
-        return
-    }
-    if moved { e.sheet.reveal(e.sheet.text_row(e.sheet.page.row_of(e.vim.engine.cursor))) }
+    if e.sheet.page.rows.is_empty() || !moved { return }
+    e.sheet.reveal(e.sheet.text_row(e.sheet.page.row_of(e.vim.engine.cursor)))
 }
 
 /// Scrolls the least that shows row `i` whole, clear of the edges.

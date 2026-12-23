@@ -65,9 +65,10 @@ pub layer Desk.Window(host: u64): Desk needs { ui.WindowHost, ui.desktop.Host, s
         try { ui.desktop.open_files(ask)? ?? [] } catch { _ => zenity(what) }
     }
     fn clipped() -> Clipped {
+        if !(std.os.target() is .MacOs) { return xclipped() }
         let files = try { pictures_in(ui.desktop.clipboard_read_files()?) } catch { _ => [] }
         if !files.is_empty() { return .Files { paths: files } }
-        let png: Option<Vec<u8>> = try { ui.desktop.clipboard_read_png()? } catch { _ => xclip() }
+        let png: Option<Vec<u8>> = try { ui.desktop.clipboard_read_png()? } catch { _ => .None }
         if move png is .Some(bytes) { .Png { bytes } } else { .Nothing }
     }
 }
@@ -79,16 +80,39 @@ priv fn zenity(what: Picking) -> Vec<str> needs { std.sys.Process, std.Log } {
     }
     let out: Vec<str> = []
     try {
-        let ran = std.sys.Process.run(std.sys.argv_command(ask))?
+        let ran = std.sys.Process.run(.{ stdout: .Capture, ..std.sys.argv_command(ask) })?
         for l in std.text.from_utf8_lossy(ran.stdout).split("\n") { if !l.is_empty() { out.push(l.clone()) } }
     } catch { _ => std.Log.warn("no file picker here: use `${control.PROGRAM} attach` or `${control.PROGRAM} set notes-folder`") }
     out
 }
 
-/// The picture an X11 clipboard holds.
-priv fn xclip() -> Option<Vec<u8>> needs { std.sys.Process } {
-    let ran = try { std.sys.run_bytes(std.sys.argv_command(["xclip", "-selection", "clipboard", "-t", "image/png", "-o"]), 64_000_000)? } catch { _ => return .None }
-    if ran.stdout.is_empty() { .None } else { .Some(ran.stdout) }
+/// The pictures an X11 clipboard holds. Some programs answer whatever kind they are asked for with
+/// what they have, so each answer is checked to be of its kind.
+priv fn xclipped() -> Clipped needs { std.sys.Process } {
+    let files: Vec<str> = []
+    let .Some(list) = xclip("text/uri-list") else { return .Nothing }
+    for l in std.text.from_utf8_lossy(list).split("\n") {
+        let uri = l.trim()
+        if !uri.starts_with("file://") { continue }
+        let path = ""
+        std.enc.push_percent_decode_lossy(mut path, uri["file://".len()..].clone())
+        files.push(path)
+    }
+    let pictures = pictures_in(files)
+    if !pictures.is_empty() { return .Files { paths: pictures } }
+    let png = xclip("image/png") ?? []
+    let head: [u8] = std.bytes.of_str("PNG")
+    if png.len() > 8 && png[1] == head[0] && png[2] == head[1] && png[3] == head[2] { .Png { bytes: png } } else { .Nothing }
+}
+
+/// What the clipboard holds as `kind`. None: whoever holds it doesn't answer, as this very window
+/// can't while it asks (then what it holds is text).
+priv fn xclip(kind: str) -> Option<Vec<u8>> needs { std.sys.Process } {
+    let ask: std.sys.Command = .{ stdout: .Capture, timeout_ns: 100_000_000, ..std.sys.argv_command(["xclip", "-selection", "clipboard", "-t", kind.clone(), "-o"]) }
+    try {
+        let ran = std.sys.run_bytes(ask, 64_000_000)?
+        if ran.timed_out { .None } else { .Some(ran.stdout) }
+    } catch { _ => .None }
 }
 
 priv fn run(command: Vec<str>) needs { std.sys.Process, std.Log } {
