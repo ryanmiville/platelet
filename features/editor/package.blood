@@ -8,6 +8,6 @@ Package {
         Dep { name: "look", allow_ffi: true }
         Dep { name: "notes", allow_ffi: true }
         Dep { name: "page" }
-        Dep { name: "vim" }
+        Dep { name: "blood-vim" }
     ]
 }

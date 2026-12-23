@@ -193,7 +193,7 @@ pub enum Reply {
         /// Whether the notes folder is the default one.
         notes_folder_default: bool
     }
-    /// The Vim mappings every rune-vim app shares.
+    /// The Vim mappings every blood-vim app shares.
     Keymap {
         file: str
         exists: bool

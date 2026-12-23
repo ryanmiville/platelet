@@ -2,7 +2,7 @@ Package {
     name: "control"
     deps: [
         Dep { name: "notes", allow_ffi: true }
-        Dep { name: "vim" }
+        Dep { name: "blood-vim" }
         Dep { name: "diff", allow_ffi: true }
     ]
     test_deps: [Dep { name: "verify" }]

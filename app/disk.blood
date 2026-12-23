@@ -1,6 +1,6 @@
 /// Watching what Platelet doesn't write itself: the open note's file, so a change made elsewhere
 /// (another editor, an agent's own file tools, a sync) shows in the window instead of being saved
-/// over, and the Vim mappings, which every rune-vim app shares. Each is looked at (its size and
+/// over, and the Vim mappings, which every blood-vim app shares. Each is looked at (its size and
 /// time) twice a second while the window shows, and read when that changed.
 namespace app
 

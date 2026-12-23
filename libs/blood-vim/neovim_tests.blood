@@ -37,7 +37,7 @@ priv fn run(marked: str, keys: str) -> str {
 
 test "answers as Neovim does" {
     provide { std.sys.Host } {
-        let file = std.sys.Fs.read_text("libs/vim/cases/golden.txt")?
+        let file = std.sys.Fs.read_text("libs/blood-vim/cases/golden.txt")?
         let lines = file.split_views("\n")
         let wrong = ""
         let cases: u64 = 0

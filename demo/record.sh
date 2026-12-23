@@ -19,7 +19,7 @@ blood build app --release -o "$work/bin/platelet"
 # A display of its own, which Xvfb picks: the tour presses keys on it.
 Xvfb -displayfd 3 -screen 0 1280x720x24 3>"$work/display" >/dev/null 2>&1 & started+=($!)
 until [ -s "$work/display" ]; do sleep 0.1; kill -0 "${started[0]}"; done
-export DISPLAY=:$(cat "$work/display") PLATELET_HOME="$work/home" RUNE_VIM_CONFIG=/dev/null
+export DISPLAY=:$(cat "$work/display") PLATELET_HOME="$work/home" BLOOD_VIM_CONFIG=/dev/null
 # Platelet moves and sizes itself through the window manager.
 openbox >/dev/null 2>&1 & started+=($!)
 sleep 0.5

@@ -100,8 +100,8 @@ priv fn App.change(mut a: App, setting: notes.Setting) needs { Ground } {
 }
 
 /// What a new Vim keys file starts with.
-const VIM_KEYS: str = r#"# Your own Vim keys, in every app built on rune-vim. Saved changes work at once.
-# https://github.com/ryanmiville/rune-vim#your-own-keys
+const VIM_KEYS: str = r#"# Your own Vim keys, in every app built on blood-vim. Saved changes work at once.
+# https://github.com/ryanmiville/platelet/tree/main/libs/blood-vim#your-own-keys
 
 [keys]
 # gl = "$"

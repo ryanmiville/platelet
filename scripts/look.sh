@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # The scenes type built-in Vim keys: your own mappings stay out of them.
-export RUNE_VIM_CONFIG=/dev/null
+export BLOOD_VIM_CONFIG=/dev/null
 out=${LOOK_DIR:-/tmp/platelet-look}
 scenes=() extra=()
 while (($#)); do

@@ -50,7 +50,7 @@ jobs:
         run: |
           mkdir -p out/pictures/scenes
           for scene in note agent insert visual table-off code diagram image switcher palette delete light settings settings-light large-text; do
-            PLATELET_HOME=$(mktemp -d) RUNE_VIM_CONFIG=/dev/null "out/Platelet.app/Contents/MacOS/platelet" \
+            PLATELET_HOME=$(mktemp -d) BLOOD_VIM_CONFIG=/dev/null "out/Platelet.app/Contents/MacOS/platelet" \
               --snap "out/pictures/scenes/$scene.png" --scene "$scene" --focus || echo "::warning::$scene drew nothing"
           done
       - name: Tour

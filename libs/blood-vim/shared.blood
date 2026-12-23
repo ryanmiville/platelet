@@ -1,11 +1,11 @@
-/// The one config file every app with this engine reads, and rune-vim's apps too:
-/// `~/.config/rune-vim/config.toml`. A mapping written there works in all of them.
+/// The one config file every app with this engine reads:
+/// `~/.config/blood-vim/config.toml`. A mapping written there works in all of them.
 namespace vim
 
 /// Names another file to read instead (`/dev/null` for no mappings).
-pub const CONFIG_ENV: str = "RUNE_VIM_CONFIG"
+pub const CONFIG_ENV: str = "BLOOD_VIM_CONFIG"
 
-/// The shared file: `$RUNE_VIM_CONFIG`, or `rune-vim/config.toml` in `$XDG_CONFIG_HOME` or
+/// The shared file: `$BLOOD_VIM_CONFIG`, or `blood-vim/config.toml` in `$XDG_CONFIG_HOME` or
 /// `~/.config` (on macOS too, where Neovim's config is).
 pub fn config_path() -> Option<str> needs { std.sys.Env } {
     if set_var(CONFIG_ENV) is .Some(p) { return .Some(p) }
@@ -13,7 +13,7 @@ pub fn config_path() -> Option<str> needs { std.sys.Env } {
         let home = set_var("HOME") ?? { return .None }
         std.path.join(home, ".config")
     }
-    .Some(std.path.join(config, "rune-vim/config.toml"))
+    .Some(std.path.join(config, "blood-vim/config.toml"))
 }
 
 priv fn set_var(name: str) -> Option<str> needs { std.sys.Env } {

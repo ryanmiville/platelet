@@ -9,7 +9,7 @@ exe="$1/Contents/MacOS/platelet"
 [ -x "$exe" ] || { echo "smoke: no executable at $exe" >&2; exit 1; }
 home=$(mktemp -d "${TMPDIR:-/tmp}/platelet-smoke.XXXXXX")
 trap 'rm -rf "$home"' EXIT
-export PLATELET_HOME="$home/data" RUNE_VIM_CONFIG=/dev/null
+export PLATELET_HOME="$home/data" BLOOD_VIM_CONFIG=/dev/null
 
 fail() { echo "smoke: $1" >&2; exit 1; }
 version=$("$exe" --version) || fail "--version failed"

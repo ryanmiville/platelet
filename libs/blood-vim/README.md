@@ -1,10 +1,11 @@
-# vim
+# blood-vim
 
 Vim's editing model over one text, in [Blood](https://github.com/anomalyco/blood): it owns the text,
 the cursor, the mode, the registers and the undo history, and takes keys one at a time. It draws
 nothing and reads nothing by itself, so it goes into any app that can hand it keys. It is a port of
-the engine of [rune-vim](https://github.com/ryanmiville/rune-vim), reads the same mappings file, and
-is meant to become a library of its own: it depends on nothing of Platelet, only on Blood's `toml`.
+the engine of [rune-vim](https://github.com/ryanmiville/rune-vim), and is meant to become a
+library of its own: it depends on nothing of Platelet, only on Blood's `toml`. The package is
+`blood-vim`; code calls it `vim`.
 
 ## Use
 
@@ -39,8 +40,8 @@ system's, and `Clipboard.None` (the default) leaves those registers to themselve
 
 ## Your own keys
 
-Mappings go in one file, `~/.config/rune-vim/config.toml`, which every app with this engine or
-rune-vim shares. `read_shared()` reads it (it needs `std.sys.Env` and `std.sys.Fs`), and
+Mappings go in one file, `~/.config/blood-vim/config.toml`, which every app with this engine
+shares. `read_shared()` reads it (it needs `std.sys.Env` and `std.sys.Fs`), and
 `v.set_keymap(keymap)` puts it in front of the built-in keys.
 
 ```toml
@@ -78,7 +79,9 @@ A mode's own table wins over `[keys]`, in whatever order they're written.
 - Keys that begin a mapping act at once and are taken back if the mapping completes, so `j` has no
   lag with `jk = "<Esc>"`. How long the rest may take (Vim's `timeoutlen`) is the app's to say: it
   calls `Vim.settle` when a key comes too late.
-- `$XDG_CONFIG_HOME` is respected, and `RUNE_VIM_CONFIG` names another file (`/dev/null` for none).
+- `$XDG_CONFIG_HOME` is respected, and `BLOOD_VIM_CONFIG` names another file (`/dev/null` for none).
+- For a coding agent, [`skills/blood-vim-config`](../../skills/blood-vim-config/SKILL.md) says how to edit the
+  file.
 
 ## What is supported
 
@@ -113,7 +116,7 @@ puts the mappings in front. Positions are byte offsets on character boundaries, 
 
 ## Checks
 
-`blood test libs/vim` runs them all in seconds:
+`blood test libs/blood-vim` runs them all in seconds:
 
 - `neovim_tests.blood`: about 700 cases with what Neovim answered (`cases/golden.txt`): the text, mode,
   cursor, Visual anchor and unnamed register. The file comes from rune-vim, which records it from
