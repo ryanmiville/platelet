@@ -1,15 +1,16 @@
-# rymi, in Blood
+# Platelet, in Blood
 
-rymi is quick Markdown notes in a floating window you toggle with a hotkey: the notes half of
+Platelet is quick Markdown notes in a floating window you toggle with a hotkey: the notes half of
 [Rycast](https://github.com/ryanmiville/rycast) (a Raycast alternative), a separate app that looks
 and behaves like part of the same family. Notes are edited with Vim motions in a live preview
 (rendered Markdown, the cursor's line as source, like Obsidian).
 
-It is written in [Blood](https://github.com/anomalyco/blood). The Rust app it came from (`git show 0bb9126`)
+It is written in [Blood](https://github.com/anomalyco/blood). The Rust app it came from, rymi (`git show 0bb9126`),
 is the reference: **a person should notice no difference**, unless something is better or faster. Read
 its code when a behaviour is in doubt, and cite the file where ours follows it for a reason that isn't
 plain. Both install side by side, so nothing here may touch what is the Rust app's (its name, data
 folder, socket, hotkey): the names are `control.PROGRAM`, `notes.HOME_ENV` and `notes.DEFAULT_HOTKEY`.
+It was called Rymi Blood at first: `libs/control/adopt.blood` takes over the data from then.
 
 ## Layout (Progressive Disclosure)
 
@@ -21,11 +22,11 @@ has the package inventory, the dependency graph and "Where new code goes".
   app as `Effect`s.
 - **`libs/`**: the engines, and the look. `notes`, `vim`, `page`, `diagram`, `code`, `pictures` and
   `control` never reach the UI toolkit. `look` is the design system on it.
-- **`app/`**: the `rymi-blood` binary (app and CLI in one) and its wiring only.
+- **`app/`**: the `platelet` binary (app and CLI in one) and its wiring only.
 - **`pkg/`** is Blood's own packages, staged and patched by `scripts/deps.sh`. Gitignored: change
   [`patches/`](ARCHITECTURE.md#7-patches-to-blood), never `pkg/`.
 
-`libs/vim` is to become a library of its own (blood-vim): it may depend on nothing of rymi's.
+`libs/vim` is to become a library of its own (blood-vim): it may depend on nothing of Platelet's.
 
 ## Checks: engines yes, UI no
 
@@ -37,13 +38,13 @@ written down: what Neovim answers, what the Rust app answers, and what must hold
   list of examples, and a contract (`requires`, `ensures`) to a comment about what a caller must do.
   Contracts are checked wherever the code runs, the shipped app too: keep them cheap.
 - No tests of features or the app, no mocks, no golden pictures. Verify those by looking
-  (`scripts/look.sh`), running it live (`scripts/dev.sh`) or driving it with `rymi-blood <command>`.
+  (`scripts/look.sh`), running it live (`scripts/dev.sh`) or driving it with `platelet <command>`.
   Scenes (`app/scenes.blood`) are for looking at the app, not assertions.
 - `blood test` runs them all; `blood test libs/vim -k undo` some.
 
 ## 100% agent-drivable
 
-Every capability is a `rymi-blood <command>` (see [`docs/cli.md`](docs/cli.md)), over the same core the
+Every capability is a `platelet <command>` (see [`docs/cli.md`](docs/cli.md)), over the same core the
 UI calls:
 
 - **One table:** a new action is a `Command` variant in `libs/control/proto.blood`, a row in
@@ -56,19 +57,19 @@ UI calls:
   for the CLI.
 - **In the palette:** an action a person would look for is also an `Action` in `features/palette`
   (its row in `actions.blood`), run in `app/panels.blood` with that same function.
-- **For agents (MCP):** `rymi-blood mcp` is how agents use rymi; the CLI is how we drive it. Each table
+- **For agents (MCP):** `platelet mcp` is how agents use Platelet; the CLI is how we drive it. Each table
   row says whether agents may run it (`Agents`: `Read`, `Act` or `No`); the tools in `mcp.blood` cover
   exactly the `Read` and `Act` rows (`scripts/docs.sh --check` fails otherwise). Agents edit notes,
   never the window: no tool may switch the note, move the cursor or show anything.
 - The protocol and the words are the Rust app's, so scripts work with both. Breaking a `Command` or
   `Reply` bumps `control.VERSION`.
-- Drive the live app: `rymi-blood toggle`, `rymi-blood new --title Ideas "# Ideas"`,
-  `rymi-blood keys "Gohello<Esc>"`, `rymi-blood browse ideas`, `rymi-blood --json status`.
-  `RYMI_BLOOD_HOME=/tmp/x` runs against a scratch folder.
+- Drive the live app: `platelet toggle`, `platelet new --title Ideas "# Ideas"`,
+  `platelet keys "Gohello<Esc>"`, `platelet browse ideas`, `platelet --json status`.
+  `PLATELET_HOME=/tmp/x` runs against a scratch folder.
 
 ## Look: Rycast's
 
-rymi must read as part of Rycast. `libs/look/palette.blood` is Rycast's default dark and light palettes
+Platelet must read as part of Rycast. `libs/look/palette.blood` is Rycast's default dark and light palettes
 exactly (`rycast-ui` `Palette::base`), the widgets are Rycast's (keycaps, the popover, result rows)
 and Markdown is styled as Rycast styles it. Change a colour there first, then here. Features draw with
 `look`, never literal colours or sizes.
@@ -108,11 +109,11 @@ The loop is the budget: edit, see it, move on. No guardrail scripts, no lint gat
 - **Check:** `blood check --all-errors` answers in milliseconds. `blood lint`'s warnings are worth
   fixing; its advice is advice.
 - **Look (agents' default):** `scripts/look.sh [scene…]` builds, draws every scene headless in
-  parallel to `/tmp/rymi-blood-look/<scene>.png`, each from a fresh scratch folder. Read the PNGs. The
+  parallel to `/tmp/platelet-look/<scene>.png`, each from a fresh scratch folder. Read the PNGs. The
   scenes are `SCENES` in `app/scenes.blood`; add one when a state is hard to reach. Extra flags go after
   `--`: `scripts/look.sh note -- --keys "3jV" --focus` (`--focus` shows the cursor as with the keyboard
   in the window). Emoji show as boxes where no emoji font is installed.
-- **Drive:** `RYMI_BLOOD_HOME=/tmp/x rymi-blood toggle`, then `rymi-blood keys …`, `browse …`,
+- **Drive:** `PLATELET_HOME=/tmp/x platelet toggle`, then `platelet keys …`, `browse …`,
   `--json status`.
 - **Live:** `scripts/dev.sh` builds and starts the window again as you save, on notes of its own.
 - **On a Mac:** what only a Mac does is seen by the `Mac` workflow (`.github/workflows/mac.yml`): it
@@ -121,7 +122,7 @@ The loop is the budget: edit, see it, move on. No guardrail scripts, no lint gat
 - **Assets:** the icon font, the slanted and the tabular faces in `assets/fonts` are made by
   `scripts/icons.py`, `oblique.py` and `figures.py`; run them after changing what they read.
 - **Release:** manual only: `gh workflow run release.yml` (or `scripts/release.sh` on an Apple Silicon
-  Mac) publishes `rymi-blood.zip` and updates `Casks/rymi-blood.rb` in `ryanmiville/homebrew-tap`. It
+  Mac) publishes `platelet.zip` and updates `Casks/platelet.rb` in `ryanmiville/homebrew-tap`. It
   never touches the Rust app's releases or cask.
 - Keep personal paths, hostnames and credentials out of code, scripts and commits.
 

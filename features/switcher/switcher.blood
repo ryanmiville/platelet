@@ -1,7 +1,7 @@
 /// The note switcher (⌘P): a popover over the note with a search field and the notes it finds, the
 /// most recent first when nothing is typed. After Tinycast's switcher
 /// (`Tinycast/Features/Notes/UI/NoteSwitcherView.swift`), drawn as Rycast's popover and rows.
-/// Searching is `libs/notes`' (`rymi-blood search` is the same call): the app runs it for a
+/// Searching is `libs/notes`' (`platelet search` is the same call): the app runs it for a
 /// [[Effect.Search]] and answers with [[Event.Results]].
 namespace switcher
 
@@ -112,7 +112,7 @@ priv fn Open.step(mut o: Open, ev: Event) -> (Vec<Effect>, bool) {
         .Delete => {
             if o.picked >= o.results.len() { return ([], true) }
             let n = o.results[o.picked]
-            // A Markdown file from outside the notes folder isn't rymi's to delete.
+            // A Markdown file from outside the notes folder isn't Platelet's to delete.
             if notes.is_file_id(n.id) { ([], true) } else { ([.Delete { id: n.id.clone(), title: n.title.clone() }], true) }
         }
         .Refresh => ([.Search { query: o.query.value.clone() }], true)

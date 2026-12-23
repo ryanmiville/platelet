@@ -162,7 +162,7 @@ priv fn Ctx.answered(mut cx: Ctx, c: Command) -> Reply needs { std.sys.Fs, std.s
         .Config => config(cx.store, cx.prefs, .None)
         .Keymap => keymap()
         .Agent => .Ok { message: setup() }
-        _ => .Error { code: .NotRunning, message: "rymi isn't running" }
+        _ => .Error { code: .NotRunning, message: "Platelet isn't running" }
     }
 }
 

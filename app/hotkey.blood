@@ -1,5 +1,5 @@
-/// The global hotkey that shows and hides the window, registered with the system while rymi runs,
-/// so Settings and `rymi-blood set hotkey` can change it. An explicit state machine: a change makes
+/// The global hotkey that shows and hides the window, registered with the system while Platelet runs,
+/// so Settings and `platelet set hotkey` can change it. An explicit state machine: a change makes
 /// it [[Hotkey.Pending]], and the event loop registers it with the window's handle.
 namespace app
 

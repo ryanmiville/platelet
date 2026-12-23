@@ -67,14 +67,14 @@ font.setupCharacterMap({FIRST + i: n for i, n in enumerate(names)})
 font.setupGlyf(glyphs)
 font.setupHorizontalMetrics({n: (EM, getattr(g, "xMin", 0)) for n, g in glyphs.items()})
 font.setupHorizontalHeader(ascent=EM, descent=0)
-font.setupNameTable({"familyName": "rymi icons", "styleName": "Regular"})
+font.setupNameTable({"familyName": "platelet icons", "styleName": "Regular"})
 # Family class 12, symbols: a Mac doesn't thicken those as it does letters.
 font.setupOS2(sTypoAscender=EM, sTypoDescender=0, usWinAscent=EM, usWinDescent=0, sFamilyClass=12 << 8)
 font.setupPost()
-font.save(ROOT / "assets/fonts/rymi-icons.ttf")
+font.save(ROOT / "assets/fonts/platelet-icons.ttf")
 
 with open(ROOT / "libs/look/icons.blood", "w") as f:
-    f.write("/// The icons, as the letters of rymi-icons.ttf. Made by scripts/icons.py from assets/icons.txt.\nnamespace look\n\n")
+    f.write("/// The icons, as the letters of platelet-icons.ttf. Made by scripts/icons.py from assets/icons.txt.\nnamespace look\n\n")
     f.write("@derive(Copy, Eq, Show)\npub enum Icon {\n" + "".join(f"    {''.join(w.title() for w in n.split('_'))}\n" for n in names) + "}\n\n")
     f.write("pub fn Icon.letter(i: Icon) -> str {\n    match i {\n")
     f.writelines(f"        .{''.join(w.title() for w in n.split('_'))} => \"{chr(FIRST + i)}\"\n" for i, n in enumerate(names))

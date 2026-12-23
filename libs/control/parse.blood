@@ -1,4 +1,4 @@
-/// The words after `rymi-blood`, as a [[Command]].
+/// The words after `platelet`, as a [[Command]].
 namespace control
 
 /// A parsed command line.
@@ -174,7 +174,7 @@ pub fn parse(args: [str]) -> Option<Parsed> needs { std.sys.Stdio, std.sys.Env, 
         }
         "config" => .Config
         "set" => .Set { setting: w.setting()? }
-        // `rymi-blood ~/code/app/README.md`: a Markdown file, opened where it is.
+        // `platelet ~/code/app/README.md`: a Markdown file, opened where it is.
         other => {
             if !notes.looks_like_file(other) { fail Usage { why: "unknown command “$other”: `$PROGRAM help` lists them" } }
             let _ = try w.left.insert(0, other.clone())

@@ -1,4 +1,4 @@
-/// The command palette (⌘K): a popover over the note with a search field and every action rymi has,
+/// The command palette (⌘K): a popover over the note with a search field and every action Platelet has,
 /// each with its shortcut. Typing filters fuzzily by the action's name, then by the words it also
 /// answers to ("trash" finds Delete Note). After Raycast's ⌘K actions, drawn as the switcher.
 ///

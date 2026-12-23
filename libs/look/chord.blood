@@ -32,7 +32,7 @@ priv fn with(a: ui.Mods, b: ui.Mods) -> ui.Mods {
     .{ cmd: a.cmd || b.cmd, shift: a.shift || b.shift, opt: a.opt || b.opt, ctrl: a.ctrl || b.ctrl }
 }
 
-/// Reads `cmd+shift+backspace`. None: a key rymi doesn't know.
+/// Reads `cmd+shift+backspace`. None: a key Platelet doesn't know.
 pub fn Chord.parse(spelled: str) -> Option<Chord> {
     let mac = std.os.target() is .MacOs
     let mods = ui.Mods {}

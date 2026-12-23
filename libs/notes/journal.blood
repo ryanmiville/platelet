@@ -1,6 +1,6 @@
-/// What rymi keeps about the notes beside them, in the data folder (never in the notes folder):
+/// What Platelet keeps about the notes beside them, in the data folder (never in the notes folder):
 /// texts by [[notes.merge.version]], so an agent's edit can name the text it read; each note's
-/// line [[notes.Authors]]; and each note's last agent edit, for `rymi-blood changes`.
+/// line [[notes.Authors]]; and each note's last agent edit, for `platelet changes`.
 ///
 /// - `journal/versions/<version>.md`: texts agents read or wrote (the newest few hundred).
 /// - `journal/authors/<note>.json`: `{version, authors}`, used only while the note is that text.
@@ -35,7 +35,7 @@ priv struct Authored { version: str, authors: Authors }
 @derive(Eq)
 pub struct Journal { priv dir: str }
 
-/// The journal in rymi's data folder. Nothing is touched until the first write.
+/// The journal in Platelet's data folder. Nothing is touched until the first write.
 pub fn Journal.open(data: str) -> Journal { Journal { dir: std.path.join(data, "journal") } }
 
 priv fn Journal.file(j: Journal, kind: str, id: str, ext: str) -> Option<str> {

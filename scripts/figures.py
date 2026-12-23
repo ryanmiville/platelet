@@ -23,5 +23,5 @@ for name in ("Regular", "SemiBold"):
     # Its own name, so no system font cache takes it for Inter itself.
     for record in font["name"].names:
         if record.nameID in (1, 3, 4, 6, 16):
-            record.string = f"RymiFigures-{name}" if record.nameID == 6 else f"Rymi Figures {name}"
+            record.string = f"PlateletFigures-{name}" if record.nameID == 6 else f"Platelet Figures {name}"
     font.save(FONTS / f"Figures-{name}.ttf")

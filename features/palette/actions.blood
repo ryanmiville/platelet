@@ -1,5 +1,5 @@
 /// Everything the command palette can do, for what the app is showing. The app runs the picked one
-/// with the function its key or `rymi-blood <command>` calls.
+/// with the function its key or `platelet <command>` calls.
 namespace palette
 
 @derive(Copy, Eq, Show)
@@ -29,12 +29,12 @@ pub enum Action {
     /// Show or hide line:column and the word count.
     Counts { shown: bool }
     Settings
-    /// Record a new hotkey for showing rymi, or for deleting a note, in Settings.
+    /// Record a new hotkey for showing Platelet, or for deleting a note, in Settings.
     ChangeHotkey
     ChangeDeleteHotkey
     /// Open the file every rune-vim app reads its keys from.
     VimKeys
-    /// Copy how to connect an agent (Claude Code, OpenCode…) to rymi's MCP server.
+    /// Copy how to connect an agent (Claude Code, OpenCode…) to Platelet's MCP server.
     AgentSetup
     Hide
     Quit
@@ -49,14 +49,14 @@ pub enum OnLine { Check, Uncheck, OpenLink }
 pub enum Folder {
     Default
     Chosen
-    /// `RYMI_BLOOD_NOTES_DIR` picks it: it can't be changed here.
+    /// `PLATELET_NOTES_DIR` picks it: it can't be changed here.
     Fixed
 }
 
 /// What the app shows as the palette opens: it decides which actions there are.
 pub struct Showing {
     /// Whether a note is open, and whether it is a Markdown file outside the notes folder, which
-    /// rymi neither renames nor deletes.
+    /// Platelet neither renames nor deletes.
     pub note: bool
     pub file: bool
     pub on_line: Option<OnLine>
@@ -125,14 +125,14 @@ pub fn actions(now: Showing) -> Vec<Item> {
     }
     let counts = now.prefs.counts
     out.push(.{ action: .Counts { shown: !counts }, section: section.clone(), title: "${if counts { "Hide" } else { "Show" }} Position and Word Count", icon: if counts { .EyeOff } else { .Eye }, words: "status line column row words minimal" })
-    section = "rymi"
+    section = "Platelet"
     out.push(.{ action: .Settings, section: section.clone(), title: "Settings…", icon: .Gear, keys: .Fixed { keys: "⌘," }, words: "preferences options" })
     out.push(.{ action: .ChangeHotkey, section: section.clone(), title: "Change Show/Hide Hotkey…", icon: .Keyboard, keys: .Chord { keys: now.prefs.hotkey.clone() }, words: "shortcut keybinding global toggle" })
     out.push(.{ action: .ChangeDeleteHotkey, section: section.clone(), title: "Change Delete Shortcut…", icon: .Keyboard, keys: delete.clone(), words: "hotkey keybinding" })
     out.push(.{ action: .VimKeys, section: section.clone(), title: "Edit Vim Keys…", icon: .Keyboard, words: "keymap mappings config toml shortcuts" })
     out.push(.{ action: .AgentSetup, section: section.clone(), title: "Copy Agent Setup", icon: .Bot, words: "ai mcp claude opencode connect collaborate" })
     out.push(.{ action: .Hide, section: section.clone(), title: "Hide Window", icon: .EyeOff, keys: .Fixed { keys: "⌘W" }, words: "close dismiss" })
-    out.push(.{ action: .Quit, section: section.clone(), title: "Quit rymi", icon: .Power, words: "exit close" })
+    out.push(.{ action: .Quit, section: section.clone(), title: "Quit Platelet", icon: .Power, words: "exit close" })
     out
 }
 

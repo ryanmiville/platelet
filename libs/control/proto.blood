@@ -1,5 +1,5 @@
 /// The control protocol: one [[Request]] in, one [[Reply]] out, each a single JSON line. Every
-/// action rymi can take is a [[Command]]: the CLI builds one, and either the running app answers
+/// action Platelet can take is a [[Command]]: the CLI builds one, and either the running app answers
 /// it or, for a command about the notes alone with the app closed, [[answer]] does in the CLI's
 /// own process with the same functions. The words are the Rust rymi's, so its scripts work here.
 namespace control
@@ -8,7 +8,7 @@ namespace control
 /// answer [[ErrorCode.Outdated]] instead of guessing.
 pub const VERSION: u64 = 4
 /// The program's own name: beside the Rust `rymi`, never in its place.
-pub const PROGRAM: str = "rymi-blood"
+pub const PROGRAM: str = "platelet"
 
 /// What goes with a command.
 @derive(std.Json)
@@ -38,7 +38,7 @@ pub fn SettingsTab.parse(w: str) -> Option<SettingsTab> {
 pub enum Command {
     /// What the app shows: window, note, Vim mode, theme.
     Status
-    /// Shows the window (starting rymi if it isn't running).
+    /// Shows the window (starting Platelet if it isn't running).
     Show
     Hide
     /// Shows the window, or hides it if it shows (the global hotkey).
@@ -50,7 +50,7 @@ pub enum Command {
     Search { query: str }
     /// A note's Markdown, and its version (which `write --base` names).
     Read { note: Option<str> }
-    /// A new note (`Untitled` unless titled), shown in the window if rymi is running, unless `show`
+    /// A new note (`Untitled` unless titled), shown in the window if Platelet is running, unless `show`
     /// is false (agents never change what the window shows).
     New { title: Option<str>, text: str, show: bool }
     /// Replaces a note's text. With `base` (the version read), only the change from that text is
@@ -131,7 +131,7 @@ pub struct Mapping { pub keys: str, pub does: str, pub modes: str }
 @derive(Copy, Eq, Show, std.Json)
 @std.Json(rename_all: "kebab-case")
 pub enum ErrorCode {
-    /// rymi isn't running (for a command only the app can answer).
+    /// Platelet isn't running (for a command only the app can answer).
     NotRunning
     NotFound
     Ambiguous

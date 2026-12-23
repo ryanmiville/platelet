@@ -255,7 +255,7 @@ priv fn Flow.within(f: Flow, home: Option<u64>, g: u64) -> bool {
     false
 }
 
-/// Room inside a plain box around its label, and the least it is (rymi's own look).
+/// Room inside a plain box around its label, and the least it is (Platelet's own look).
 const PAD_X: f32 = 16.0
 const PAD_Y: f32 = 9.0
 const LEAST_W: f32 = 96.0

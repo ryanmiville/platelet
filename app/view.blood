@@ -77,7 +77,7 @@ const WHO_GAP: f32 = 9.0
 priv fn App.header(a: App, p: look.Palette, over: bool, mut v: ui.View<Msg>) needs { page.Type } {
     v.stack("header", ui.Box { w: .Fill, h: .Fixed { pt: look.HEADER } }) { mut v =>
         v.col("title", ui.Box { w: .Fill, h: .Fill }) { mut v =>
-            let title = if a.editor.doc() is .Some(d) { d.title } else { "rymi" }
+            let title = if a.editor.doc() is .Some(d) { d.title } else { "Platelet" }
             let guest = a.editor.guest.badge()
             let room = if guest.is_some() { look.WHO + WHO_GAP } else { 0.0 }
             let short = look.cut(title, a.window.w - 2.0 * (SIDE + 6.0 + room), look.TITLE)

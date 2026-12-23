@@ -1,4 +1,4 @@
-/// Watching what rymi doesn't write itself: the open note's file, so a change made elsewhere
+/// Watching what Platelet doesn't write itself: the open note's file, so a change made elsewhere
 /// (another editor, an agent's own file tools, a sync) shows in the window instead of being saved
 /// over, and the Vim mappings, which every rune-vim app shares. Each is looked at (its size and
 /// time) twice a second while the window shows, and read when that changed.
@@ -61,9 +61,9 @@ pub fn App.look_at_disk(mut a: App) -> bool needs { Ground } {
     a.outside(d.id, text) || keys
 }
 
-/// The open note's file changed outside rymi: the change since rymi last saved it is merged into
+/// The open note's file changed outside Platelet: the change since Platelet last saved it is merged into
 /// the note as typed, as an agent's edit is. Where it changed the same place as unsaved typing, the
-/// typing wins, and the file's text is kept in the trash. False for rymi's own saves.
+/// typing wins, and the file's text is kept in the trash. False for Platelet's own saves.
 priv fn App.outside(mut a: App, id: str, text: str) -> bool needs { Ground } {
     let .Some(d) = a.editor.doc() else { return false }
     if d.id != id || d.saved == text { return false }

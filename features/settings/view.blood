@@ -9,7 +9,7 @@ pub struct Facts {
     /// The folders as a row's subtitle shows them (`~/Notes`).
     pub notes_shown: str
     pub data_shown: str
-    /// `RYMI_BLOOD_NOTES_DIR` picks the notes folder: Settings can't change it.
+    /// `PLATELET_NOTES_DIR` picks the notes folder: Settings can't change it.
     pub locked: bool
     /// Why the hotkey isn't working, when it isn't.
     pub refused: Option<str>
@@ -27,7 +27,7 @@ pub fn view(s: Phase, f: Facts, w: f32, h: f32, p: look.Palette, mut v: ui.View<
                 .{ title: "General", icon: .Gear, tint: p.secondary, on: at is .General, press: .Go { page: .General } }
                 .{ title: "Appearance", icon: .Appearance, tint: p.purple, on: at is .Appearance, press: .Go { page: .Appearance } }
             ]
-            look.sidebar(mut v, "rymi", tabs, h - 2.0 * look.SIDEBAR_INSET, p)
+            look.sidebar(mut v, "Platelet", tabs, h - 2.0 * look.SIDEBAR_INSET, p)
         }
         v.col("main", ui.Box { w: .Fixed { pt: w - SIDE }, h: .Fill }) { mut v =>
             look.toolbar(mut v, at.title(), p)
@@ -72,7 +72,7 @@ priv fn general(mut out: Vec<look.Block<Event>>, f: Facts, recorder: Recorder, p
     let not_working: Option<(str, ui.Color)> = if f.refused is .Some(why) { .Some(("Not working: $why", p.danger)) } else { .None }
     out.push(.Section { title: .Some("Shortcuts"), rows: [
         .{
-            title: "Show rymi"
+            title: "Show Platelet"
             subtitle: "The hotkey that shows and hides the notes window from any app."
             note: not_working
             controls: shortcut(.Summon, f.prefs.hotkey, usual.hotkey, recorder)
@@ -93,7 +93,7 @@ priv fn general(mut out: Vec<look.Block<Event>>, f: Facts, recorder: Recorder, p
         .{ title: "Data folder", subtitle: f.data_shown.clone(), controls: [.Push { label: show_folder(), press: .ShowFolder { path: f.data_folder.clone() } }] }
     ] })
     out.push(.Caption { text: "Notes are plain Markdown files, one per note: any folder works, a synced one included. The data folder keeps the window's state." })
-    out.push(.Caption { text: "Every setting is also a command: `rymi-blood config` lists them, `rymi-blood set hotkey ${usual.hotkey}` changes one." })
+    out.push(.Caption { text: "Every setting is also a command: `platelet config` lists them, `platelet set hotkey ${usual.hotkey}` changes one." })
 }
 
 priv fn appearance(mut out: Vec<look.Block<Event>>, prefs: notes.Prefs) {

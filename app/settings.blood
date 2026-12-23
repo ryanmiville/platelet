@@ -1,5 +1,5 @@
 /// Settings, wired to the rest: its effects run (a setting through [[App.set]], the code
-/// `rymi-blood set` runs), and what its pages show.
+/// `platelet set` runs), and what its pages show.
 namespace app
 
 pub fn App.send_settings(mut a: App, move ev: settings.Event) needs { Ground } {

@@ -1,4 +1,4 @@
-/// Drives the running rymi from outside (`rymi-blood <command>`, `libs/control`): a command arrives
+/// Drives the running Platelet from outside (`platelet <command>`, `libs/control`): a command arrives
 /// on the socket between two turns of the event loop and is answered here with the same functions a
 /// key or a button calls, so the command line and the window can't drift apart.
 namespace app

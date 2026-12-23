@@ -1,4 +1,4 @@
-# Welcome to rymi ✨
+# Welcome to Platelet ✨
 
 Quick notes in **Markdown** that render as you write, with *Vim motions*. The line under the cursor shows its Markdown; every other line shows what it means.
 
@@ -10,7 +10,7 @@ Quick notes in **Markdown** that render as you write, with *Vim motions*. The li
 
 ## Tasks
 
-- [x] Install rymi
+- [x] Install Platelet
 - [ ] Write the first note
 - [ ] Try `ciw`, `dd` and `.` on this line
 
@@ -37,11 +37,11 @@ Sequence diagrams work too:
 ```mermaid
 sequenceDiagram
   participant You
-  participant rymi
+  participant Platelet
   participant Agent
-  You->>rymi: write a note
-  Agent->>rymi: append a line
-  rymi-->>You: shows the new line
+  You->>Platelet: write a note
+  Agent->>Platelet: append a line
+  Platelet-->>You: shows the new line
 ```
 
 ## Code
@@ -81,13 +81,13 @@ Connect Claude Code, OpenCode or any MCP client with **Copy Agent Setup** in `�
 
 ## From the terminal
 
-> Everything here is also a command: `rymi-blood help` lists them.
+> Everything here is also a command: `platelet help` lists them.
 
 ```sh
-rymi-blood new --title Groceries "- [ ] eggs"
-rymi-blood task --note Groceries 1
-rymi-blood attach --note Groceries receipt.png
-rymi-blood ~/code/app/README.md   # any Markdown file, edited where it is
+platelet new --title Groceries "- [ ] eggs"
+platelet task --note Groceries 1
+platelet attach --note Groceries receipt.png
+platelet ~/code/app/README.md   # any Markdown file, edited where it is
 ```
 
 Made with [Blood](https://github.com/anomalyco/blood) and ~~a lot of~~ some coffee.

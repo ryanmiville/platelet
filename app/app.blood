@@ -58,7 +58,7 @@ pub struct App {
     pub confirm: confirm.Phase = .Closed
     /// A Mac's window waits hidden for its first summon; elsewhere it opens at launch.
     pub shown: Shown = .Shown
-    /// Where the window was when rymi last ran, and where it is as far as is written down.
+    /// Where the window was when Platelet last ran, and where it is as far as is written down.
     pub opened_at: Frame = Frame {}
     kept: Frame = Frame {}
     pub settings: settings.Phase = .Closed
@@ -110,7 +110,7 @@ pub fn App.load() -> App needs { std.sys.Env, std.sys.Fs } {
     }
 }
 
-/// Whether rymi draws dark now.
+/// Whether Platelet draws dark now.
 pub fn App.dark(a: App) -> bool {
     match a.prefs.appearance {
         .System => a.system_dark
@@ -164,7 +164,7 @@ pub fn App.update(mut a: App, move m: Msg) needs { Ground } {
 
 pub fn App.resized(mut a: App, info: ui.WindowInfo) needs { Ground } {
     a.window = info
-    // Off a Mac the toolkit doesn't know what the system shows: rymi stays dark there.
+    // Off a Mac the toolkit doesn't know what the system shows: Platelet stays dark there.
     if std.os.target() is .MacOs { a.system_dark = !info.system_light }
     let size: f32 = 15.0 * a.prefs.text_size.scale().to_f32()
     a.send(.Resize { w: info.w, h: info.h - look.HEADER - look.STATUS, size })

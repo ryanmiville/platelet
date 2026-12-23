@@ -4,7 +4,7 @@ Vim's editing model over one text, in [Blood](https://github.com/anomalyco/blood
 the cursor, the mode, the registers and the undo history, and takes keys one at a time. It draws
 nothing and reads nothing by itself, so it goes into any app that can hand it keys. It is a port of
 the engine of [rune-vim](https://github.com/ryanmiville/rune-vim), reads the same mappings file, and
-is meant to become a library of its own: it depends on nothing of rymi, only on Blood's `toml`.
+is meant to become a library of its own: it depends on nothing of Platelet, only on Blood's `toml`.
 
 ## Use
 

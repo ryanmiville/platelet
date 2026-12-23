@@ -1,4 +1,4 @@
-/// Note operations every surface shares (keys, buttons, the switcher and `rymi-blood <command>` all
+/// Note operations every surface shares (keys, buttons, the switcher and `platelet <command>` all
 /// call these): showing a note, starting one, and following what a command changed on disk. The
 /// notes themselves are `libs/notes`' ([[notes.Store]]); this only keeps the window in step.
 namespace app
@@ -10,13 +10,13 @@ pub fn App.start(mut a: App, assets: str) needs { Ground } {
     a.refresh()
 }
 
-/// What the first run shows: a tour of everything a note can hold and how to drive rymi. A new kind
+/// What the first run shows: a tour of everything a note can hold and how to drive Platelet. A new kind
 /// of rendering or a new key belongs in it.
 priv fn App.welcome(mut a: App, assets: str) needs { Ground } {
     // The picture first: the note is drawn as soon as it exists.
     try {
         let _ = a.store.attach("", "welcome.svg", std.sys.Fs.read(std.path.join(assets, "welcome.svg"))?)?
-        a.prefs.active = .Some(a.store.create(.Some("Welcome to rymi"), std.sys.Fs.read_text(std.path.join(assets, "welcome.md"))?)?)
+        a.prefs.active = .Some(a.store.create(.Some("Welcome to Platelet"), std.sys.Fs.read_text(std.path.join(assets, "welcome.md"))?)?)
     } catch { _ => std.Log.warn("can't write the welcome note") }
     a.save_prefs()
 }
