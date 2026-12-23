@@ -210,11 +210,16 @@ priv fn App.settle(mut a: App, mut r: ui.app.Runner<Win, Msg>, ask: std.sync.Sin
         let _ = r.with_window(.Notes) { mut w => { let _ = w.set_ime_cursor(caret) } }
     }
     // While Settings is open rymi is a regular app (a Dock icon, ⌘⇥), as Rycast's Settings makes
-    // Rycast. Only a Mac has one.
+    // Rycast. Only a Mac has one. Meanwhile the notes window doesn't float, or it would cover
+    // Settings where the two meet.
     let dock = a.settings.is_open()
     if dock != a.in_dock {
         a.in_dock = dock
-        let _ = r.with_window(.Notes) { mut w => { let _ = w.set_dock_icon_visible(dock) } }
+        let _ = r.with_window(.Notes) { mut w => {
+            let _ = w.set_dock_icon_visible(dock)
+            let _ = w.set_window_level(if dock { .Normal } else { .Floating })
+        } }
+        a.raise = dock
     }
     if a.raise { a.raise = !r.with_window(.Settings) { mut w => w.set_visible(true) } }
 }
