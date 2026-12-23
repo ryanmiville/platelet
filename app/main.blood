@@ -99,7 +99,6 @@ priv fn shell(a: App, mut sh: ui.app.Shell<Win, Msg>) {
     for fd in a.sockets { sh.fd(fd, .Socket) }
     // A command that stops halfway is given up on in time.
     if a.reading { sh.every("command", std.time.millis(100), .Socket) }
-    if a.shown is .Shown { sh.every("disk", std.time.millis(LOOK_MS), .Disk) }
     if a.editor.flash.is_lit() { sh.frame() }
     if a.is_typing() { sh.at("blink", a.blink.due(), .Blink { now: a.blink.due() }) }
     if a.tip.due() is .Some(at) { sh.at("tip", at, .Tip { win: a.tip_in, ev: .Due { now: at } }) }
@@ -156,7 +155,6 @@ priv fn live(l: Launch, move a: App, move server: Option<control.Server>) -> u8 
         a.resized(r.window(.Notes) ?? ui.WindowInfo { w: a.opened_at.w, h: a.opened_at.h })
         if !l.keys.is_empty() { a.type_keys(l.keys) }
         r.invalidate_all()
-        r.set_idle_wait_ms(1000)
         let jobs = std.sync.Channel.unbounded<str>()
         let done = std.sync.Channel.unbounded<Developed>()
         let (ask, tell) = (jobs.sink(), done.sink())
@@ -198,6 +196,8 @@ priv fn App.settle(mut a: App, mut r: ui.app.Runner<Win, Msg>, ask: std.sync.Sin
         let _ = r.with_window(.Notes) { mut w => a.pictured(d, mut w) }
         r.invalidate_all()
     }
+    if a.look_in_time() { r.invalidate_all() }
+    r.set_idle_wait_ms(a.look_wait_ms())
     a.register(mut r)
     let shape = a.pointer_shape()
     let _ = r.with_window(.Notes) { mut w => { let _ = w.set_cursor(shape) } }

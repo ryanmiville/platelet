@@ -22,7 +22,24 @@ pub enum Watch {
 }
 
 /// How often the files are looked at.
-pub const LOOK_MS: i64 = 500
+priv const LOOK_MS: i64 = 500
+
+/// Looks at the files when it is time to, while the window shows. True when either changed. The
+/// event loop asks: a message would draw the window again, twice a second, for nothing.
+fn App.look_in_time(mut a: App) -> bool needs { Ground } {
+    if a.look_wait_ms() > 0 || a.shown is .Hidden { return false }
+    a.looked_ms = notes.wall_ms()
+    let changed = a.look_at_disk()
+    a.keep_frame()
+    changed
+}
+
+/// How long the event loop may sleep before the files are to be looked at.
+fn App.look_wait_ms(a: App) -> u64 needs { std.sys.Clock } {
+    if a.shown is .Hidden { return LOOK_MS.to_u64() * 2 }
+    // A clock set back doesn't put the next look off.
+    std.num.clamp(a.looked_ms.to_i64() + LOOK_MS - notes.wall_ms().to_i64(), 0, LOOK_MS).to_u64()
+}
 
 /// Looks at both files. True when either changed.
 pub fn App.look_at_disk(mut a: App) -> bool needs { Ground } {

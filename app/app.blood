@@ -22,8 +22,6 @@ pub enum Msg {
     Summon
     /// A command may have come: the event loop looks.
     Socket
-    /// Time to look at the files others may write.
-    Disk
     /// A frame of something moving.
     Tick
     /// ⌘Q, the Dock's Quit, or logging out.
@@ -86,6 +84,8 @@ pub struct App {
     pub life: Life = .Running
     pub hotkey: Hotkey = .Pending
     pub watch: Watch = .Idle
+    /// When the files others may write were last looked at.
+    looked_ms: u64 = 0
     pub pictures: Pictures = Pictures {}
     keymap_seen: Stamp = Stamp {}
     /// The control socket's descriptors to wake for, and whether a command is half read.
@@ -123,7 +123,7 @@ pub fn App.palette_now(a: App) -> look.Palette { look.palette(a.dark()) }
 
 pub fn App.update(mut a: App, move m: Msg) needs { Ground } {
     // Anything done hides a tooltip and lights the caret; the pointer moving, or time passing, doesn't.
-    if !(m is .Tip { .. } | .Settings { ev: .Pointed { .. } } | .Blink { .. } | .Tick | .Disk | .Socket | .Window { .. } | .Input { ev: ui.InputEvent { kind: .Move | .Leave, .. } }) {
+    if !(m is .Tip { .. } | .Settings { ev: .Pointed { .. } } | .Blink { .. } | .Tick | .Socket | .Window { .. } | .Input { ev: ui.InputEvent { kind: .Move | .Leave, .. } }) {
         a.tip.step(.Busy)
         a.blink.step(.Touched { now: std.sys.Clock.now() })
     }
@@ -156,10 +156,6 @@ pub fn App.update(mut a: App, move m: Msg) needs { Ground } {
         }
         .SettingsInput { ev } => a.settings_input(ev)
         .Summon => a.summon(.Toggle)
-        .Disk => {
-            let _ = a.look_at_disk()
-            a.keep_frame()
-        }
         .Tick => a.send(.Frame { now: std.sys.Clock.now() })
         .Socket => {}
         .Quit => a.life = .Leaving
