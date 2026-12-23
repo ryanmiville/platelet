@@ -43,6 +43,9 @@ pub fn rule<Msg>(mut v: ui.View<Msg>, key: str, p: Palette) {
     v.rect(key, ui.Box { w: .Fill, h: .Fixed { pt: 1.0 }, style: s })
 }
 
+/// How wide the switcher and the palette are in a window `window_w` wide: they shrink with it.
+pub fn popover_w(window_w: f32) -> f32 { std.f32.min(SWITCHER, window_w - 16.0) }
+
 /// Where a [[field_bar]]'s caret stands, in a popover `w` wide under the header of a window `window_w` wide.
 pub fn field_caret(f: ui.TextField, w: f32, window_w: f32) -> ui.Rect needs { page.Type } {
     let (to, shift) = to_caret(f, w - 56.0, SEARCH)

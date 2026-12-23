@@ -59,6 +59,7 @@ shot 11-again
 "$exe" settings; sleep 2; shot 12-settings
 say "kind of app with Settings open: $(lsappinfo info -only ApplicationType "Rymi Blood")"
 "$drive" key 13 cmd; sleep 1; shot 12b-settings-closed
+say "kind of app with Settings closed: $(lsappinfo info -only ApplicationType "Rymi Blood")"
 "$exe" hide; sleep 1; shot 13-hidden-after-settings
 "$drive" key 11 cmd,alt; sleep 1; shot 13b-summoned-after-settings
 "$drive" key 13 cmd; sleep 1; seen "after cmd-w"

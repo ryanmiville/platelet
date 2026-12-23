@@ -22,9 +22,8 @@ fn Open.tall(o: Open) -> f32 { look.entries_h(o.entries()) }
 fn Open.reveal(mut o: Open) { o.scroll.reveal_row(o.entries(), o.picked) }
 
 /// `now_ms` is for "5m ago"; `delete` is the shortcut that deletes the picked note.
-pub fn view(p: Phase, now_ms: u64, delete: str, caret: look.Caret, half: str, c: look.Palette, mut v: ui.View<Event>) needs { page.Type } {
+pub fn view(p: Phase, w: f32, now_ms: u64, delete: str, caret: look.Caret, half: str, c: look.Palette, mut v: ui.View<Event>) needs { page.Type } {
     let .Open(o) = p else { return }
-    let w = look.SWITCHER
     let entries = o.entries()
     let foot: f32 = if o.results.is_empty() { 0.0 } else { look.FOOT + 1.0 }
     look.over_window(mut v, w, look.FIELD_BAR + 1.0 + look.entries_view(entries) + foot, false, c, .Close) { mut v =>

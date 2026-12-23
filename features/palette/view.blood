@@ -18,16 +18,15 @@ fn Search.entries(s: Search) -> Vec<look.Entry> {
     out
 }
 
-pub fn view(p: Phase, caret: look.Caret, half: str, c: look.Palette, mut v: ui.View<Event>) needs { page.Type } {
+pub fn view(p: Phase, w: f32, caret: look.Caret, half: str, c: look.Palette, mut v: ui.View<Event>) needs { page.Type } {
     match p {
         .Closed => {}
-        .Open(s) => s.view(caret, half, c, mut v)
-        .Renaming(n) => n.view(caret, half, c, mut v)
+        .Open(s) => s.view(w, caret, half, c, mut v)
+        .Renaming(n) => n.view(w, caret, half, c, mut v)
     }
 }
 
-priv fn Search.view(s: Search, caret: look.Caret, half: str, c: look.Palette, mut v: ui.View<Event>) needs { page.Type } {
-    let w = look.SWITCHER
+priv fn Search.view(s: Search, w: f32, caret: look.Caret, half: str, c: look.Palette, mut v: ui.View<Event>) needs { page.Type } {
     let entries = s.entries()
     look.over_window(mut v, w, look.FIELD_BAR + 1.0 + look.entries_view(entries), false, c, .Close) { mut v =>
         look.field_bar(mut v, .Search, s.query, "Search commands…", w, caret, half, c)
@@ -47,8 +46,7 @@ priv fn Search.view(s: Search, caret: look.Caret, half: str, c: look.Palette, mu
 }
 
 /// Rename Note…'s field, and under it why the last name couldn't be used, or what ↵ does.
-priv fn Name.view(n: Name, caret: look.Caret, half: str, c: look.Palette, mut v: ui.View<Event>) needs { page.Type } {
-    let w = look.SWITCHER
+priv fn Name.view(n: Name, w: f32, caret: look.Caret, half: str, c: look.Palette, mut v: ui.View<Event>) needs { page.Type } {
     let (words, ink) = if n.refused is .Some((tried, why)) && tried == n.title.value { (why.clone(), c.danger) } else { ("Rename note", c.secondary) }
     look.over_window(mut v, w, look.FIELD_BAR + 1.0 + look.FOOT, false, c, .Close) { mut v =>
         look.field_bar(mut v, .Pencil, n.title, "New name…", w, caret, half, c)

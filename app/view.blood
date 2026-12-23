@@ -29,8 +29,8 @@ pub fn view(w: Win, a: App, now_ms: u64, mut v: ui.View<Msg>) needs { page.Type,
         v.col("status", ui.Box { w: .Fill, h: .Fixed { pt: look.STATUS } }) { mut v => a.editor.status(p, a.prefs.counts, mut v) }
     }
     let over = p.on(p.raised)
-    v.scope("switcher", { move ev => .Switcher { ev } }) { mut v => switcher.view(a.switcher, now_ms, a.prefs.delete_hotkey, caret, a.half, over, mut v) }
-    v.scope("palette", { move ev => .Palette { ev } }) { mut v => palette.view(a.palette, caret, a.half, over, mut v) }
+    v.scope("switcher", { move ev => .Switcher { ev } }) { mut v => switcher.view(a.switcher, look.popover_w(a.window.w), now_ms, a.prefs.delete_hotkey, caret, a.half, over, mut v) }
+    v.scope("palette", { move ev => .Palette { ev } }) { mut v => palette.view(a.palette, look.popover_w(a.window.w), caret, a.half, over, mut v) }
     v.scope("confirm", { move ev => .Confirm { ev } }) { mut v => confirm.view(a.confirm, over, mut v) }
     if a.tip_in is .Notes { a.tip.draw(a.window.w, a.window.h, p, mut v) }
     v.end(move g)
@@ -52,7 +52,7 @@ pub fn App.is_typing(a: App) -> bool {
 /// An I-beam over text to press, else the arrow (buttons too, as on a Mac).
 pub fn App.pointer_shape(a: App) -> ui.PointerCursor {
     let .Some((x, y)) = a.pointer else { return .Default }
-    let text = if a.confirm is .Asking { .. } { false } else if a.covered() { look.on_field(x, y, look.SWITCHER, a.window.w) } else {
+    let text = if a.confirm is .Asking { .. } { false } else if a.covered() { look.on_field(x, y, look.popover_w(a.window.w), a.window.w) } else {
         y > look.HEADER && y < a.window.h - look.STATUS && a.editor.is_text_at(x, y - look.HEADER)
     }
     if text { .Text } else { .Default }
@@ -63,7 +63,7 @@ pub fn App.pointer_shape(a: App) -> ui.PointerCursor {
 pub fn App.ime_cursor(a: App) -> ui.ImeCursor needs { page.Type } {
     if !a.is_typing() { return ui.ImeCursor.inactive() }
     let field = if a.switcher.is_open() { switcher.field(a.switcher) } else { palette.field(a.palette) }
-    if field is .Some(f) { return ui.ImeCursor.at(look.field_caret(f, look.SWITCHER, a.window.w), 0, 0) }
+    if field is .Some(f) { return ui.ImeCursor.at(look.field_caret(f, look.popover_w(a.window.w), a.window.w), 0, 0) }
     let .Some(at) = a.editor.caret_shown() else { return ui.ImeCursor.inactive() }
     ui.ImeCursor.at(ui.Rect.new(at.x, look.HEADER + at.y, at.w, at.h), 0, 0)
 }
