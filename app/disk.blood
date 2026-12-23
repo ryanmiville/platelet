@@ -9,10 +9,9 @@ namespace app
 pub struct Stamp { len: u64 = 0, at: i64 = 0 }
 
 priv fn stamp(path: str) -> Stamp needs { std.sys.Fs } {
-    try {
-        let s = std.sys.Fs.stat(path)?
-        Stamp { len: s.len, at: s.modified.ns }
-    } catch { _ => Stamp {} }
+    // No file is as good as an empty one: it changes when there is one.
+    let s = std.sys.Fs.stat(path) ?? { return Stamp {} }
+    Stamp { len: s.len, at: s.modified.ns }
 }
 
 /// The open note's file, followed from when the note was shown.
@@ -41,7 +40,7 @@ pub fn App.look_at_disk(mut a: App) -> bool needs { Ground } {
     }
     a.watch = .Following { id: d.id.clone(), seen: now }
     if same { return keys }
-    let text = try { a.store.read(d.id)? } catch { _ => return keys }
+    let text = a.store.read(d.id) ?? return keys
     a.outside(d.id, text) || keys
 }
 

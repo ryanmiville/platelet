@@ -69,7 +69,7 @@ priv fn App.show_picture(mut a: App, keys: str) needs { Ground } {
             for c in [94.0 + 140.0 * fx, 106.0 + 90.0 * fy, 210.0 - 90.0 * fx * fy, 255.0] { pixels.push(c.to_u8()) }
         }
     }
-    let png = try { image.png_encode(image.Image { w, h, pixels })? } catch { _ => return }
+    let png = image.png_encode(image.Image { w, h, pixels }) ?? return
     a.paste_picture(png)
     a.type_keys("oWe'll pick one on Sunday.<Esc>$keys")
 }

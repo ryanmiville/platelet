@@ -22,7 +22,7 @@ pub fn App.send_switcher(mut a: App, move ev: switcher.Event) needs { Ground } {
 
 /// The notes matching `q`, then the recent Markdown files from outside the notes folder that do.
 fn App.search(a: App, q: str) -> Vec<notes.Summary> needs { std.sys.Fs } {
-    let found: Vec<notes.Summary> = try { a.store.search(q)? } catch { _ => [] }
+    let found = a.store.search(q) ?? []
     for f in notes.files(a.prefs.recent_files, q) { found.push(f.clone()) }
     found
 }

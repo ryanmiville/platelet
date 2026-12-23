@@ -130,7 +130,7 @@ fn App.keep(mut a: App, prefs: notes.Prefs) needs { Ground } {
 }
 
 priv fn App.status(a: App) -> control.Reply needs { Ground } {
-    let list: Vec<notes.Summary> = try { a.store.list()? } catch { _ => [] }
+    let list = a.store.list() ?? []
     let v = a.editor.vim.engine
     let doc = a.editor.doc()
     let note: Option<notes.Summary> = .None

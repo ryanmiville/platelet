@@ -56,7 +56,7 @@ pub fn App.refresh(mut a: App) needs { Ground } {
 /// The note to show: the one last shown while it exists, else the most recent.
 priv fn App.active(a: App) -> Option<str> needs { std.sys.Fs } {
     if a.prefs.active is .Some(id) && a.store.exists(id) { return .Some(id.clone()) }
-    let all = try { a.store.list()? } catch { _ => return .None }
+    let all = a.store.list() ?? []
     if all.is_empty() { .None } else { .Some(all[0].id.clone()) }
 }
 
