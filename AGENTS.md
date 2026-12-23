@@ -70,7 +70,8 @@ UI calls:
 ## Look: Rycast's
 
 Platelet must read as part of Rycast. `libs/look/palette.blood` is Rycast's default dark and light palettes
-exactly (`rycast-ui` `Palette::base`), the widgets are Rycast's (keycaps, the popover, result rows)
+exactly (`rycast-ui` `Palette::base`) but for the accent: garnet by default, with orange for what is
+dangerous, or Rycast's iris (`look.Accent`). The widgets are Rycast's (keycaps, the popover, result rows)
 and Markdown is styled as Rycast styles it. Change a colour there first, then here. Features draw with
 `look`, never literal colours or sizes.
 

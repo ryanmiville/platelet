@@ -18,7 +18,7 @@ between them.
 | `palette` | The command palette (⌘K): every `Action` with its shortcut, for what's showing (`actions.blood`), searched by name, then by the other words it answers to. Rename Note… asks for the new name in the same popover | `app/panels.blood` |
 | `switcher` | The note switcher (⌘P): its search field, rows, and the delete shortcut on the picked note | `app/panels.blood` |
 | `confirm` | The question before a note is deleted; it has the whole keyboard while it asks. `platelet delete` doesn't ask | `app/panels.blood` |
-| `settings` | The Settings window (⌘,), after Rycast's: a floating sidebar and inset cards. General: the hotkey and the delete shortcut (recorded by pressing them), the folders. Appearance: theme, text size, counts, a preview. Every change is a `notes.Setting`, applied as `platelet set` applies it | `app/settings.blood` |
+| `settings` | The Settings window (⌘,), after Rycast's: a floating sidebar and inset cards. General: the hotkey and the delete shortcut (recorded by pressing them), the folders. Appearance: theme, accent, text size, counts, a preview. Every change is a `notes.Setting`, applied as `platelet set` applies it | `app/settings.blood` |
 
 ### `libs/`: engines, and the look
 

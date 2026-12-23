@@ -1,6 +1,6 @@
 /// The Settings window (⌘,), after Rycast's (`features/settings/`): a floating sidebar of pages
 /// (General, Appearance) and pages of inset cards. General holds the shortcuts (recorded by
-/// pressing them) and the folders; Appearance the theme and the note's text size, with a preview.
+/// pressing them) and the folders; Appearance the theme, the accent and the note's text size, with a preview.
 ///
 /// An explicit state machine ([[Phase]], [[Event]], [[Effect]], [[step]]). Every change is a
 /// [[notes.Setting]] the app applies with the function `platelet set` uses, so the window and the

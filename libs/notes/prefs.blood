@@ -1,5 +1,5 @@
 /// What the app and the CLI share besides the notes: the note showing and the settings
-/// (appearance, text size, hotkeys, notes folder), in `<data>/prefs.json`. The app writes it on
+/// (appearance, accent, text size, hotkeys, notes folder), in `<data>/prefs.json`. The app writes it on
 /// change; a CLI command run with the app closed reads and writes it too. Every setting changes
 /// through [[Prefs.apply]], whoever asks: the Settings window, `platelet set`.
 namespace notes
@@ -17,6 +17,29 @@ pub fn Appearance.word(a: Appearance) -> str {
 
 pub fn Appearance.parse(w: str) -> Option<Appearance> {
     for a in APPEARANCES {
+        if a.word() == w { return .Some(a) }
+    }
+    .None
+}
+
+/// The colour of links, bullets, task boxes and the picked row, in light and dark.
+@derive(Copy, Eq, Show, std.Json)
+@std.Json(rename_all: "kebab-case")
+pub enum Accent { Garnet, Iris }
+
+pub const ACCENTS: [Accent; 2] = [.Garnet, .Iris]
+
+pub fn Accent.word(a: Accent) -> str {
+    match a { .Garnet => "garnet", .Iris => "iris" }
+}
+
+/// Its name in the Settings window.
+pub fn Accent.label(a: Accent) -> str {
+    match a { .Garnet => "Garnet", .Iris => "Iris" }
+}
+
+pub fn Accent.parse(w: str) -> Option<Accent> {
+    for a in ACCENTS {
         if a.word() == w { return .Some(a) }
     }
     .None
@@ -59,6 +82,7 @@ pub enum Setting {
     /// The shortcut that deletes a note, in the window: same spelling.
     DeleteHotkey { value: str }
     Theme { value: Appearance }
+    Accent { value: Accent }
     TextSize { value: TextSize }
     /// Whether the status line shows line:column and the word count.
     Counts { value: bool }
@@ -67,7 +91,7 @@ pub enum Setting {
 }
 
 /// Every setting's name, for `set`'s help and errors.
-pub const SETTING_KEYS: [str; 6] = ["hotkey", "delete-hotkey", "theme", "text-size", "counts", "notes-folder"]
+pub const SETTING_KEYS: [str; 7] = ["hotkey", "delete-hotkey", "theme", "accent", "text-size", "counts", "notes-folder"]
 
 /// The settings' names, for a sentence.
 pub fn setting_keys() -> str {
@@ -93,6 +117,7 @@ pub struct Prefs {
     /// The note the window shows.
     pub active: Option<str> = .None
     pub appearance: Appearance = .System
+    pub accent: Accent = .Garnet
     /// The global hotkey that shows and hides the window.
     pub hotkey: str = "cmd+alt+b"
     /// The shortcut that deletes the open note (or the one picked in the switcher), after asking.
@@ -145,6 +170,10 @@ pub fn Prefs.apply(mut p: Prefs, setting: Setting) -> str needs { std.sys.Fs } f
         .Theme(a) => {
             p.appearance = a
             "theme: ${a.word()}"
+        }
+        .Accent(a) => {
+            p.accent = a
+            "accent: ${a.word()}"
         }
         .TextSize(t) => {
             p.text_size = t

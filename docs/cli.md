@@ -38,5 +38,5 @@ Agents work with Platelet through its MCP server (`platelet mcp`, set up with `p
 | `platelet palette --close` | Closes the command palette. | `platelet palette --close` | yes |  |
 | `platelet theme system\|light\|dark` | The appearance: follow the system, or always light or dark (same as `platelet set theme`). | `platelet theme dark` | no |  |
 | `platelet settings [general\|appearance]` | Opens the Settings window (⌘,) on a page. | `platelet settings appearance` | yes |  |
-| `platelet config` | Every setting: hotkeys, theme, text size, counts, notes folder. | `platelet config` | no |  |
-| `platelet set <setting> <value…>` | Changes a setting, as the Settings window does: `hotkey cmd+alt+b`, `delete-hotkey cmd+shift+backspace`, `theme system\|light\|dark`, `text-size small\|default\|large\|x-large`, `counts on\|off` (the status line's line:column and word count), `notes-folder <folder>\|default`. | `platelet set text-size large` | no |  |
+| `platelet config` | Every setting: hotkeys, theme, accent, text size, counts, notes folder. | `platelet config` | no |  |
+| `platelet set <setting> <value…>` | Changes a setting, as the Settings window does: `hotkey cmd+alt+b`, `delete-hotkey cmd+shift+backspace`, `theme system\|light\|dark`, `accent garnet\|iris`, `text-size small\|default\|large\|x-large`, `counts on\|off` (the status line's line:column and word count), `notes-folder <folder>\|default`. | `platelet set text-size large` | no |  |

@@ -1,7 +1,8 @@
 /// Platelet's look: the only place colours, type and sizes are chosen, so the Blood app looks as the
 /// Rust one does, and both as Rycast does. The palettes are Rycast's default themes exactly
 /// (`ryanmiville/rycast` `crates/rycast-ui/src/theme.rs`, `Palette::base`): neutral translucent
-/// surfaces and macOS's greys, with iris as the accent. Kept in step by hand.
+/// surfaces and macOS's greys, with a red of our own, garnet,
+/// as the accent unless the person picks Rycast's iris ([[Accent]]). Kept in step by hand.
 namespace look
 
 @derive(Copy)
@@ -30,6 +31,7 @@ pub struct Palette {
     /// Links, bullets, task boxes and the Normal-mode cursor.
     pub accent: ui.Color
     pub focus: ui.Color
+    /// Delete, Replace mode and errors: orange beside a red accent, which red would blend into.
     pub danger: ui.Color
     pub green: ui.Color
     pub orange: ui.Color
@@ -125,21 +127,32 @@ priv fn veil(alpha: f32, page: ui.Color, text: ui.Color) -> ui.Color {
     ui.Color { r: ink, g: ink, b: ink, a: 1.0 - through }
 }
 
+/// The accents a person can pick.
+@derive(Copy, Eq, Show)
+pub enum Accent {
+    /// Iris turned red: the same lightness and chroma (OKLCH), so it sits on the page as gently.
+    Garnet
+    /// Rycast's.
+    Iris
+}
+
+priv fn Accent.rgb(a: Accent) -> u32 { match a { .Garnet => 0xc2464a, .Iris => 0x5e6ad2 } }
+
 /// `0xrrggbb` at `alpha` of 255.
 priv fn hex(rgb: u32, alpha: u32) -> ui.Color { ui.Color.from_rgb(rgb, alpha.to_f32() / 255.0) }
 
-pub fn palette(dark: bool) -> Palette {
-    let p = if dark { at_night() } else { by_day() }
+pub fn palette(dark: bool, accent: Accent) -> Palette {
+    let p = if dark { at_night(accent) } else { by_day(accent) }
     p.on(p.under)
 }
 
-priv fn at_night() -> Palette {
+priv fn at_night(accent: Accent) -> Palette {
     let washes = Washes {
         border: hex(0xffffff, 0x24)
         separator: hex(0xffffff, 0x14)
-        selection: hex(0x5e6ad2, 0x2e)
+        selection: hex(accent.rgb(), 0x2e)
         control: hex(0xffffff, 0x1c)
-        focus: hex(0x5e6ad2, 0xb3)
+        focus: hex(accent.rgb(), 0xb3)
         window_dot: hex(0xffffff, 0x2e)
     }
     let (page, text) = (hex(0x0d0d0f, 0xff), hex(0xececee, 0xff))
@@ -158,9 +171,9 @@ priv fn at_night() -> Palette {
         selection: washes.selection
         selection_text: hex(0xffffff, 0xff)
         control: washes.control
-        accent: hex(0x5e6ad2, 0xff)
+        accent: hex(accent.rgb(), 0xff)
         focus: washes.focus
-        danger: hex(0xff6961, 0xff)
+        danger: match accent { .Garnet => hex(0xf0954a, 0xff), .Iris => hex(0xff6961, 0xff) }
         green: hex(0x4ac06c, 0xff)
         orange: hex(0xfa8927, 0xff)
         purple: hex(0xb180fc, 0xff)
@@ -183,13 +196,13 @@ priv fn at_night() -> Palette {
     }
 }
 
-priv fn by_day() -> Palette {
+priv fn by_day(accent: Accent) -> Palette {
     let washes = Washes {
         border: hex(0x000000, 0x1f)
         separator: hex(0x000000, 0x0f)
-        selection: hex(0x5e6ad2, 0x1a)
+        selection: hex(accent.rgb(), 0x1a)
         control: hex(0x000000, 0x0f)
-        focus: hex(0x5e6ad2, 0x99)
+        focus: hex(accent.rgb(), 0x99)
         window_dot: hex(0x000000, 0x26)
     }
     let (page, text) = (hex(0xf7f7f8, 0xff), hex(0x1d1d1f, 0xff))
@@ -208,9 +221,9 @@ priv fn by_day() -> Palette {
         selection: washes.selection
         selection_text: hex(0x1d1d1f, 0xff)
         control: washes.control
-        accent: hex(0x5e6ad2, 0xff)
+        accent: hex(accent.rgb(), 0xff)
         focus: washes.focus
-        danger: hex(0xd70015, 0xff)
+        danger: match accent { .Garnet => hex(0xb85a0c, 0xff), .Iris => hex(0xd70015, 0xff) }
         green: hex(0x20a04e, 0xff)
         orange: hex(0xd76900, 0xff)
         purple: hex(0x9260da, 0xff)

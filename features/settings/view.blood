@@ -101,12 +101,15 @@ priv fn appearance(mut out: Vec<look.Block<Event>>, prefs: notes.Prefs) {
     for (to, label) in [(notes.Appearance.System, "System"), (notes.Appearance.Light, "Light"), (notes.Appearance.Dark, "Dark")] {
         themes.push(.{ label: label.clone(), on: prefs.appearance == to, press: .Change { setting: .Theme(to) } })
     }
+    let accents: Vec<look.Segment<Event>> = []
+    for to in notes.ACCENTS { accents.push(.{ label: to.label(), on: prefs.accent == to, press: .Change { setting: .Accent(to) } }) }
     let sizes: Vec<look.Segment<Event>> = []
     for to in notes.TEXT_SIZES { sizes.push(.{ label: to.label(), on: prefs.text_size == to, press: .Change { setting: .TextSize(to) } }) }
     let counts: Vec<look.Segment<Event>> = []
     for (to, label) in [(true, "Show"), (false, "Hide")] { counts.push(.{ label: label.clone(), on: prefs.counts == to, press: .Change { setting: .Counts(to) } }) }
     out.push(.Section { title: .None, rows: [
         .{ title: "Appearance", subtitle: "Rycast Light or Rycast Dark, or whichever the system shows.", controls: [.Segments { items: themes }] }
+        .{ title: "Accent", subtitle: "Links, bullets, task boxes and the picked row.", controls: [.Segments { items: accents }] }
         .{ title: "Text size", subtitle: "How large notes are drawn.", controls: [.Segments { items: sizes }] }
         .{ title: "Position and word count", subtitle: "Line, column and words, beside the Vim mode.", controls: [.Segments { items: counts }] }
     ] })
