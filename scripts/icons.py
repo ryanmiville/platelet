@@ -68,7 +68,8 @@ font.setupGlyf(glyphs)
 font.setupHorizontalMetrics({n: (EM, getattr(g, "xMin", 0)) for n, g in glyphs.items()})
 font.setupHorizontalHeader(ascent=EM, descent=0)
 font.setupNameTable({"familyName": "rymi icons", "styleName": "Regular"})
-font.setupOS2(sTypoAscender=EM, sTypoDescender=0, usWinAscent=EM, usWinDescent=0)
+# Family class 12, symbols: a Mac doesn't thicken those as it does letters.
+font.setupOS2(sTypoAscender=EM, sTypoDescender=0, usWinAscent=EM, usWinDescent=0, sFamilyClass=12 << 8)
 font.setupPost()
 font.save(ROOT / "assets/fonts/rymi-icons.ttf")
 

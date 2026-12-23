@@ -76,7 +76,7 @@ by its alpha and leaves its colour at the surface's own opacity.
      pthread_mutex_t            pso_mu;
      bool                       pso_mu_init;
      dispatch_queue_t           shader_reload_q;
-@@ -4735,6 +4736,7 @@ static bool build_pipeline(UiMetalPipelines *p, UiPipeline pass, char *diag, siz
+@@ -4739,6 +4740,7 @@ static bool build_pipeline(UiMetalPipelines *p, UiPipeline pass, char *diag, siz
          [PIPE_IMAGE]  = { @"image_vs", @"image_fs" },
          [PIPE_BLUR]   = { @"vs_fullscreen", @"fs_blur" },
          [PIPE_FROST]  = { @"vs_frosted", @"fs_frosted" },
@@ -84,7 +84,7 @@ by its alpha and leaves its colour at the surface's own opacity.
      };
      MTLRenderPipelineDescriptor *pd = [MTLRenderPipelineDescriptor new];
      pd.vertexFunction = [p->library newFunctionWithName:names[pass][0]];
-@@ -4748,11 +4750,13 @@ static bool build_pipeline(UiMetalPipelines *p, UiPipeline pass, char *diag, siz
+@@ -4752,11 +4754,13 @@ static bool build_pipeline(UiMetalPipelines *p, UiPipeline pass, char *diag, siz
      color.pixelFormat = MTLPixelFormatBGRA8Unorm_sRGB;
      if (pass != PIPE_BLUR) {
          // Premultiplied source-over except for the dual-source mask of vibrancy
@@ -102,7 +102,7 @@ by its alpha and leaves its colour at the surface's own opacity.
          color.destinationRGBBlendFactor = dst;
          color.destinationAlphaBlendFactor = dst;
      }
-@@ -4786,7 +4790,7 @@ static bool open_ui_pipelines(UiMetal *m, char *diag, size_t cap) {
+@@ -4790,7 +4794,7 @@ static bool open_ui_pipelines(UiMetal *m, char *diag, size_t cap) {
      return p->library && build_pipeline(p, PIPE_QUAD, diag, cap);
  }
  
@@ -111,7 +111,7 @@ by its alpha and leaves its colour at the surface's own opacity.
  static bool build_ui_pipelines(id<MTLDevice> dev, const char *src, size_t len,
                                 UiMetalPipelines *out, char *diag, size_t cap) {
      out->library = source_library(dev, src, len, diag, cap);
-@@ -4797,7 +4801,13 @@ static bool build_ui_pipelines(id<MTLDevice> dev, const char *src, size_t len,
+@@ -4801,7 +4805,13 @@ static bool build_ui_pipelines(id<MTLDevice> dev, const char *src, size_t len,
      return true;
  }
  
@@ -125,7 +125,7 @@ by its alpha and leaves its colour at the surface's own opacity.
      const bool needed[PIPE_COUNT] = {
          [PIPE_TRI] = f->base_t_count || f->ov_t_count,
          [PIPE_GLYPH] = f->base_g_count || f->ov_g_count,
-@@ -4807,6 +4817,7 @@ static bool frame_pipelines(UiMetal *m, const UiLastFrame *f, bool frost, UiMeta
+@@ -4811,6 +4821,7 @@ static bool frame_pipelines(UiMetal *m, const UiLastFrame *f, bool frost, UiMeta
          [PIPE_IMAGE] = f->base_i_count || f->ov_i_count,
          [PIPE_BLUR] = frost,
          [PIPE_FROST] = frost,
@@ -133,7 +133,7 @@ by its alpha and leaves its colour at the surface's own opacity.
      };
      pthread_mutex_lock(&m->pso_mu);
      *out = m->pipelines;
-@@ -4996,6 +5007,14 @@ static inline uint32_t quad_material_slot(uint32_t kind) {
+@@ -5000,6 +5011,14 @@ static inline uint32_t quad_material_slot(uint32_t kind) {
      return 0u;
  }
  
@@ -148,7 +148,7 @@ by its alpha and leaves its colour at the surface's own opacity.
  static void draw_quads_range(
      id<MTLRenderCommandEncoder> enc,
      const QuadInst *quads,
-@@ -5003,6 +5022,7 @@ static void draw_quads_range(
+@@ -5007,6 +5026,7 @@ static void draw_quads_range(
      id<MTLBuffer> clip_buf,
      const FrameUniforms *u,
      id<MTLRenderPipelineState> default_pso,
@@ -156,7 +156,7 @@ by its alpha and leaves its colour at the surface's own opacity.
      const UiMaterialPipelines *mats,
      uint32_t start,
      uint32_t count
-@@ -5013,28 +5033,23 @@ static void draw_quads_range(
+@@ -5017,28 +5037,23 @@ static void draw_quads_range(
      [enc setFragmentBuffer:quad_buf offset:0 atIndex:0];
      [enc setFragmentBytes:u length:sizeof(*u) atIndex:1];
      [enc setFragmentBuffer:clip_buf offset:0 atIndex:2];
@@ -190,7 +190,7 @@ by its alpha and leaves its colour at the surface's own opacity.
          [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:6 instanceCount:run_end - run_start baseInstance:run_start];
          run_start = run_end;
      }
-@@ -5441,7 +5456,7 @@ static void draw_layer(
+@@ -5445,7 +5460,7 @@ static void draw_layer(
      const ImageInst *idst = slot->images.items;
      const StrokeInst *sdst = slot->strokes.items;
      if (max_band == 0u) {
@@ -199,7 +199,7 @@ by its alpha and leaves its colour at the surface's own opacity.
          draw_tris(m, psos->state[PIPE_TRI], enc, ri, t_start, t_count, u);
          draw_images(m, psos->state[PIPE_IMAGE], enc, slot->images.buffer, idst, i_start, i_count, slot->clips.buffer, u);
          draw_strokes(m, psos->state[PIPE_STROKE], enc, ri, s_start, s_count, u);
-@@ -5457,7 +5472,7 @@ static void draw_layer(
+@@ -5461,7 +5476,7 @@ static void draw_layer(
          if (qi < qe) {
              uint32_t q_end = ui_quad_band_end(qdst, qi, qe, b);
              if (q_end > qi) {

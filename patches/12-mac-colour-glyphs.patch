@@ -21,7 +21,7 @@ font into the icon atlas, and them from it in their place among the other glyphs
  } AtlasEntry;
  
  typedef struct {
-@@ -1951,6 +1953,7 @@ static const AtlasEntry *glyph_fallback(UiMetal *m) {
+@@ -1955,6 +1957,7 @@ static const AtlasEntry *glyph_fallback(UiMetal *m) {
  static id<MTLTexture> glyph_texture(UiMetal *m, uint16_t texture) {
      if (texture == 0) return m->atlas_tex;
      if (texture == GLYPH_FALLBACK) return m->glyph_fallback_tex;
@@ -29,7 +29,7 @@ font into the icon atlas, and them from it in their place among the other glyphs
      return m->large_glyph_tex[texture - 1];
  }
  
-@@ -1993,15 +1996,19 @@ static bool grow_glyphs(UiMetal *m, InstanceBuffer *b) {
+@@ -1997,15 +2000,19 @@ static bool grow_glyphs(UiMetal *m, InstanceBuffer *b) {
  
  // Preserve painter order across small/large glyphs and overlays; only adjacent texture runs
  // coalesce. The per-ring selectors also survive screenshot replays of the last submitted frame.
@@ -50,7 +50,7 @@ font into the icon atlas, and them from it in their place among the other glyphs
          start = next;
      }
  }
-@@ -3099,6 +3106,82 @@ static bool try_emit_fast_single_line(
+@@ -3103,6 +3110,82 @@ static bool try_emit_fast_single_line(
      return false;
  }
  
@@ -133,7 +133,7 @@ font into the icon atlas, and them from it in their place among the other glyphs
  static bool emit_ct_line_glyphs(
      UiMetal *m,
      CTLineRef line,
-@@ -3132,6 +3215,7 @@ static bool emit_ct_line_glyphs(
+@@ -3136,6 +3219,7 @@ static bool emit_ct_line_glyphs(
          if (!rf) continue;
          uint32_t font_id = font_id_for_ctfont(m, rf);
          bool single_bin = CTFontGetSize(rf) * sc > GLYPH_SINGLE_BIN_PX;
@@ -141,7 +141,7 @@ font into the icon atlas, and them from it in their place among the other glyphs
  
          // Long runs use the same fixed scratch as short labels. Count actual
          // rasterized glyphs, not UTF-8 bytes, when growing the destination.
-@@ -3147,8 +3231,11 @@ static bool emit_ct_line_glyphs(
+@@ -3151,8 +3235,11 @@ static bool emit_ct_line_glyphs(
              }
              float gx_px = (origin_x_pt + (float)pbuf[j].x) * sc;
              float gy_px = (baseline_y_pt - (float)pbuf[j].y) * sc;
@@ -155,7 +155,7 @@ font into the icon atlas, and them from it in their place among the other glyphs
                  if (owned_rf) CFRelease(owned_rf);
                  return false;
              }
-@@ -3643,7 +3730,10 @@ static bool shape_runs_to_glyphs(
+@@ -3647,7 +3734,10 @@ static bool shape_runs_to_glyphs(
                  continue;
              }
              uint32_t final_clip = base_slot | feather_bits | (pol << 30);
@@ -167,7 +167,7 @@ font into the icon atlas, and them from it in their place among the other glyphs
          }
      }
      if (cur_font) CFRelease(cur_font);
-@@ -4711,7 +4801,8 @@ static bool frame_pipelines(UiMetal *m, const UiLastFrame *f, bool frost, UiMeta
+@@ -4715,7 +4805,8 @@ static bool frame_pipelines(UiMetal *m, const UiLastFrame *f, bool frost, UiMeta
      const bool needed[PIPE_COUNT] = {
          [PIPE_TRI] = f->base_t_count || f->ov_t_count,
          [PIPE_GLYPH] = f->base_g_count || f->ov_g_count,
@@ -177,7 +177,7 @@ font into the icon atlas, and them from it in their place among the other glyphs
          [PIPE_STROKE] = f->base_s_count || f->ov_s_count,
          [PIPE_IMAGE] = f->base_i_count || f->ov_i_count,
          [PIPE_BLUR] = frost,
-@@ -5311,6 +5402,7 @@ static void draw_icons_range(
+@@ -5315,6 +5406,7 @@ static void draw_icons_range(
  static void draw_glyphs_range(
      UiMetal *m,
      id<MTLRenderPipelineState> glyph_pso,
@@ -185,7 +185,7 @@ font into the icon atlas, and them from it in their place among the other glyphs
      id<MTLRenderCommandEncoder> enc,
      uint32_t ri,
      uint32_t start,
-@@ -5323,7 +5415,7 @@ static void draw_glyphs_range(
+@@ -5327,7 +5419,7 @@ static void draw_glyphs_range(
      [enc setVertexBytes:u length:sizeof(*u) atIndex:1];
      [enc setFragmentBytes:u length:sizeof(*u) atIndex:1];
      [enc setFragmentBuffer:m->slots[ri].clips.buffer offset:0 atIndex:2];
@@ -194,7 +194,7 @@ font into the icon atlas, and them from it in their place among the other glyphs
  }
  
  static void draw_layer(
-@@ -5354,7 +5446,7 @@ static void draw_layer(
+@@ -5358,7 +5450,7 @@ static void draw_layer(
          draw_images(m, psos->state[PIPE_IMAGE], enc, slot->images.buffer, idst, i_start, i_count, slot->clips.buffer, u);
          draw_strokes(m, psos->state[PIPE_STROKE], enc, ri, s_start, s_count, u);
          draw_icons_range(m, psos->state[PIPE_ICON], enc, ri, ic_start, ic_count, u);
@@ -203,7 +203,7 @@ font into the icon atlas, and them from it in their place among the other glyphs
          return;
      }
      uint32_t qi = q_start, qe = q_start + q_count;
-@@ -5394,7 +5486,7 @@ static void draw_layer(
+@@ -5398,7 +5490,7 @@ static void draw_layer(
              draw_icons_range(m, psos->state[PIPE_ICON], enc, ri, bands->icons.start[b], bands->icons.count[b], u);
          }
          if (bands->glyphs.count[b] > 0u) {
