@@ -17,12 +17,12 @@ seen() { say "$1: window $("$drive" window 'Rymi Blood'), frontmost $("$drive" f
 shot() { screencapture -x "$out/$1.png" || say "no picture of $1"; seen "$1"; }
 
 osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true' || say "can't set dark mode"
-open -a TextEdit; sleep 3
-osascript -e 'tell application "TextEdit" to make new document with properties {text:"Behind the panel"}' || true
-osascript -e 'tell application "TextEdit" to set bounds of window 1 to {60, 60, 900, 760}' || true
+seq -f 'Line %g behind the panel, to see through its edges and corners.' 60 > /tmp/behind.txt
+open -a TextEdit /tmp/behind.txt; sleep 4
 
 open "$app"; sleep 4
 shot 1-launched
+say "kind of app (UIElement: no Dock icon): $(lsappinfo info -only ApplicationType "Rymi Blood")"
 "$drive" key 11 cmd,alt; sleep 1.5
 shot 2-hotkey
 "$drive" key 5; "$drive" key 5; "$drive" key 31; sleep 0.3
@@ -54,7 +54,9 @@ sleep 2; shot 9-light
 shot 10-hidden
 "$drive" key 11 cmd,alt; sleep 1
 shot 11-again
+"$drive" key 40 cmd; sleep 0.7; shot 11b-palette; "$drive" key 53
 "$exe" settings; sleep 2; shot 12-settings
+say "kind of app with Settings open: $(lsappinfo info -only ApplicationType "Rymi Blood")"
 "$drive" key 13 cmd; sleep 1; shot 12b-settings-closed
 "$exe" hide; sleep 1; shot 13-hidden-after-settings
 "$drive" key 11 cmd,alt; sleep 1; shot 13b-summoned-after-settings
