@@ -32,7 +32,8 @@ shot 3-typed
 
 read -r x y w h < <("$drive" window 'Rymi Blood')
 if [ "$x" != none ]; then
-  "$drive" move $((x + w / 2)) $((y + 20)); sleep 0.5
+  for step in 40 30 20; do "$drive" move $((x + w / 2 + step)) $((y + step)); sleep 0.2; done
+  sleep 0.5
   shot 4-hover
   "$drive" drag $((x + w / 2)) $((y + 20)) $((x + w / 2 - 150)) $((y + 60)); sleep 1
   shot 5-dragged
