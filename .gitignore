@@ -1,4 +1,4 @@
-.blood/
-/out/
-*.tmp
-/pkg/
+/target
+/captures
+.DS_Store
+node_modules/

@@ -1,5 +1,0 @@
-Package {
-    name: "page"
-    deps: [Dep { name: "notes" }]
-    test_deps: [Dep { name: "verify" }]
-}

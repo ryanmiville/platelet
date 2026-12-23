@@ -1,9 +1,0 @@
-Package {
-    name: "switcher"
-    deps: [
-        Dep { name: "ui", allow_ffi: true }
-        Dep { name: "look", allow_ffi: true }
-        Dep { name: "notes", allow_ffi: true }
-        Dep { name: "page" }
-    ]
-}

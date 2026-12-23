@@ -1,7 +1,0 @@
-Package {
-    name: "notes"
-    deps: [
-        Dep { name: "diff", allow_ffi: true }
-    ]
-    test_deps: [Dep { name: "verify" }]
-}

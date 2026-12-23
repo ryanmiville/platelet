@@ -1,41 +1,34 @@
 #!/usr/bin/env bash
-# The verify loop: one incremental build, then every scene drawn headless at once.
-#   scripts/look.sh                    # all scenes (SCENES in app/scenes.blood)
-#   scripts/look.sh insert switcher    # just these
-#   scripts/look.sh note -- --keys "3jV" --focus   # extra flags for each run
-# PNGs land in $LOOK_DIR (default /tmp/rymi-blood-look). Each scene starts from a fresh scratch
-# folder (the welcome note), so your own notes are never touched and every look is the same.
+# The verify loop: one incremental build, then every scene rendered headless at once.
+#   scripts/look.sh                    # all scenes
+#   scripts/look.sh edit switcher      # just these
+#   scripts/look.sh edit -- --script s.json --settle 1   # extra Rune flags for each run
+# PNGs land in $LOOK_DIR (default /tmp/rymi-look). Each scene starts from a fresh scratch
+# RYMI_HOME (the welcome note), so your own notes are never touched and every look is the same.
 set -euo pipefail
-cd "$(dirname "$0")/.."
 # The scenes type built-in Vim keys: your own mappings stay out of them.
 export RUNE_VIM_CONFIG=/dev/null
-out=${LOOK_DIR:-/tmp/rymi-blood-look}
+cd "$(dirname "$0")/.."
+out=${LOOK_DIR:-/tmp/rymi-look}
 scenes=() extra=()
 while (($#)); do
   if [[ $1 == -- ]]; then shift; extra=("$@"); break; fi
   scenes+=("$1"); shift
 done
-if ! ((${#scenes[@]})); then
-  while read -r scene; do scenes+=("$scene"); done < <(sed -n '/^priv const SCENES/,/\]$/p' app/scenes.blood | grep -o '"[a-z-]*"' | tr -d '"')
-fi
-
+((${#scenes[@]})) || scenes=(note task insert visual switcher light)
+start=$(date +%s%N)
+cargo build -q -p rymi-desktop
+built=$(date +%s%N)
 mkdir -p "$out"
-scripts/deps.sh
-start=$SECONDS
-blood build app --dev -o "$out/.rymi-blood"
-built=$SECONDS
-
-draw() {
-  local home log="$out/$1.log"
-  home=$(mktemp -d)
-  rm -f "$out/$1.png"
-  if RYMI_BLOOD_HOME="$home" "$out/.rymi-blood" --snap "$out/$1.png" --scene "$1" ${extra[@]+"${extra[@]}"} >"$log" 2>&1; then
-    echo "$out/$1.png"
-  else
-    echo "$1 failed:"; tail -5 "$log"
-  fi
-  rm -rf "$home"
-}
-for scene in "${scenes[@]}"; do draw "$scene" & done
+for s in "${scenes[@]}"; do
+  (
+    home="$out/.home-$s"
+    rm -rf "$home"
+    RYMI_HOME="$home" target/debug/rymi --snap "$out/$s.png" --scene "$s" ${extra[@]+"${extra[@]}"} 2>"$out/$s.log" \
+      && printf '%-9s %s  %s\n' "$s" "$out/$s.png" "$(grep -o 'first frame [0-9.]* ms' "$out/$s.log")" \
+      || { echo "$s failed:"; tail -5 "$out/$s.log"; }
+  ) &
+done
 wait
-echo "build $((built - start)) s, ${#scenes[@]} scenes $((SECONDS - built)) s"
+end=$(date +%s%N)
+echo "build $(((built - start) / 1000000)) ms, render $(((end - built) / 1000000)) ms"

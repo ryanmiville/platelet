@@ -1,9 +1,11 @@
-name: Release Blood
+name: Release
 
-# Manual only: builds `Rymi Blood.app` on Apple Silicon, publishes it as a GitHub release of this
-# repository and puts its cask in ryanmiville/homebrew-tap (scripts/release.sh). The tap push needs
-# the RYMI_TAP_TOKEN secret (Contents read/write on the tap); without it the release is still
-# published and the tap is updated by hand.
+# Manual only: builds rymi.app on Apple Silicon, publishes it as a GitHub release of this
+# repository and points ryanmiville/homebrew-tap's Casks/rymi.rb at it (scripts/release.sh).
+# Run it from the Actions tab or with `gh workflow run release.yml`. Same as Rycast's.
+# The tap push needs the RYMI_TAP_TOKEN secret (a fine-grained token with Contents read/write
+# on ryanmiville/homebrew-tap; Rycast's RYCAST_TAP_TOKEN value works); without it the release
+# is still published and the tap is updated by hand.
 on:
   workflow_dispatch:
 
@@ -11,19 +13,25 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-blood
+  group: release
   cancel-in-progress: false
 
 jobs:
   release:
-    if: github.ref == 'refs/heads/rymi-blood'
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: ./.github/mac/blood
+      - name: Rust toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Build, publish and update the tap
         env:
           GH_TOKEN: ${{ github.token }}

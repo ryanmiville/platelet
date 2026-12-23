@@ -1,5 +1,0 @@
-Package {
-    name: "docs"
-    entry: "docs.main"
-    deps: [Dep { name: "control", allow_ffi: true }]
-}

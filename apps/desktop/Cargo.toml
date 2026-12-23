@@ -1,0 +1,39 @@
+[package]
+name = "rymi-desktop"
+version = "0.0.1"
+description = "rymi: the notes window (shared library plus the thin `rymi` binary, app and CLI in one)"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "rymi_desktop"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rymi"
+path = "src/main.rs"
+
+[features]
+# Keycaps and pointer ripples drawn over headless `--video` recordings (the demo).
+keys-overlay = ["rune/keys-overlay"]
+# Live Rust patching under `rune dev` (scripts/dev.sh).
+hot = ["rune/hot"]
+
+[dependencies]
+# `tooling`: release builds keep Rune's headless flags (`--snap`, `--script`, `--video`).
+# `native-file-dialog`: Change Notes Folder and Add Image open the system's panel.
+rune = { workspace = true, features = ["native-file-dialog", "tooling"] }
+rune-vim.workspace = true
+rymi-control = { path = "../../crates/rymi-control" }
+rymi-feature-confirm = { path = "../../features/confirm" }
+rymi-feature-editor = { path = "../../features/editor" }
+rymi-feature-palette = { path = "../../features/palette" }
+rymi-feature-settings = { path = "../../features/settings" }
+rymi-feature-switcher = { path = "../../features/switcher" }
+rymi-notes = { path = "../../crates/rymi-notes" }
+rymi-platform = { path = "../../crates/rymi-platform" }
+rymi-ui = { path = "../../crates/rymi-ui" }
+
+[lints]
+workspace = true

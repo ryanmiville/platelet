@@ -1,7 +1,0 @@
-/// All the app stands on. Its functions name this one bundle; the features and libs below it each
-/// name only what they touch.
-namespace app
-
-pub bundle Ground = {
-    page.Type.Even, vim.Clipboard.None, Desk.Quiet, std.sys.Host, std.Log.Null
-}

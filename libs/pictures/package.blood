@@ -1,8 +1,0 @@
-Package {
-    name: "pictures"
-    deps: [
-        Dep { name: "image" }
-        Dep { name: "svg" }
-    ]
-    test_deps: [Dep { name: "verify" }]
-}

@@ -3,15 +3,16 @@
 # display (demo/record.sh does all of that). It types each command as a person would, runs it,
 # and presses keys in the window with xdotool. On Linux ⌘ is Ctrl.
 set -u
-export RYMI_BLOOD_HOME=${RYMI_BLOOD_HOME:-$(mktemp -d)}
+RYMI=${RYMI:-rymi}
+export RYMI_HOME=${RYMI_HOME:-$(mktemp -d)}
 
 say() { printf '\n\033[38;2;94;106;210m# %s\033[0m\n' "$*"; sleep 1.2; }
 run() {
   printf '\033[1m$\033[0m '
-  local line="rymi-blood $*"
+  local line="rymi $*"
   for ((i = 0; i < ${#line}; i++)); do printf '%s' "${line:i:1}"; sleep 0.025; done
   printf '\n'
-  rymi-blood "$@"
+  "$RYMI" "$@"
   sleep 1.4
 }
 win() { xdotool search --sync --name "^rymi$" | head -1; }
@@ -21,13 +22,13 @@ typ() { printf '  \033[2mtype: %s\033[0m\n' "$1"; xdotool type --delay "${2:-70}
 
 clear
 xdotool mousemove 1279 719
-say "rymi: quick Markdown notes in a popup. Everything is a command."
-run status
-sleep 1.5
+say "rymi: quick Markdown notes in a popup. The window toggles; everything is a command."
+run toggle
+sleep 2.5
 say "The note renders as you write: only the cursor's line shows its Markdown"
 focus
 sleep 2
-say "Vim motions move the cursor; each line shows its source as you reach it"
+say "Vim motions (rune-vim) move the cursor; each line shows its source as you reach it"
 key j j j j w w
 say "ciw changes a word; the badge shows the mode, the pill shows pending keys"
 typ "ciw" 250
@@ -85,12 +86,15 @@ sleep 1.5
 run theme dark
 run --json status
 
-say "Esc hides the window; 'rymi-blood toggle' (or the hotkey, Opt+Cmd+B, on a Mac) brings it back"
+say "Esc hides the window; the global hotkey (Super+Alt+N, Opt+Cmd+N on macOS) or 'rymi toggle' brings it back"
 focus
 key Escape
 sleep 1
+key super+alt+n
+sleep 1.5
+run hide
 run toggle
 sleep 1
 say "Notes are plain .md files"
-ls -1 "$RYMI_BLOOD_HOME/notes"
+ls -1 "$RYMI_HOME/notes"
 sleep 4

@@ -1,140 +1,73 @@
-# rymi, in Blood
+# rymi (`rymi-notes`)
 
-rymi is quick Markdown notes in a floating window you toggle with a hotkey: the notes half of
-[Rycast](https://github.com/ryanmiville/rycast) (a Raycast alternative), a separate app that looks
-and behaves like part of the same family. Notes are edited with Vim motions in a live preview
-(rendered Markdown, the cursor's line as source, like Obsidian).
-
-It is written in [Blood](https://github.com/anomalyco/blood). The Rust app it came from (`git show 0bb9126`)
-is the reference: **a person should notice no difference**, unless something is better or faster. Read
-its code when a behaviour is in doubt, and cite the file where ours follows it for a reason that isn't
-plain. Both install side by side, so nothing here may touch what is the Rust app's (its name, data
-folder, socket, hotkey): the names are `control.PROGRAM`, `notes.HOME_ENV` and `notes.DEFAULT_HOTKEY`.
+`ryanmiville/rymi-notes` is **rymi**: quick Markdown notes in a floating window you toggle with a
+hotkey, written in Rust on the [Rune](https://github.com/anomalyco/rune) GUI library. It is the
+notes half of [Rycast](https://github.com/ryanmiville/rycast) (a Raycast alternative): a separate
+app that looks and behaves like part of the same family. Notes are edited with Vim motions in a live preview (rendered
+Markdown, the cursor's line as source, like Obsidian) ([`rune-vim`](https://github.com/ryanmiville/rune-vim)). The
+repository's shape follows Rycast's (and through it `anomalyco/opencode-rune`).
 
 ## Layout (Progressive Disclosure)
 
 Start at the top and go deeper only when a change needs it. [`ARCHITECTURE.md`](ARCHITECTURE.md)
-has the package inventory, the dependency graph and "Where new code goes".
+has the crate inventory, the dependency graph and "Which file do I touch?".
 
-- **`features/`**: every user-facing piece, one package each: anything with UI is a feature. Its state
-  machine and its view live here; features never depend on each other, and say what they want of the
-  app as `Effect`s.
-- **`libs/`**: the engines, and the look. `notes`, `vim`, `page`, `diagram`, `code`, `pictures` and
-  `control` never reach the UI toolkit. `look` is the design system on it.
-- **`app/`**: the `rymi-blood` binary (app and CLI in one) and its wiring only.
-- **`pkg/`** is Blood's own packages, staged and patched by `scripts/deps.sh`. Gitignored: change
-  [`patches/`](ARCHITECTURE.md#7-patches-to-blood), never `pkg/`.
+- **`features/`**: every user-facing piece, one crate each (`rymi-feature-*`): anything with UI
+  is a feature. Its state machine, its view and its logic live here; features never depend on
+  each other, and reach the app through an object-safe `*Host` trait.
+- **`crates/`**: the engines, headless where they can be. `rymi-notes` (the notes folder, titles,
+  search, Markdown edits), `rymi-control` (the protocol, socket and the `rymi` CLI), `rymi-platform`
+  (paths and the clock: the only place that reads the environment) never reach Rune. `rymi-ui` is
+  the design system on Rune: Rycast's palettes, type, metrics, icons and widgets.
+- **`apps/desktop`** (`rymi-desktop`): the `rymi` binary (app and CLI in one) and its thin wiring:
+  `control/` answers commands, `shell/` owns the window, layout, keys and shared note operations,
+  `surfaces/` holds one thin adapter per feature. Root files are wiring only.
 
-`libs/vim` is to become a library of its own (blood-vim): it may depend on nothing of rymi's.
+No script plugins: Rycast's Psychoscript layer is left out on purpose.
 
-## Checks: engines yes, UI no
+## No tests
 
-The Rust repository has no tests at all ("Application code is truth, tests are a poor replica"). Here
-the engines have some, because an engine is ported from one that is right, and the truth can be
-written down: what Neovim answers, what the Rust app answers, and what must hold for any input.
-
-- In `libs/` only, next to the code (`*_tests.blood`). Prefer a `verify.property` over any input to a
-  list of examples, and a contract (`requires`, `ensures`) to a comment about what a caller must do.
-  Contracts are checked wherever the code runs, the shipped app too: keep them cheap.
-- No tests of features or the app, no mocks, no golden pictures. Verify those by looking
-  (`scripts/look.sh`), running it live (`scripts/dev.sh`) or driving it with `rymi-blood <command>`.
-  Scenes (`app/scenes.blood`) are for looking at the app, not assertions.
-- `blood test` runs them all; `blood test libs/vim -k undo` some.
+Application code only (Rycast's rule, from opencode-rune: "Application code is truth, tests are a
+poor replica"): no unit tests, `#[test]`, `#[cfg(test)]`, `tests/` folders, mocks, golden or
+snapshot files, or CI test steps. Verify a change by looking at it (`scripts/look.sh`), running it live
+(`scripts/dev.sh`), or driving it with `rymi <command>`. Scenes
+(`apps/desktop/src/shell/window.rs`) are for looking at the app, not assertions.
 
 ## 100% agent-drivable
 
-Every capability is a `rymi-blood <command>` (see [`docs/cli.md`](docs/cli.md)), over the same core the
+Every capability is a `rymi <command>` (see [`docs/cli.md`](docs/cli.md)), over the same core the
 UI calls:
 
-- **One table:** a new action is a `Command` variant in `libs/control/proto.blood`, a row in
-  `table.blood` (usage, summary, an example that must parse back), a parse arm in `parse.blood`, and an
-  answer. Then `scripts/docs.sh` regenerates `docs/cli.md`.
+- **One table:** a new action is a `Command` variant in `crates/rymi-control/src/proto.rs`, its
+  `name` and a row in `table.rs` (usage, summary, an example that must parse back), a parse arm in
+  `cli.rs`, and an answer. Then `cargo run -p rymi-control -- --write` regenerates `docs/cli.md`.
 - **One implementation:** a command about the notes themselves is answered by
-  `libs/control/exec.blood` on `libs/notes`: by the CLI in its own process when the app is closed, and
-  by the running app (`App.exec` in `app/commands.blood`). A command about the window is answered in
-  `App.answer` by calling the same function the key or button calls. Never a second implementation
-  for the CLI.
+  `crates/rymi-control/src/exec.rs` on `rymi-notes`: by the CLI in-process when the app is closed,
+  and by the running app (`apps/desktop/src/shell/notes.rs::exec`) before it redraws. A command
+  about the window is answered in `apps/desktop/src/control/mod.rs` by calling the same function
+  the key or button calls. Never a second implementation for the CLI.
 - **In the palette:** an action a person would look for is also an `Action` in `features/palette`
-  (its row in `actions.blood`), run in `app/panels.blood` with that same function.
-- **For agents (MCP):** `rymi-blood mcp` is how agents use rymi; the CLI is how we drive it. Each table
-  row says whether agents may run it (`Agents`: `Read`, `Act` or `No`); the tools in `mcp.blood` cover
-  exactly the `Read` and `Act` rows (`scripts/docs.sh --check` fails otherwise). Agents edit notes,
-  never the window: no tool may switch the note, move the cursor or show anything.
-- The protocol and the words are the Rust app's, so scripts work with both. Breaking a `Command` or
-  `Reply` bumps `control.VERSION`.
-- Drive the live app: `rymi-blood toggle`, `rymi-blood new --title Ideas "# Ideas"`,
-  `rymi-blood keys "Gohello<Esc>"`, `rymi-blood browse ideas`, `rymi-blood --json status`.
-  `RYMI_BLOOD_HOME=/tmp/x` runs against a scratch folder.
+  (its row in `actions`), run in `surfaces/palette.rs` with that same function.
+- **For agents (MCP):** `rymi mcp` is how agents use rymi; the CLI is how we drive it. Each table
+  row says whether agents may run it (`Agents::Read`, `Act` or `No`); MCP tools in
+  `crates/rymi-control/src/mcp.rs` cover exactly the `Read` and `Act` rows (`--check` fails
+  otherwise). Agents edit notes, never the window: no tool may switch the note, move the cursor
+  or show anything.
+- Breaking a `Command` or `Reply` bumps `CONTROL_VERSION`.
+- Drive the live app: `rymi toggle`, `rymi new --title Ideas "# Ideas"`, `rymi keys "Gohello<Esc>"`,
+  `rymi browse ideas`, `rymi --json status`. `RYMI_HOME=/tmp/x` runs against a scratch folder.
 
 ## Look: Rycast's
 
-rymi must read as part of Rycast. `libs/look/palette.blood` is Rycast's default dark and light palettes
-exactly (`rycast-ui` `Palette::base`), the widgets are Rycast's (keycaps, the popover, result rows)
-and Markdown is styled as Rycast styles it. Change a colour there first, then here. Features draw with
-`look`, never literal colours or sizes.
+rymi must read as part of Rycast. `crates/rymi-ui/src/theme.rs` is Rycast's default dark and light
+palettes exactly (`rycast-ui` `Palette::base`), the widgets are Rycast's (keycaps, the
+popover, result rows) and Markdown is styled as Rycast styles it. Change a colour
+there first, then here. Features draw with `rymi_ui`, never literal colours or sizes.
 
-The notes window is minimal, after Raycast Notes: at rest only the note, a dim title and the status
-line. Buttons are icons with tooltips that show while the pointer is over the window; a new action
-goes in the palette, not on the window.
-
-Blood blends in linear light, so a translucent grey isn't the grey it is in the Rust app: mix with
-`look.over`, `Palette.tint` or `Palette.solid`.
-
-## Effects say what code may touch
-
-A function's `needs` row is its contract with the machine. Name the narrowest: a lib says
-`{ std.sys.Fs }`, never `std.sys.Host`. A new thing asked of the system is a service with a quiet
-layer for runs with no screen, so no code asks whether it is one
-([how](ARCHITECTURE.md#4-effects)). Only `app` provides real layers, in `main.blood`.
-
-## Explicit state machines
-
-No implicit state machines (Rycast's rule). Anything with modes or phases is one `enum` whose
-variants carry only their data, and one `step(mut state, event)` that returns effects; effects
-(saving, focus, window moves) are run by the caller. Never state in a combination of `bool`s and
-`Option`s. [They are listed here](ARCHITECTURE.md#5-state-machines).
-
-## Speed
-
-A popup is judged in milliseconds. Nothing slow on the window's thread at summon or per keystroke:
-pictures are decoded on a worker, widths of words are kept (`page.Ruler`). Measure before and after a
-change that touches showing the window, laying out or search, on a `--release` build.
-
-## Working here
-
-The loop is the budget: edit, see it, move on. No guardrail scripts, no lint gate.
-
-- **Set up:** Blood 0.0.19 ([`README.md`](README.md#install)), then `scripts/deps.sh`.
-- **Check:** `blood check --all-errors` answers in milliseconds. `blood lint`'s warnings are worth
-  fixing; its advice is advice.
-- **Look (agents' default):** `scripts/look.sh [scene…]` builds, draws every scene headless in
-  parallel to `/tmp/rymi-blood-look/<scene>.png`, each from a fresh scratch folder. Read the PNGs. The
-  scenes are `SCENES` in `app/scenes.blood`; add one when a state is hard to reach. Extra flags go after
-  `--`: `scripts/look.sh note -- --keys "3jV" --focus` (`--focus` shows the cursor as with the keyboard
-  in the window). Emoji show as boxes where no emoji font is installed.
-- **Drive:** `RYMI_BLOOD_HOME=/tmp/x rymi-blood toggle`, then `rymi-blood keys …`, `browse …`,
-  `--json status`.
-- **Live:** `scripts/dev.sh` builds and starts the window again as you save, on notes of its own.
-- **On a Mac:** what only a Mac does is seen by the `Mac` workflow (`.github/workflows/mac.yml`): it
-  bundles the app, draws the scenes and drives its window (`.github/mac/tour.sh`), and keeps the
-  pictures. It publishes nothing.
-- **Assets:** the icon font, the slanted and the tabular faces in `assets/fonts` are made by
-  `scripts/icons.py`, `oblique.py` and `figures.py`; run them after changing what they read.
-- **Release:** manual only: `gh workflow run release.yml` (or `scripts/release.sh` on an Apple Silicon
-  Mac) publishes `rymi-blood.zip` and updates `Casks/rymi-blood.rb` in `ryanmiville/homebrew-tap`. It
-  never touches the Rust app's releases or cask.
-- Keep personal paths, hostnames and credentials out of code, scripts and commits.
-
-## Blood, learned here
-
-- Read the skill that comes with the toolchain first (`blood guide`, `~/.blood/default/share/skill`).
-- `s[a..b]` borrows, and traps off a character's boundary: use `floor_char_boundary`, or a contract that
-  says the place is on one.
-- What is painted on a parent after one of its child boxes opened is lost: paint first, then open
-  boxes.
-- Sockets, locks and other things to give back are `linear struct`s: the compiler finds the path that
-  forgets one.
-- `let _ = try f()` says a failure is let go on purpose; say why unless it is plain.
+The notes window is minimal, after Raycast Notes: at rest only the note, a dim title and the
+status line. Buttons are icons with tooltips that show while the pointer is over the window
+(`widgets::hover_buttons`, and `widgets::window_dots`, where only close works); a new action goes in the palette, not on the window. See them headless
+with a `--script` of `[{"t":0.1,"type":"move","x":550,"y":23}]`.
 
 ## Reference apps
 
@@ -142,4 +75,39 @@ The loop is the budget: edit, see it, move on. No guardrail scripts, no lint gat
   `docs/features/notes.md` (Swift) for how notes behave: one `.md` file per note, derived titles,
   the switcher, ⌘N/⌘P/⌘W. Ideas only: cite the file in a comment where behaviour follows it.
 - Raycast Notes for the feel. Rycast for the look and the structure.
-- [Crypt](https://github.com/anomalyco/crypt), Anomaly's mail app, for Blood at this size.
+
+## Explicit state machines
+
+No implicit state machines (Rycast's rule). Anything with modes or phases is one `enum` whose
+variants carry only their data, and one `step(&mut State, Event) -> Effects`; effects (saving,
+focus, window moves) are run by the caller. Examples: `features/editor` (`Phase`), `features/switcher`,
+the window (`shell::Window`) and the control server (`control::Server`).
+
+## Speed
+
+A popup is judged in milliseconds. Nothing slow on the UI thread at summon or per keystroke;
+`rymi-notes` is built at `opt-level = 3` even in dev. Measure before and after a change that
+touches showing the window, rendering or search (Rune prints frame timings for `--snap` runs).
+
+## Working here
+
+The loop is the budget: edit, see it, move on. No guardrail scripts, no clippy gate, no CI.
+
+- **Look (agents' default):** `scripts/look.sh [scene…]` builds incrementally (about 1.3 s after an
+  edit) and renders every scene headless in parallel (about 0.5 s) to `/tmp/rymi-look/<scene>.png`,
+  each from a fresh scratch `RYMI_HOME`. Read the PNGs. Scenes: note, agent, agent-light, task, insert, visual,
+  switcher, palette, palette-search, palette-light, rename, delete, light, dark, no-counts, settings, settings-appearance, settings-light, large-text, table, table-light, image, image-cursor, diagram, diagram-source, diagram-light, code, code-cursor, code-light. Headless runs don't focus the editor; a
+  `--script` with a `tap` focuses it (and shows the cursor). Add one in `apps/desktop/src/shell/window.rs` when a state is hard to reach.
+- **Drive:** `RYMI_HOME=/tmp/x rymi toggle`, then `rymi keys …`, `rymi browse …`, `rymi --json status`.
+- **Live:** `scripts/dev.sh`: with `rune` and `dx` 0.7.10 installed, edits to `apps/desktop/src`
+  hot-patch the running window in about 0.3 s and keep its state; anything else relaunches in
+  about 3 s. `scripts/dev.sh -- --snap-on-patch out.png --scene edit` does it headless.
+- **Builds:** dev has no debug info and dependencies at `opt-level = 1` (Rune, rune-text and
+  `rymi-notes` at 3). Keep slow-to-compile work out of `apps/desktop` so the app crate, the one
+  that hot-patches, stays small.
+- **Rune** comes from `anomalyco/rune`'s `dev` branch at the same rev as Rycast. `rune-vim` must be
+  pinned to a commit built on that same rev, or Cargo builds two Runes. Bump them together.
+- After changing a command, `cargo run -p rymi-control -- --write` regenerates `docs/cli.md`.
+- **Release:** manual only, as Rycast's: `gh workflow run release.yml` (or `scripts/release.sh` on
+  an Apple Silicon Mac) publishes `rymi.zip` and updates `Casks/rymi.rb` in `ryanmiville/homebrew-tap`.
+- Keep personal paths, hostnames and credentials out of code, scripts and commits.
