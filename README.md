@@ -8,7 +8,7 @@
 > [!CAUTION]
 > **This is experimental personal software.** I build it for myself. You are free to use it, but I
 > make no guarantees or promises about anything: it may break, change or lose your notes at any time,
-> and there may be no support or fixes. Use it at your own risk.
+> and there may be no support or fixes. Back up your notes and use it at your own risk.
 
 Quick Markdown notes in a floating window you summon with a hotkey, with Vim motions when you
 write, and room for your AI agent to work in the same note as you. Written in
