@@ -1,4 +1,4 @@
-/// Pieces of the window drawn at a point, after Rycast's (`crates/rycast-ui/src/widgets.rs`).
+/// Pieces of the window drawn at a point.
 /// Each draws in the box open now, with its middle at `mid`, and says how wide it is.
 namespace look
 
@@ -129,7 +129,7 @@ pub fn chord(spelled: str) -> Vec<str> {
     out
 }
 
-/// One of the window's own chords, spelled `⌘K`: ⌘ is Ctrl off the Mac, as on Rycast's keycaps.
+/// One of the window's own chords, spelled `⌘K`: ⌘ is Ctrl off the Mac.
 pub fn keys(spelled: str) -> Vec<str> {
     let mac = std.os.target() is .MacOs
     let out: Vec<str> = []

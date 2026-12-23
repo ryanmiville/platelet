@@ -79,7 +79,7 @@ typ "A note from the keyboard." 45
 key Escape ctrl+e
 sleep 1
 
-say "Rycast's light and dark themes (or follow the system)"
+say "Light and dark themes (or follow the system)"
 run theme light
 sleep 1.5
 run theme dark

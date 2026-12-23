@@ -70,6 +70,6 @@ test "merging what you typed with an agent's edit" {
     assert clash
 }
 
-test "versions match the Rust app's" {
+test "a version is the end of the text's FNV-1a hash" {
     assert version("") == "9ce484222325"
 }

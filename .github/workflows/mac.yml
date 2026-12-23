@@ -57,7 +57,7 @@ jobs:
         run: |
           PLATELET_CLI_DIR=$PWD/out/bin scripts/build-app.sh --install
           "out/bin/platelet" quit; sleep 1
-          # What Rymi Blood, its name before, left: the first start has to take it over.
+          # What the app left under its old name: the first start has to take it over.
           data="$HOME/Library/Application Support"
           rm -rf "$data/platelet"; mkdir -p "$data/rymi-blood/notes"; echo "# Kept" > "$data/rymi-blood/notes/Kept.md"
           open "/Applications/Platelet.app"; sleep 4

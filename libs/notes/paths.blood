@@ -9,7 +9,7 @@ pub const NOTES_ENV: str = "PLATELET_NOTES_DIR"
 
 /// The data folder's name.
 const FOLDER: str = "platelet"
-/// Its name while the app was called Rymi Blood: [[Paths.move_from_old]] moves it.
+/// Its name before the app was called Platelet: [[Paths.move_from_old]] moves it.
 const OLD_FOLDER: str = "rymi-blood"
 
 @derive(Eq)
@@ -44,7 +44,7 @@ priv fn shared_data() -> str needs { std.sys.Env } {
     std.sys.Env.var_non_empty("XDG_DATA_HOME") ?? std.path.join(home_dir(), ".local/share")
 }
 
-/// Platelet's own folder; until the app has moved it, the one from when it was called Rymi Blood.
+/// Platelet's own folder; until the app has moved it, the one from under its old name.
 priv fn default_data() -> str needs { std.sys.Env, std.sys.Fs } {
     let (now, old) = (std.path.join(shared_data(), FOLDER), std.path.join(shared_data(), OLD_FOLDER))
     let (moved, waiting) = (std.sys.Fs.exists(now) ?? true, std.sys.Fs.exists(old) ?? false)
@@ -57,7 +57,7 @@ pub fn Paths.is_old(p: Paths) -> bool needs { std.sys.Env } {
 }
 
 /// Gives the old data folder its new name, and leaves a link at the old one, so that what still
-/// goes by that path (a Rymi Blood left installed, an agent's server, a notes folder chosen
+/// goes by that path (an old app left installed, an agent's server, a notes folder chosen
 /// inside it) finds the same notes. Never replaces a folder: one that is there makes it fail.
 pub fn Paths.move_from_old(p: Paths) needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
     std.sys.Fs.rename(p.data, std.path.join(shared_data(), FOLDER))?

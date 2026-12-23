@@ -7,5 +7,5 @@ test "titles" {
     assert derived("1. > one") == .Some("one")
     assert derived("  \n```\n```\n") is .None
     assert sanitize(" ..a/b:c ") == .Some("a b c") && sanitize("...") is .None
-    assert of_file("/a/rycast/README.md") == "rycast/README.md"
+    assert of_file("/a/platelet/README.md") == "platelet/README.md"
 }

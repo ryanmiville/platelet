@@ -27,7 +27,7 @@ jobs:
       - name: Build, publish and update the tap
         env:
           GH_TOKEN: ${{ github.token }}
-          PLATELET_TAP_TOKEN: ${{ secrets.PLATELET_TAP_TOKEN || secrets.RYMI_TAP_TOKEN }}
+          PLATELET_TAP_TOKEN: ${{ secrets.PLATELET_TAP_TOKEN }}
           GIT_AUTHOR_NAME: github-actions[bot]
           GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
         run: |

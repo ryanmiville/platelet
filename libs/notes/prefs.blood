@@ -100,7 +100,7 @@ pub fn setting_keys() -> str {
     std.text.join(all, ", ")
 }
 
-/// The hotkey a first run gets. The Rust rymi's is ⌥⌘N; this one leaves it alone, so both can run.
+/// The hotkey a first run gets.
 pub const DEFAULT_HOTKEY: str = "cmd+alt+b"
 /// How many outside Markdown files ⌘P remembers.
 const RECENT_FILES: u64 = 12

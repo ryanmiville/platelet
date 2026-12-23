@@ -1,4 +1,4 @@
-/// The Settings window (⌘,), after Rycast's (`features/settings/`): a floating sidebar of pages
+/// The Settings window (⌘,): a floating sidebar of pages
 /// (General, Appearance) and pages of inset cards. General holds the shortcuts (recorded by
 /// pressing them) and the folders; Appearance the theme, the accent and the note's text size, with a preview.
 ///

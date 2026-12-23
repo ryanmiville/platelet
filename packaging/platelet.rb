@@ -1,5 +1,5 @@
 # The Homebrew cask, `brew install --cask ryanmiville/tap/platelet`: scripts/release.sh fills in
-# the version and the checksum and puts it in the tap's Casks/. It installs beside the Rust rymi.
+# the version and the checksum and puts it in the tap's Casks/.
 cask "platelet" do
   version "@VERSION@"
   sha256 "@SHA256@"

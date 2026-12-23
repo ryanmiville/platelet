@@ -1,4 +1,4 @@
-/// The switcher's popover: the search field, then the notes as Rycast's rows.
+/// The switcher's popover: the search field, then the notes as rows.
 namespace switcher
 
 /// Notes, then the Markdown files opened from elsewhere (`platelet ~/x.md`), each under a heading.

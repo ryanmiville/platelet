@@ -2,7 +2,7 @@
 /// the corner, titles and fits to the page.
 namespace diagram
 
-/// The room left and right of a diagram, on the page's own edges: a card's padding in the Rust app.
+/// The room left and right of a diagram, on the page's own edges.
 pub const PAD: f32 = 16.0
 /// The widest a diagram and its padding are, however wide the page.
 priv const WIDEST: f32 = 552.0

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Builds `Platelet.app` (an agent app: no Dock icon). It installs beside the Rust rymi: its own
-# bundle id, command (`platelet`), hotkey and data folder. Ad-hoc signed: it asks macOS for no
-# permissions, so a signature that changes every build costs nothing.
+# Builds `Platelet.app` (an agent app: no Dock icon). Ad-hoc signed: it asks
+# macOS for no permissions, so a signature that changes every build costs nothing.
 #
 #   scripts/build-app.sh [out-dir]   build "<out-dir>/Platelet.app" (default out)
 #   scripts/build-app.sh --install   also install it: quit the running one, replace the app in
@@ -25,7 +24,7 @@ OUT=out
 for arg in "$@"; do
   case "$arg" in
     --install) INSTALL=1 ;;
-    -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) OUT=$arg ;;
   esac
 done
@@ -47,7 +46,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$OUT/platelet" "$APP/Contents/MacOS/platelet"
 cp -R assets LICENSE "$APP/Contents/Resources/"
 
-# LSUIElement: an agent app, as Rycast is; the window comes and goes with the hotkey.
+# LSUIElement: an agent app: the window comes and goes with the hotkey.
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -96,7 +95,7 @@ CLI_DIR=${CLI_DIR:-$HOME/.local/bin}
 mkdir -p "$CLI_DIR"
 ln -sf "$DEST/Contents/MacOS/platelet" "$CLI_DIR/platelet"
 echo "linked $CLI_DIR/platelet"
-# From when it was called Rymi Blood: scripts and agents that say `rymi-blood` get this app.
+# The app's old name: scripts and agents that still use it get this app.
 if [ -L "$CLI_DIR/rymi-blood" ]; then
   ln -sf "$DEST/Contents/MacOS/platelet" "$CLI_DIR/rymi-blood"
   echo "linked $CLI_DIR/rymi-blood, its old name, too"

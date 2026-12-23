@@ -1,6 +1,6 @@
 /// The note switcher (⌘P): a popover over the note with a search field and the notes it finds, the
 /// most recent first when nothing is typed. After Tinycast's switcher
-/// (`Tinycast/Features/Notes/UI/NoteSwitcherView.swift`), drawn as Rycast's popover and rows.
+/// (`Tinycast/Features/Notes/UI/NoteSwitcherView.swift`).
 /// Searching is `libs/notes`' (`platelet search` is the same call): the app runs it for a
 /// [[Effect.Search]] and answers with [[Event.Results]].
 namespace switcher

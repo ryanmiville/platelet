@@ -1,5 +1,5 @@
-# The icons Platelet draws, one a line: name, view box, SVG shapes. Lucide's (https://lucide.dev, ISC)
-# from Rycast's bundled set, stroked at Rycast's lighter 1.75; the last three are Rycast's own.
+# The icons Platelet draws, one a line: name, view box, SVG shapes. Lucide's (https://lucide.dev, ISC),
+# stroked at a lighter 1.75; the last three are our own.
 # `scripts/icons.py` makes assets/fonts/platelet-icons.ttf and libs/look/icons.blood of them.
 x 24 <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
 plus 24 <path d="M5 12h14"/><path d="M12 5v14"/>

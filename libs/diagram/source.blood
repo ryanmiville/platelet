@@ -182,8 +182,8 @@ pub fn list(s: str) -> Vec<str> {
     out
 }
 
-/// `#rgb`, `#rrggbb`, `rgb(…)`, `rgba(…)` or a common colour word, as `0xrrggbbaa`. Words are the
-/// calmer colours the Rust app gives them.
+/// `#rgb`, `#rrggbb`, `rgb(…)`, `rgba(…)` or a common colour word, as `0xrrggbbaa`. Words are
+/// calmer colours than CSS's.
 pub fn colour(s: str) -> Option<u32> {
     let s = std.text.ascii_lower_str(s.trim())
     if s.starts_with("#") {

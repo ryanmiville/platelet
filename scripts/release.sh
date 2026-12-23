@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Publishes a build of `Platelet.app` and points Ryan's Homebrew tap at it
 # (`brew install --cask ryanmiville/tap/platelet`). Runs on an Apple Silicon Mac: yours, or the
-# manual-only Release workflow (.github/workflows/release.yml). It leaves the Rust rymi's releases
-# and cask alone: its tags start with `blood-`, and it is never the repository's latest release.
+# manual-only Release workflow (.github/workflows/release.yml).
 #
 #   scripts/release.sh
 #
@@ -51,7 +50,7 @@ sed -e "s/@VERSION@/$VERSION,$BUILD/" -e "s/@SHA256@/$SHA/" packaging/platelet.r
 ruby -c out/platelet.rb >/dev/null
 [ "$DRY" != 1 ] || { echo "dry run: out/platelet.zip and out/platelet.rb, as $TAG would have them"; exit 0; }
 
-gh release create "$TAG" -R "$REPO" --target "$SOURCE" --latest=false --title "Platelet $VERSION ($BUILD)" \
+gh release create "$TAG" -R "$REPO" --target "$SOURCE" --latest --title "Platelet $VERSION ($BUILD)" \
   --notes "Install: \`brew install --cask ryanmiville/tap/platelet\`" out/platelet.zip
 if [ "${PLATELET_SKIP_TAP:-0}" = 1 ]; then
   echo "published $TAG; the tap was not updated (PLATELET_SKIP_TAP)"
