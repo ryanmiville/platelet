@@ -106,14 +106,17 @@ pub fn Editor.paint<Msg>(e: Editor, p: look.Palette, caret: look.Caret, half: st
     let text = e.vim.engine.text
     let focused = caret.is_here()
     let m = e.manner
-    for l in e.landed { b.marked(mut v, e, l) }
+    if !(m is .Tint) { for l in e.landed { b.marked(mut v, e, l) } }
     for i in first..last { e.behind(b.within(e, s.page.rows[i]), i, focused, mut v) }
     for l in e.landed { b.ghost(mut v, l, m) }
     for i in first..last {
         let row = s.page.rows[i]
         let b = b.within(e, row)
         match row.holds {
-            .Text { runs } => for r in runs { b.run(mut v, text, r, row.baseline()) }
+            .Text { runs } => if e.not_yet(i) is .Some((k, n, by)) {
+                let old = e.landed[k].was_rows[n]
+                if old.holds is .Text { runs } { for r in runs { b.run(mut v, e.landed[k].was_text, r, old.baseline() + by) } }
+            } else { for r in runs { b.run(mut v, text, r, row.baseline()) } }
             .Block { ix } => s.shapes(b, ix, row.y, text, e.lit(row), mut v)
         }
     }
@@ -121,6 +124,8 @@ pub fn Editor.paint<Msg>(e: Editor, p: look.Palette, caret: look.Caret, half: st
         let at = e.caret()
         if !half.is_empty() { look.composing(mut v, half, ui.Rect.new(b.x + at.x, b.y + at.y, at.w, at.h), .{ face: .Text, size: s.size }, p) } else if caret is .Lit { b.fill(mut v, at, p.text, 0.0) }
     }
+    // Over a table's header: a box's text is painted after all its shapes.
+    if m is .Tint { for l in e.landed { b.marked(mut v, e, l) } }
     e.names(b, mut v)
     for l in e.landed { b.signed(mut v, e, l) }
     e.waiting(b, mut v)

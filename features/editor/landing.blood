@@ -23,14 +23,30 @@ pub enum Manner {
     /// two seconds (`anomalyco/grim` `native/crates/app/src/cursors.rs`), and the header shows it is
     /// there. What it wrote isn't tinted.
     Guest
+    /// As `Guest`, with one tint behind everything it changed, a digit as a table, that fades with
+    /// the name.
+    Tint
+    /// As `Guest`, its caret going to each change in turn; a change shows as the caret gets to it.
+    Rounds
 }
+
+/// Whether the agent has a caret and a badge.
+fn Manner.has_guest(m: Manner) -> bool { m is .Guest | .Tint | .Rounds }
+
+/// A place a guest's caret goes, and when it is there, in seconds from the change.
+@derive(Copy)
+struct Stop { at: u64, due: f32 }
+
+/// Between two stops, and how much of that is the way there.
+const VISIT: f32 = 1.1
+const GLIDE: f32 = 0.35
 
 /// An agent in the note: since when, and where its caret is.
 pub struct Guest {
     pub by: str
     came: Option<u64> = .None
     pub here: f32 = 0.0
-    caret: Option<u64> = .None
+    stops: Vec<Stop> = []
     moved: Option<u64> = .None
     still: f32 = 0.0
 }
@@ -41,7 +57,7 @@ const NAMED: f32 = 2.0
 
 /// An agent read or changed this note.
 pub fn Editor.visited(mut e: Editor, by: str) {
-    if !(e.manner is .Guest) { return }
+    if !e.manner.has_guest() { return }
     if e.guest is .Some(g) && g.by == by { return }
     e.guest = .Some(Guest { by: by.clone() })
 }
@@ -58,6 +74,8 @@ pub fn Manner.named(name: str) -> Manner {
         "pause" => .Pause
         "suggest" => .Suggest
         "guest" => .Guest
+        "tint" => .Tint
+        "rounds" => .Rounds
         _ => .Today
     }
 }
@@ -76,6 +94,8 @@ pub struct Landed {
     was_h: f32
     /// The same lines with other words: what is new in each, from `from`.
     tweaks: Vec<notes.Span>
+    /// When a guest's caret gets to each of them.
+    due: Vec<f32> = []
     lines: u64
     start: Option<u64> = .None
     age: f32 = 0.0
@@ -152,7 +172,7 @@ fn Landed.light(l: Landed, m: Manner, y: f32, h: f32) -> f32 {
 fn Landed.ghost(l: Landed, m: Manner) -> f32 {
     match m {
         .Suggest => if l.kept is .Some(k) { 0.55 * (1.0 - smooth((l.age - k) / 0.18)) } else { 0.55 + 0.45 * (1.0 - smooth(l.age / 0.4)) }
-        .Room | .Pause | .Live | .Guest => if l.is_tweak() { 0.0 } else { 1.0 - smooth(l.age / 0.2) }
+        .Room | .Pause | .Live | .Guest | .Tint | .Rounds => if l.is_tweak() { 0.0 } else { 1.0 - smooth(l.age / 0.2) }
         _ => 0.0
     }
 }
@@ -162,7 +182,7 @@ fn Landed.mark(l: Landed, m: Manner) -> f32 {
     if m is .Suggest {
         return if l.kept is .Some(k) { 1.0 - smooth((l.age - k) / 0.5) } else { smooth(l.age / 0.3) }
     }
-    if m is .Guest { return 0.0 }
+    if m is .Guest | .Rounds { return 0.0 }
     let on = if m is .Live { l.writing() } else { 0.0 }
     smooth(l.age / 0.4) * (1.0 - smooth((l.age - on - MARKED + UNMARK) / UNMARK))
 }
@@ -170,6 +190,10 @@ fn Landed.mark(l: Landed, m: Manner) -> f32 {
 fn Landed.is_over(l: Landed, m: Manner) -> bool {
     if m is .Suggest { return if l.kept is .Some(k) { l.age > k + 0.6 } else { false } }
     if m is .Guest { return l.age > 1.2 }
+    if m is .Rounds {
+        for d in l.due { if l.age < d + 0.4 { return false } }
+        return l.age > 1.2
+    }
     l.age > MARKED + if m is .Live { l.writing() } else { 0.0 }
 }
 
@@ -262,9 +286,9 @@ fn carried(pos: u64, a: str, b: str) -> u64 {
 
 /// Keeps every change on its own lines as the text goes on changing.
 fn Editor.follow_landed(mut e: Editor, a: str, b: str) {
-    if e.guest is .Some(g) && g.caret is .Some(at) {
+    if e.guest is .Some(g) && !g.stops.is_empty() {
         let g = g.clone()
-        g.caret = .Some(carried(at, a, b))
+        for s in mut g.stops { s.at = carried(s.at, a, b) }
         e.guest = .Some(g)
     }
     for l in mut e.landed {
@@ -343,18 +367,34 @@ fn Editor.land(mut e: Editor, before: str, rows: [page.Row], tall: f32, at: Opti
     let now = e.vim.engine.text.clone()
     e.lay()
     e.visited(by)
+    // A guest's caret goes from where it was to what it changed.
+    let stops: Vec<Stop> = []
+    if e.manner is .Rounds && e.guest is .Some(g) && !g.stops.is_empty() { stops.push(Stop { at: g.stops[g.stops.len() - 1].at, due: 0.0 }) }
+    let due: f32 = 0.5
     for l in move landed_of(before, rows, tall, now, by) {
-        if e.guest is .Some(g) {
-            let g = g.clone()
-            // Its caret goes to the end of the last thing it wrote.
+        let l = l
+        if l.is_tweak() && e.manner is .Rounds {
+            for t in l.tweaks {
+                stops.push(Stop { at: l.from + t.to, due })
+                l.due.push(due)
+                due += VISIT
+            }
+        } else {
+            // The end of the last thing it wrote there.
             let end = if l.is_tweak() { l.from + l.tweaks[l.tweaks.len() - 1].to } else { l.to }
             while end > l.from && (now.byte(end - 1) == '\n' || now.byte(end - 1) == ' ') { end -= 1 }
-            g.caret = .Some(end)
-            g.moved = .None
-            g.still = 0.0
-            e.guest = .Some(g)
+            if !(e.manner is .Rounds) { stops.clear() }
+            stops.push(Stop { at: end, due })
+            due += VISIT
         }
         e.landed.push(move l)
+    }
+    if e.guest is .Some(g) {
+        let g = g.clone()
+        g.stops = stops
+        g.moved = .None
+        g.still = 0.0
+        e.guest = .Some(g)
     }
     e.landed.sort_by({ a, b => a.from.cmp(b.from) })
     e.arrange()
