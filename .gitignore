@@ -2,3 +2,5 @@
 /out/
 *.tmp
 /pkg/
+/demo/
+/demo.mp4

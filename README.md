@@ -143,7 +143,4 @@ scripts/dev.sh             # the live window, built and started again as you sav
 blood test                 # the engines' checks
 ```
 
-`demo/record.sh out.mp4` records the live tour in [`demo/tour.sh`](demo/tour.sh) (the app next to a
-terminal driving it) on a virtual X11 display; it needs Xvfb, openbox, xterm, xdotool and ffmpeg.
-
 See [`AGENTS.md`](AGENTS.md) and [`ARCHITECTURE.md`](ARCHITECTURE.md) for how it's put together.
