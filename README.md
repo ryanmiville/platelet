@@ -17,6 +17,8 @@ write, and room for your AI agent to work in the same note as you. Written in
 - **Vim motions** in the editor ([`libs/blood-vim`](libs/blood-vim/README.md)): Normal, Insert, Visual and Visual
   Line modes, operators and text objects, counts, `.`, undo and registers. What you yank flashes
   gold and goes on the clipboard.
+- **Or no Vim:** turn Vim mode off in Settings, with `⌘K`, or with `platelet set vim off`, and notes
+  edit like any Mac text field. `⌘A`, `⇧` with the arrows and dragging select in Insert mode too.
 - **Getting around:** `<C-d>`/`<C-u>` and the other scrolling keys, `zz`, `/` search (its text shows
   in the status line), marks, and `gj`/`gk` through a wrapped paragraph's rows.
 - **Your own Vim keys:** a line like `gl = "$"` in `~/.config/blood-vim/config.toml` works here,
@@ -63,7 +65,9 @@ Setup** in `⌘K`). It works with the window closed too.
 | Keys | Does |
 | --- | --- |
 | `⌥⌘B` | Show or hide Platelet from anywhere (Settings, or `platelet set hotkey`) |
-| `↵` | On a task: check or uncheck it. On a link: open it (Normal mode) |
+| `↵` | On a task: check or uncheck it. On a link: open it (Normal mode; `⌘↵` with Vim off, or click the box) |
+| `⌘A` `⌘C` `⌘X` `⌘V` `⌘Z` `⇧⌘Z` | Select all, copy, cut, paste, undo, redo |
+| `⌘F` `⌘G` `⇧⌘G` | Find in the note, then the next or previous match |
 | `⌘K` | Command palette: every action (rename, copy, add an image, themes, settings, quit…), by fuzzy search, with its shortcut |
 | `⌘P` | Find a note (↑↓ ↵) |
 | `⌘N` | New note |

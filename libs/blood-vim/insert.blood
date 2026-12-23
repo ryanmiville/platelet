@@ -29,7 +29,7 @@ priv fn Engine.push_replaced(mut v: Engine, c: Option<std.text.Char>) {
     }
 }
 
-priv fn Engine.insert_key_once(mut v: Engine, key: Key) -> bool {
+fn Engine.insert_key_once(mut v: Engine, key: Key) -> bool {
     let replacing = v.mode is .Replace
     let tabstop = v.options.tabstop
     match key {
@@ -167,7 +167,7 @@ priv fn Engine.backspace(mut v: Engine, replacing: bool) {
 
 /// Deletes back to `to`, as that many ⌫ would (in Replace mode they restore what was typed
 /// over), in one change.
-priv fn Engine.delete_back_to(mut v: Engine, to: u64, replacing: bool) {
+fn Engine.delete_back_to(mut v: Engine, to: u64, replacing: bool) {
     if replacing {
         while v.cursor > to { v.backspace(true) }
         return
@@ -177,7 +177,7 @@ priv fn Engine.delete_back_to(mut v: Engine, to: u64, replacing: bool) {
     v.cursor = to
 }
 
-priv fn Engine.finish_insert(mut v: Engine) {
+fn Engine.finish_insert(mut v: Engine) {
     let s = v.insert.clone() ?? {
         v.mode = .Normal
         return

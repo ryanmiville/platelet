@@ -95,6 +95,7 @@ pub fn Vim.open(mut v: Vim, move text: str) {
     v.typed.clear()
     let old = std.mem.replace(mut v.engine, Engine.new(text))
     v.engine.options = old.options
+    if old.mode is .Plain { v.engine.mode = .Plain }
     v.engine.has_view = old.has_view
     v.engine.yanks = old.yanks
     v.engine.unnamed = old.unnamed
@@ -107,6 +108,18 @@ pub fn Vim.open(mut v: Vim, move text: str) {
 pub fn Vim.set_cursor(mut v: Vim, pos: u64) {
     v.settle()
     v.engine.set_cursor(pos)
+}
+
+/// [[Engine.extend]] and [[Engine.set_plain]].
+pub fn Vim.extend(mut v: Vim, pos: u64) {
+    v.settle()
+    v.engine.extend(pos)
+}
+
+pub fn Vim.set_plain(mut v: Vim, on: bool) {
+    v.settle()
+    v.typed.clear()
+    v.engine.set_plain(on)
 }
 
 pub fn Vim.apply_outside(mut v: Vim, edits: [Edit])
@@ -165,6 +178,7 @@ priv fn Engine.join_undo(mut v: Engine, first: u64) {
 priv fn Vim.map_mode(v: Vim, key: Key) -> Option<MapMode> {
     if v.keymap.mappings.is_empty() { return .None }
     let mode = v.engine.mode
+    if mode is .Plain { return .None }
     if mode.is_typing() { return .Some(.Insert) }
     let pending: [Key] = v.engine.pending
     let in_count = !pending.is_empty() && pending[pending.len() - 1] is .Char(c) && c >= '0' && c <= '9'

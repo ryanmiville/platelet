@@ -114,7 +114,8 @@ pub fn Editor.paint<Msg>(e: Editor, p: look.Palette, caret: look.Caret, half: st
             .Block { ix } => s.shapes(b, ix, row.y, text, e.coming(row), mut v)
         }
     }
-    if focused && e.vim.engine.mode.is_typing() {
+    // Text selected while typing has no caret, as on a Mac.
+    if focused && e.vim.engine.mode.is_typing() && e.vim.engine.selection().is_empty() {
         let at = e.caret()
         if !half.is_empty() { look.composing(mut v, half, ui.Rect.new(b.x + at.x, b.y + at.y, at.w, at.h), .{ face: .Text, size: s.size }, p) } else if caret is .Lit { b.fill(mut v, at, p.text, 0.0) }
     }
@@ -138,7 +139,7 @@ priv fn Editor.behind<Msg>(e: Editor, b: Brush, i: u64, focused: bool, mut v: ui
     let engine = e.vim.engine
     if !focused { return }
     let sel = engine.selection()
-    if engine.mode.is_visual() {
+    if engine.mode.is_visual() || engine.mode.is_typing() && !sel.is_empty() {
         if e.part(i, sel) is .Some((x, w)) { b.fill(mut v, ui.Rect.new(x, row.y, w, row.h), b.p.tint(b.p.accent, 0.3), 0.0) }
     } else if engine.mode is .Normal && e.sheet.page.row_of(sel.from) == i {
         // A block over the character, a bar where there is none.

@@ -18,7 +18,7 @@ between them.
 | `palette` | The command palette (⌘K): every `Action` with its shortcut, for what's showing (`actions.blood`), searched by name, then by the other words it answers to. Rename Note… asks for the new name in the same popover | `app/panels.blood` |
 | `switcher` | The note switcher (⌘P): its search field, rows, and the delete shortcut on the picked note | `app/panels.blood` |
 | `confirm` | The question before a note is deleted; it has the whole keyboard while it asks. `platelet delete` doesn't ask | `app/panels.blood` |
-| `settings` | The Settings window (⌘,): a floating sidebar and inset cards. General: the hotkey and the delete shortcut (recorded by pressing them), the folders. Appearance: theme, accent, text size, counts, a preview. Every change is a `notes.Setting`, applied as `platelet set` applies it | `app/settings.blood` |
+| `settings` | The Settings window (⌘,): a floating sidebar and inset cards. General: the hotkey and the delete shortcut (recorded by pressing them), Vim mode, the folders. Appearance: theme, accent, text size, counts, a preview. Every change is a `notes.Setting`, applied as `platelet set` applies it | `app/settings.blood` |
 
 ### `libs/`: engines, and the look
 
@@ -141,7 +141,7 @@ Each is an `enum` and a `step`. States that can't be together can't be written.
 | The global hotkey | `app/hotkey.blood` | `Pending`, `Live`, `Refused` with why |
 | The open note's file | `Watch` in `app/disk.blood` | `Idle`, `Following` |
 | Tooltips, the caret's blink | `libs/look/tip.blood`, `caret.blood` | waiting for a time, or showing |
-| Vim | `libs/blood-vim` | the mode, and the keys not yet a command |
+| Vim | `libs/blood-vim` | the mode (`Plain` with Vim off), and the keys not yet a command |
 
 Where time matters it is part of the state and arrives with the event: no `step` reads a clock.
 

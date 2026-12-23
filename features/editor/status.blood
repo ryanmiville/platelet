@@ -1,4 +1,4 @@
-/// The line at the window's foot: Vim's mode and pending keys, then, dim, line:column and the word
+/// The line at the window's foot: Vim's mode and pending keys (with Vim off, only a search being typed), then, dim, line:column and the word
 /// count unless they're hidden.
 namespace editor
 
@@ -8,6 +8,7 @@ priv fn tint(m: vim.Mode, p: look.Palette) -> ui.Color {
         .Insert => p.green
         .Replace => p.danger
         .Visual | .VisualLine => p.purple
+        .Plain => p.tertiary
     }
 }
 
@@ -17,8 +18,10 @@ pub fn Editor.status<Msg>(e: Editor, p: look.Palette, counts: bool, mut v: ui.Vi
     let mid = (look.STATUS - 6.0) / 2.0 - 0.25
     let engine = e.vim.engine
     let x = look.PAGE
-    x += look.badge(mut v, x, mid, mode_name(engine.mode), tint(engine.mode, p), p) + 10.0
     let pending = vim.notation(engine.pending)
+    if e.has_vim() { x += look.badge(mut v, x, mid, mode_name(engine.mode), tint(engine.mode, p), p) + 10.0 } else if !pending.is_empty() {
+        pending = "Find: ${pending[1..]}"
+    }
     if !pending.is_empty() { x += look.words(mut v, x, mid, pending, look.MONO_SMALL, p.text) + 10.0 }
     if !counts { return }
     let (line, column) = engine.line_col()

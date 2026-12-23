@@ -73,7 +73,7 @@ console.log(`${notes.length} notes`);
 | `dd` `yy` `p` | delete, yank and put lines | edit |
 | `u` `<C-r>` | undo and redo | edit |
 
-Add your own keys in `~/.config/blood-vim/config.toml`.
+Add your own keys in `~/.config/blood-vim/config.toml`. Rather not use Vim? **Turn Off Vim Mode** in `⌘K`.
 
 ## With an agent
 

@@ -1,7 +1,8 @@
 /// The window's keys. While Platelet asks before deleting a note, that question has them all. Else
 /// chords (⌘N, ⌘P, ⌘K, ⌘W, ⌘, and the delete shortcut, which Settings can change) come before
 /// what is open, so Vim never sees them, and so does ↵ on a task or a link in Normal mode (check
-/// it, open it, as a click does in Obsidian). Esc hides the window when nothing took it. After
+/// it, open it, as a click does in Obsidian; ⌘↵ with Vim off, where ↵ is a new line). Esc hides the
+/// window when nothing took it, as nothing does with Vim off. After
 /// Tinycast's note window (⌘N, ⌘P, ⌘W) and Raycast Notes.
 namespace app
 
@@ -19,7 +20,7 @@ pub fn App.input(mut a: App, ev: ui.InputEvent) needs { Ground } {
         }
         .Down { button, clicks } => if button is .Left {
             if a.grip(ev.x, ev.y) is .Some(part) { Desk.drag(part) } else if ev.y < a.window.h - look.STATUS {
-                a.send(.Press { x: ev.x, y: ev.y - look.HEADER, clicks })
+                a.send(.Press { x: ev.x, y: ev.y - look.HEADER, clicks, extend: ev.mods.shift })
             }
         }
         .Leave => a.pointer = .None
@@ -71,12 +72,17 @@ priv fn App.key(mut a: App, key: ui.KeyIn, repeat: bool, ev: ui.InputEvent) need
         })
         return
     }
-    if key is .Enter && bare(ev.mods) && a.editor.target().is_some() {
+    let vim_on = a.editor.has_vim()
+    if key is .Enter && (if vim_on { bare(ev.mods) } else { ev.mods.cmd }) && a.editor.target().is_some() {
         a.send(.Activate)
         return
     }
     if !a.editor.is_open() {
         if key is .Escape { a.summon(.Hide) }
+        return
+    }
+    if key is .Escape && !vim_on && a.editor.vim.engine.pending.is_empty() {
+        a.summon(.Hide)
         return
     }
     if editor.vim_key(key, ev.mods) is .Some(k) { a.send(.Keys { keys: [k], now: ev.time_ns }) }
@@ -87,22 +93,29 @@ priv fn App.chord(mut a: App, key: ui.KeyIn, m: ui.Mods) -> bool needs { Ground 
     if !m.cmd || m.opt { return false }
     let .Char { ch } = key else { return false }
     let mac = std.os.target() is .MacOs
-    let popover = a.switcher.is_open() || a.palette.is_open()
+    let note = !a.switcher.is_open() && !a.palette.is_open()
+    let mode = a.editor.vim.engine.mode
+    // Off a Mac ⌘ is Ctrl, whose chords are Vim's unless it is off. Typing, Vim has no use for some.
+    let mine = note && (mac || mode is .Plain)
+    let typing = note && (mac || mode.is_typing())
     match ch {
         'n' => a.new_note()
         'p' => if a.switcher.is_open() { a.send_switcher(.Close) } else { a.open_switcher("") }
         'k' => if a.palette.is_open() { a.send_palette(.Close) } else { a.open_palette("") }
         ',' => a.send_settings(.Open { page: .None })
-        // Off a Mac ⌘ is Ctrl, and Ctrl-W deletes a word in Vim's Insert mode: there it's Vim's.
-        'w' if mac || !a.editor.vim.engine.mode.is_typing() => a.summon(.Hide)
-        // A Mac's text chords, in the note: off it Ctrl is Vim's.
-        'v' if (mac || a.editor.vim.engine.mode.is_typing()) && !popover => a.paste()
-        'c' if mac && !popover => a.copy_selection()
-        'x' if mac && !popover => {
+        // Ctrl-W deletes a word in Vim's Insert mode.
+        'w' if mac || !(mode is .Insert | .Replace) => a.summon(.Hide)
+        // A Mac's text chords, in the note.
+        'a' if typing => a.send(.Run { command: .SelectAll })
+        'v' if typing => a.paste()
+        'c' if mine => a.copy_selection()
+        'x' if mine => {
             a.copy_selection()
-            if a.editor.vim.engine.mode.is_visual() { a.send(.Paste { text: "" }) }
+            if !(mode is .Normal) { a.send(.Paste { text: "" }) }
         }
-        'z' if mac && !popover => a.send(.Run { command: if m.shift { .Redo } else { .Undo } })
+        'z' if mine => a.send(.Run { command: if m.shift { .Redo } else { .Undo } })
+        'f' if mine => a.send(.Run { command: .Find })
+        'g' if mine => a.send(.Run { command: if m.shift { .FindPrevious } else { .FindNext } })
         'q' if mac => a.life = .Leaving
         _ => return false
     }

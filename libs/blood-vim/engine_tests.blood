@@ -75,3 +75,47 @@ test "a command that needs the view waits for its answer, and the keys after it 
         assert v.engine.view_request().is_none() && v.engine.text == "one two hree four"
     }
 }
+
+/// The text after `keys` typed at the start of `text`, with `|` at the caret and `[` at a selection's
+/// other end.
+priv fn after(plain: bool, text: str, keys: str) -> str {
+    provide { vim.Clipboard.None } {
+        let v = vim.Vim.new(text.clone())
+        v.set_plain(plain)
+        v.feed_all(vim.parse_keys(keys))
+        let e = v.engine
+        let sel = e.selection()
+        if sel.is_empty() || !e.mode.is_typing() { return "${e.text[..e.cursor]}|${e.text[e.cursor..]}" }
+        let (a, b) = if e.cursor == sel.to { ("[", "|") } else { ("|", "[") }
+        "${e.text[..sel.from]}$a${e.text[sel.from..sel.to]}$b${e.text[sel.to..]}"
+    }
+}
+
+test "text selected while typing, in Insert mode as with no Vim" {
+    for (plain, i) in [(true, ""), (false, "i")] {
+        assert after(plain, "one two\nthree", "$i<D-a>") == "[one two\nthree|"
+        assert after(plain, "one two\nthree", "$i<D-a>x") == "x|"
+        assert after(plain, "one two", "$i<S-M-Right><BS>") == "| two"
+        assert after(plain, "one two", "$i<End><S-M-Left><Left>x") == "one x|two"
+        assert after(plain, "one two", "$i<S-Right><S-Right><Right>x") == "onx|e two"
+        assert after(plain, "one two", "$i<S-Right><S-Right><S-Left>") == "[o|ne two"
+        assert after(plain, "one two", "$i<D-a>x<D-z>").replace("|", "") == "one two"
+    }
+    // From there `<Esc>` is Vim's, and `.` repeats what was typed over it.
+    assert after(false, "one two", "ixy<S-Left><S-Left>z<Esc>.") == "|zzone two"
+    assert after(false, "one\ntwo", "<D-a>d") == "|"
+}
+
+test "with no Vim" {
+    assert after(true, "", "dd<Esc>i") == "ddi|"
+    // Undo goes back by words.
+    assert after(true, "", "one two<D-z>") == "one |"
+    assert after(true, "", "one two<D-z><D-z><D-Z>") == "one |"
+    assert after(true, "a\nb", "<End><Right>") == "a\n|b"
+    assert after(true, "ab", "<Down><Up>") == "|ab"
+    assert after(true, "a\nb\nc", "<S-Down><S-Down><Tab>") == "[    a\n    b|\nc"
+    assert after(true, "    ab", "<End><Left><S-Tab>") == "a|b"
+    assert after(true, "foo a foo", "<D-f>foo<CR>") == "[foo| a foo"
+    assert after(true, "foo a foo", "<D-f>foo<CR><D-g>") == "foo a [foo|"
+    assert after(true, "foo a foo", "<D-f>foo<CR><D-g>x") == "foo a x|"
+}

@@ -86,12 +86,14 @@ pub enum Setting {
     TextSize { value: TextSize }
     /// Whether the status line shows line:column and the word count.
     Counts { value: bool }
+    /// Whether notes are edited with Vim's modes and keys.
+    Vim { value: bool }
     /// The notes folder (absolute), or `None` for the default (`<data>/notes`).
     NotesFolder { value: Option<str> }
 }
 
 /// Every setting's name, for `set`'s help and errors.
-pub const SETTING_KEYS: [str; 7] = ["hotkey", "delete-hotkey", "theme", "accent", "text-size", "counts", "notes-folder"]
+pub const SETTING_KEYS: [str; 8] = ["hotkey", "delete-hotkey", "theme", "accent", "text-size", "counts", "vim", "notes-folder"]
 
 /// The settings' names, for a sentence.
 pub fn setting_keys() -> str {
@@ -105,7 +107,7 @@ pub const DEFAULT_HOTKEY: str = "cmd+alt+b"
 /// How many outside Markdown files ⌘P remembers.
 const RECENT_FILES: u64 = 12
 /// The window's built-in chords, which another shortcut can't take.
-const BUILT_IN: [str; 5] = ["n", "p", "k", "w", ","]
+const BUILT_IN: [str; 14] = ["n", "p", "k", "w", ",", "a", "c", "x", "v", "z", "shift+z", "f", "g", "shift+g"]
 
 /// ⇧⌘⌫: ⌘⌫ alone clears typed text. Off macOS the window's ⌘ is Ctrl.
 pub fn default_delete_hotkey() -> str {
@@ -125,6 +127,8 @@ pub struct Prefs {
     pub text_size: TextSize = .Default
     /// Whether the status line shows line:column and the word count beside the Vim mode.
     pub counts: bool = true
+    /// Whether notes are edited with Vim's modes and keys, or as any text field.
+    pub vim: bool = true
     /// Where the notes are, when not the default `<data>/notes`.
     pub notes_folder: Option<str> = .None
     /// Markdown files opened from outside the notes folder, most recent first.
@@ -182,6 +186,10 @@ pub fn Prefs.apply(mut p: Prefs, setting: Setting) -> str needs { std.sys.Fs } f
         .Counts(shown) => {
             p.counts = shown
             if shown { "counts: on" } else { "counts: off" }
+        }
+        .Vim(on) => {
+            p.vim = on
+            if on { "vim: on" } else { "vim: off" }
         }
         .NotesFolder(.None) => {
             p.notes_folder = .None

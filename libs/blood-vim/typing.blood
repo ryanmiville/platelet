@@ -1,0 +1,339 @@
+/// Text selected while typing, and [[Mode.Plain]]: the same text edited as any text field is, with
+/// no Vim. Shift with an arrow selects, typing replaces what is selected, and Command chords
+/// (`<D-a>`, `<D-z>`, `<D-f>`, `<D-g>`) select everything, undo and search. Insert mode selects the
+/// same way; only its `<Esc>` leads to Normal mode.
+namespace vim
+
+/// What the undo step in progress is made of, in Plain mode. Undo takes back a word at a time, or a
+/// run of deletes.
+@derive(Copy, Eq)
+enum Run { None, Typing, Deleting }
+
+/// Turns Vim off (every key types, and there are no modes) or on again, in Normal mode.
+pub fn Engine.set_plain(mut v: Engine, on: bool) {
+    if on == (v.mode is .Plain) { return }
+    v.waiting = .None
+    let caret = v.cursor
+    let typing = v.mode.is_typing()
+    v.leave_mode()
+    if on {
+        if typing { v.cursor = vim.text.on_boundary(v.text, caret) }
+        v.mode = .Plain
+    } else {
+        v.mode = .Normal
+        v.clamp()
+    }
+    v.anchor = v.cursor
+    v.set_want()
+}
+
+/// Ends what is half done: typing, a selection, a command's first keys. In Normal mode after it,
+/// unless there are no modes.
+fn Engine.leave_mode(mut v: Engine) {
+    v.pending.clear()
+    if v.mode is .Plain { v.end_run() } else if v.mode.is_typing() { v.finish_insert() } else if v.mode.is_visual() {
+        v.leave_visual()
+        v.clamp()
+    }
+}
+
+/// While typing, moves the caret to `pos` and selects from where it was (a drag, or a click with
+/// Shift).
+pub fn Engine.extend(mut v: Engine, pos: u64) {
+    if !v.mode.is_typing() || v.mode is .Replace { return }
+    v.end_run()
+    v.cursor = vim.text.on_boundary(v.text, pos)
+    v.set_want()
+    v.begin_anew()
+}
+
+/// The word at `pos`, or the blanks between two (a double click).
+pub fn Engine.word_at(v: Engine, pos: u64) -> vim.text.Range {
+    let at = vim.text.clamp_normal(v.text, vim.text.on_boundary(v.text, pos))
+    if vim.object.select(v.text, at, .Word(false), true, 1) is .Some(s) { s.range } else { .{ from: at, to: at } }
+}
+
+/// Command and a letter, in any mode. In Vim's modes they do what Vim's own keys do.
+fn Engine.command_key(mut v: Engine, c: u32) -> bool needs { Clipboard } {
+    match c {
+        'a' => {
+            v.pending.clear()
+            if v.mode is .Insert | .Plain {
+                v.anchor = 0
+                v.extend(v.text.len())
+            } else {
+                v.leave_mode()
+                v.anchor = 0
+                v.cursor = vim.text.clamp_normal(v.text, v.text.len())
+                v.mode = .VisualLine
+                v.set_want()
+            }
+        }
+        'z' | 'Z' => {
+            v.leave_mode()
+            let steps = if c == 'z' { v.undo.len() } else { v.redo.len() }
+            if steps == 0 { return true }
+            let step = if c == 'z' { v.undo[steps - 1] } else { v.redo[steps - 1] }
+            let end = step.at + (if c == 'z' { step.old.len() } else { step.new.len() })
+            if c == 'z' { v.undo_step() } else { v.redo_step() }
+            if v.mode is .Plain { v.set_cursor(end) }
+        }
+        'f' => {
+            v.leave_mode()
+            v.pending.push(.Char('/'))
+        }
+        'g' | 'G' => {
+            v.leave_mode()
+            if v.mode is .Plain { v.select_match(c == 'g') } else { let _ = v.feed(.Char(if c == 'g' { 'n' } else { 'N' })) }
+        }
+        _ => { return false }
+    }
+    true
+}
+
+/// One key in a mode that types.
+fn Engine.typing_key(mut v: Engine, key: Key) -> bool needs { Clipboard } {
+    if v.mode is .Plain && v.find_key(key) { return true }
+    if v.mode is .Replace {
+        let handled = v.insert_key(key.unshifted())
+        v.anchor = v.cursor
+        return handled
+    }
+    if key is .Select(to) {
+        v.go(to, true)
+        return true
+    }
+    let selected = !v.selection().is_empty()
+    if key.arrow() is .Some(to) && (selected || v.mode is .Plain) {
+        v.go(to, false)
+        return true
+    }
+    if v.mode is .Plain { return v.plain_key(key) }
+    if selected {
+        if deletes(key) {
+            v.delete_selection()
+            return true
+        }
+        if types(key) { v.delete_selection() }
+    }
+    let handled = v.insert_key(key.unshifted())
+    v.anchor = v.cursor
+    handled
+}
+
+priv fn types(key: Key) -> bool { key is .Char(_) | .Enter | .Tab }
+
+priv fn deletes(key: Key) -> bool {
+    key is .Backspace | .Delete | .AltBackspace | .AltDelete | .CmdBackspace | .Ctrl('h') | .Ctrl('w') | .Ctrl('u') | .Ctrl('d') | .Ctrl('k')
+}
+
+/// Ends the undo step in progress in Plain mode. (Insert mode's lasts until `<Esc>`.)
+priv fn Engine.end_run(mut v: Engine) {
+    if !(v.mode is .Plain) { return }
+    v.end_change()
+    v.run = .None
+}
+
+/// After a selection, what `.` and a count repeat is what is typed from here on.
+priv fn Engine.begin_anew(mut v: Engine) {
+    if v.insert.is_some() { v.insert = .Some(.{ start: v.cursor }) }
+}
+
+priv fn Engine.delete_selection(mut v: Engine) {
+    let r = v.selection()
+    if r.is_empty() { return }
+    v.replace(r.from, r.to, "")
+    v.cursor = r.from
+    v.anchor = r.from
+    v.begin_anew()
+}
+
+/// An arrow: with Shift (`select`) the other end of the selection stays, without it the caret
+/// leaves by the side the arrow points to.
+priv fn Engine.go(mut v: Engine, to: Arrow, select: bool) needs { Clipboard } {
+    v.end_run()
+    let sel = v.selection()
+    if !select && !sel.is_empty() {
+        v.cursor = if to.is_back() { sel.from } else { sel.to }
+        v.anchor = v.cursor
+        v.set_want()
+        v.begin_anew()
+        if to is .Left | .Right { return }
+    }
+    v.start(.Step { to, select })
+}
+
+/// What an arrow needs to know of the rows drawn. Insert mode's go by lines, as in Vim.
+fn Engine.step_request(v: Engine, to: Arrow) -> Option<ViewRequest> {
+    if !(v.mode is .Plain) { return .None }
+    match to {
+        .Up | .Down => .Some(.Rows { count: 1, down: to is .Down })
+        .PageUp | .PageDown => .Some(.Scroll { by: .Pages(1), down: to is .PageDown })
+        .Home | .End | .CmdLeft | .CmdRight => .Some(.Row)
+        _ => .None
+    }
+}
+
+/// Moves the caret, once the view has answered.
+fn Engine.step(mut v: Engine, to: Arrow, select: bool) {
+    if v.mode is .Plain { v.plain_step(to) } else {
+        let _ = v.insert_key_once(to.key())
+        v.set_want()
+    }
+    if !select { v.anchor = v.cursor }
+    v.begin_anew()
+}
+
+priv fn Engine.plain_step(mut v: Engine, to: Arrow) {
+    match to {
+        .Left => v.cursor = prev_shown(v.text, v.cursor)
+        .Right => v.cursor = next_shown(v.text, v.cursor)
+        .Up | .Down => {
+            v.to_row(to is .Down, 1)
+            return
+        }
+        .PageUp | .PageDown => {
+            v.to_row(to is .PageDown, 2 * HALF_VIEW)
+            return
+        }
+        .Home | .CmdLeft => v.cursor = if v.view_row is .Some(r) { r.row.from } else { v.line_start() }
+        .End | .CmdRight => {
+            let end = v.line_end()
+            // A wrapped row's end is the next one's start: the caret stays before its last character.
+            v.cursor = if v.view_row is .Some(r) && r.row.to < end { vim.text.prev_char(v.text, r.row.to) } else { end }
+        }
+        _ => { let _ = v.insert_key_once(to.key()) }
+    }
+    v.set_want()
+}
+
+/// To the row the view found, or `lines` lines away without one. With none left, to the text's end,
+/// as on a Mac.
+priv fn Engine.to_row(mut v: Engine, down: bool, lines: u64) {
+    if v.view_row is .Some(r) {
+        if r.row.from != r.from {
+            let cx = v.context(.RowDown, false)
+            // The caret may stand after the last character.
+            cx.visual = true
+            let (pos, want) = vim.motion.on_row(v.text, v.cursor, r, cx)
+            v.cursor = pos
+            v.want = want
+            return
+        }
+    } else {
+        let line = vim.text.line_of(v.text, v.cursor)
+        let last = vim.text.line_count(v.text) - 1
+        if if down { line < last } else { line > 0 } {
+            let goal = if down { std.num.min(line + lines, last) } else if line > lines { line - lines } else { 0 }
+            v.cursor = vim.text.pos_at_col(v.text, vim.text.line_range(v.text, goal).from, v.want, v.options.tabstop, true)
+            return
+        }
+    }
+    v.cursor = if down { v.text.len() } else { 0 }
+    v.set_want()
+}
+
+/// A key that isn't an arrow, in Plain mode. Control has the chords every Mac text field has.
+priv fn Engine.plain_key(mut v: Engine, key: Key) -> bool needs { Clipboard } {
+    match key {
+        .Ctrl('a') => v.go(.Home, false)
+        .Ctrl('e') => v.go(.End, false)
+        .Ctrl('b') => v.go(.Left, false)
+        .Ctrl('f') => v.go(.Right, false)
+        .Ctrl('p') => v.go(.Up, false)
+        .Ctrl('n') => v.go(.Down, false)
+        .Tab if v.text[v.selection().from..v.selection().to].contains("\n") => v.shift_selected(true)
+        .BackTab => v.shift_selected(false)
+        _ => {
+            if types(key) { v.type_plain(key) } else if deletes(key) { v.delete_plain(key) } else { return false }
+            v.anchor = v.cursor
+            v.set_want()
+        }
+    }
+    true
+}
+
+priv fn Engine.type_plain(mut v: Engine, key: Key) {
+    let blank = v.cursor > 0 && (vim.text.is_blank_byte(v.text.byte(v.cursor - 1)) || v.text.byte(v.cursor - 1) == '\n')
+    let word = blank && !(key is .Char(' ') | .Tab | .Enter)
+    if v.run != .Typing || word || !v.selection().is_empty() { v.end_run() }
+    v.delete_selection()
+    let _ = v.insert_key_once(key)
+    v.run = .Typing
+}
+
+priv fn Engine.delete_plain(mut v: Engine, key: Key) {
+    let selected = !v.selection().is_empty()
+    if v.run != .Deleting || selected { v.end_run() }
+    if selected { v.delete_selection() } else {
+        match key {
+            .Backspace | .Ctrl('h') => v.delete_back_to(prev_shown(v.text, v.cursor), false)
+            .Delete | .Ctrl('d') => v.replace(v.cursor, next_shown(v.text, v.cursor), "")
+            // To the line's end, or the line break there.
+            .Ctrl('k') => {
+                let end = v.line_end()
+                v.replace(v.cursor, if v.cursor < end { end } else { vim.text.next_char(v.text, end) }, "")
+            }
+            _ => { let _ = v.insert_key_once(key) }
+        }
+    }
+    v.run = .Deleting
+}
+
+/// Tab over several lines and Shift+Tab: moves the lines the selection touches in or out, as one
+/// undo step.
+priv fn Engine.shift_selected(mut v: Engine, right: bool) {
+    v.end_run()
+    let sel = v.selection()
+    let first = vim.text.line_of(v.text, sel.from)
+    let last = vim.text.line_of(v.text, sel.to)
+    // A selection up to a line's start doesn't touch that line.
+    if last > first && sel.to == vim.text.line_start(v.text, sel.to) { last -= 1 }
+    let after = vim.text.line_end(v.text, v.cursor) - v.cursor
+    for line in first..=last { v.shift_line(line, right, 1) }
+    if sel.is_empty() {
+        let r = vim.text.line_range(v.text, first)
+        v.cursor = if r.len() > after { r.to - after } else { r.from }
+        v.anchor = v.cursor
+    } else {
+        v.anchor = vim.text.line_range(v.text, first).from
+        v.cursor = vim.text.line_range(v.text, last).to
+    }
+    v.end_run()
+    v.set_want()
+}
+
+/// The place one character over, as it is drawn: letters with their accents, emoji whole.
+priv fn next_shown(s: str, pos: u64) -> u64 { if pos < s.len() { std.text.next_grapheme(s, pos) } else { pos } }
+priv fn prev_shown(s: str, pos: u64) -> u64 { if pos > 0 { std.text.prev_grapheme(s, pos) } else { 0 } }
+
+// ---- Search ----
+
+/// A key for the search being typed in Plain mode. False when there is none.
+priv fn Engine.find_key(mut v: Engine, key: Key) -> bool {
+    if v.pending.is_empty() { return false }
+    if v.search_edit(key) { return true }
+    match key {
+        .Char(_) => v.pending.push(key)
+        .Enter => {
+            v.take_search()
+            v.pending.clear()
+            v.select_match(true)
+        }
+        _ => {}
+    }
+    true
+}
+
+/// Selects the next match of the last search, or the one before.
+priv fn Engine.select_match(mut v: Engine, fwd: bool) {
+    let q = v.last_search ?? { return }
+    v.end_run()
+    let sel = v.selection()
+    // A match right at the caret counts, but not the one selected.
+    let here = fwd && sel.is_empty() && !q.text.is_empty() && vim.search.match_end(v.text, sel.from, q.text, v.fold()).is_some()
+    let at = if here { sel.from } else { vim.search.find(v.text, sel.from, q, fwd, 1, v.fold()) ?? { return } }
+    v.anchor = at
+    v.cursor = vim.search.match_end(v.text, at, q.text, v.fold()) ?? at
+    v.set_want()
+}

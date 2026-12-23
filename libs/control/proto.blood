@@ -154,7 +154,7 @@ pub enum Reply {
         version: str
         visible: bool
         note: Option<notes.Summary>
-        /// The Vim mode (`NORMAL`, `INSERT`, …) while a note is open.
+        /// The Vim mode (`NORMAL`, `INSERT`, …) while a note is open and Vim is on.
         vim_mode: Option<str>
         /// Half-typed Vim keys (`d2`).
         pending: str
@@ -189,6 +189,7 @@ pub enum Reply {
         accent: notes.Accent = .Garnet
         text_size: notes.TextSize
         counts: bool
+        vim: bool = true
         notes_folder: str
         /// Whether the notes folder is the default one.
         notes_folder_default: bool
