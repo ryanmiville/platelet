@@ -51,11 +51,14 @@ priv fn App.key(mut a: App, key: ui.KeyIn, repeat: bool, ev: ui.InputEvent) need
         a.ask_delete()
         return
     }
+    // Before the chords: off a Mac, Ctrl-N and Ctrl-P are ⌘N and ⌘P too.
+    if (a.switcher.is_open() || a.palette.is_open()) && row_step(key, ev.mods) is .Some(by) {
+        if a.switcher.is_open() { a.send_switcher(.Move { by }) } else { a.send_palette(.Move { by }) }
+        return
+    }
     if a.chord(key, ev.mods) { return }
     if a.switcher.is_open() {
         a.send_switcher(match key {
-            .Up => .Move { by: -1 }
-            .Down => .Move { by: 1 }
             .Enter => .Submit
             .Escape => .Close
             _ => .Typed { ev: ev.clone() }
@@ -64,8 +67,6 @@ priv fn App.key(mut a: App, key: ui.KeyIn, repeat: bool, ev: ui.InputEvent) need
     }
     if a.palette.is_open() {
         a.send_palette(match key {
-            .Up => .Move { by: -1 }
-            .Down => .Move { by: 1 }
             .Enter => .Submit
             .Escape => .Close
             _ => .Typed { ev: ev.clone() }
@@ -86,6 +87,19 @@ priv fn App.key(mut a: App, key: ui.KeyIn, repeat: bool, ev: ui.InputEvent) need
         return
     }
     if editor.vim_key(key, ev.mods) is .Some(k) { a.send(.Keys { keys: [k], now: ev.time_ns }) }
+}
+
+/// How far a key moves the pick in the switcher and the palette: ↑ and ↓, or Ctrl-P and Ctrl-N.
+priv fn row_step(key: ui.KeyIn, m: ui.Mods) -> Option<i64> {
+    // The toolkit's `cmd` is ⌘ on a Mac and Ctrl elsewhere.
+    let ctrl = (if std.os.target() is .MacOs { m.ctrl && !m.cmd } else { m.cmd && !m.ctrl }) && !m.opt && !m.shift
+    match key {
+        .Up => .Some(-1)
+        .Down => .Some(1)
+        .Char { ch: 'p' } if ctrl => .Some(-1)
+        .Char { ch: 'n' } if ctrl => .Some(1)
+        _ => .None
+    }
 }
 
 /// The window's own chords. True takes the key.
