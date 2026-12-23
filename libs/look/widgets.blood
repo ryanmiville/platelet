@@ -54,7 +54,19 @@ pub fn cut(text: str, w: f32, f: page.Font) -> str needs { page.Type } {
     "…"
 }
 
-/// `text` on as many lines as it takes to fit in `w`, broken between words.
+/// How many bytes of `text` fit in `w`, whole letters.
+priv fn fits(text: str, w: f32, f: page.Font) -> u64 needs { page.Type } {
+    let end = text.len()
+    while end > 0 {
+        let part = text[..end].clone()
+        if page.Type.width(part, f) <= w { break }
+        end = std.text.prev_grapheme(text, end)
+    }
+    end
+}
+
+/// `text` on as many lines as it takes to fit in `w`, broken between words, and inside one too
+/// long for a line (a folder's path).
 pub fn wrap(text: str, w: f32, f: page.Font) -> Vec<str> needs { page.Type } {
     let lines: Vec<str> = []
     let line = ""
@@ -64,6 +76,12 @@ pub fn wrap(text: str, w: f32, f: page.Font) -> Vec<str> needs { page.Type } {
             lines.push(line.clone())
             line = word.clone()
         } else { line = longer }
+        while page.Type.width(line, f) > w {
+            let end = fits(line, w, f)
+            if end == 0 || end == line.len() { break }
+            lines.push(line[..end].clone())
+            line = line[end..].clone()
+        }
     }
     lines.push(line)
     lines
