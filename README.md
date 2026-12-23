@@ -4,7 +4,7 @@ Quick Markdown notes in a floating window you summon with a hotkey, with Vim mot
 write, written in [Blood](https://github.com/anomalyco/blood), in the same look
 as [Rycast](https://github.com/ryanmiville/rycast) (Raycast's notes, for the Rycast family). It
 began as a Rust app called rymi, whose code ends at
-[`0bb9126`](https://github.com/ryanmiville/rymi-notes/tree/0bb9126); both can be installed at once.
+[`0bb9126`](https://github.com/ryanmiville/platelet/tree/0bb9126); both can be installed at once.
 
 - **Notes are files:** one `.md` file per note in a folder you can open in anything. A note you
   haven't named shows its first line as its title.
