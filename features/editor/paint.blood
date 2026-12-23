@@ -14,6 +14,8 @@ struct Brush {
     /// How much is hidden past the top and the bottom, at most [[look.EDGE]]: how far each fades.
     over: f32
     under: f32
+    /// Points to a pixel of the display.
+    px: f32
 }
 
 /// A filled shape of the page.
@@ -21,9 +23,21 @@ fn Brush.fill<Msg>(b: Brush, mut v: ui.View<Msg>, at: ui.Rect, fill: ui.Color, r
     b.shape(mut v, at, .{ at, fill, radius })
 }
 
+/// A hairline on the page: half a point, or a whole pixel where that is more, on the display's
+/// pixels so that it is never spread faint over two.
+fn Brush.rule<Msg>(b: Brush, mut v: ui.View<Msg>, at: ui.Rect, ink: ui.Color) {
+    let line = std.f32.max(page.RULE, b.px)
+    b.fill(mut v, if at.w > at.h { ui.Rect.new(at.x, b.on_pixel(at.y, b.y), at.w, line) } else { ui.Rect.new(b.on_pixel(at.x, b.x), at.y, line, at.h) }, ink, 0.0)
+}
+
+/// A place of the page on the pixel it starts in, with the page itself at `from`.
+priv fn Brush.on_pixel(b: Brush, at: f32, from: f32) -> f32 { std.f32.floor((from + at) / b.px + 0.01) * b.px - from }
+
 /// A hairline around a shape of the page.
 fn Brush.outline<Msg>(b: Brush, mut v: ui.View<Msg>, at: ui.Rect, ink: ui.Color, radius: f32) {
-    b.shape(mut v, at, .{ at, fill: ui.Color.clear(), radius, border_w: page.RULE, border_color: ink })
+    let (x, y) = (b.on_pixel(at.x, b.x), b.on_pixel(at.y, b.y))
+    let on = ui.Rect.new(x, y, b.on_pixel(at.x + at.w, b.x) - x, b.on_pixel(at.y + at.h, b.y) - y)
+    b.shape(mut v, on, .{ at: on, fill: ui.Color.clear(), radius, border_w: std.f32.max(page.RULE, b.px), border_color: ink })
 }
 
 /// `mark`, moved to its place in the window, if any of it is in sight.
@@ -53,8 +67,9 @@ fn Brush.write<Msg>(b: Brush, mut v: ui.View<Msg>, text: str, x: f32, y: f32, w:
 }
 
 /// The note, in the box open now, which is `sheet.w` by `sheet.h` and clips. The cursor shows while
-/// the note has the keyboard, and at it, `half`, what an input method is putting together.
-pub fn Editor.paint<Msg>(e: Editor, p: look.Palette, caret: look.Caret, half: str, mut v: ui.View<Msg>) needs { page.Type } {
+/// the note has the keyboard, and at it, `half`, what an input method is putting together. `px` is
+/// how many points a pixel of the display is.
+pub fn Editor.paint<Msg>(e: Editor, p: look.Palette, caret: look.Caret, half: str, px: f32, mut v: ui.View<Msg>) needs { page.Type } {
     let s = e.sheet
     if !e.is_open() {
         v.col("none", ui.Box { w: .Fill, h: .Fill, justify: .Center }) { mut v =>
@@ -69,6 +84,7 @@ pub fn Editor.paint<Msg>(e: Editor, p: look.Palette, caret: look.Caret, half: st
         h: s.h
         over: std.f32.min(look.EDGE, s.scroll)
         under: std.f32.min(look.EDGE, s.furthest() - s.scroll)
+        px
     }
     for q in s.page.quotes { b.fill(mut v, ui.Rect.new(2.0, q.y + 2.0, 3.0, q.h - 4.0), p.separator, 1.5) }
     for c in s.page.code { b.fill(mut v, ui.Rect.new(0.0, c.y, s.page.w, c.h), p.control, 6.0) }

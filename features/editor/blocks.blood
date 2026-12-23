@@ -114,9 +114,9 @@ priv fn Brush.table<Msg>(b: Brush, mut v: ui.View<Msg>, text: str, t: page.Table
     b.fill(mut v, ui.Rect.new(0.0, y, w, head), tint, TABLE_RADIUS)
     // Its bottom corners are square: the rows go on.
     if t.rows.len() > 1 { b.fill(mut v, ui.Rect.new(0.0, y + TABLE_RADIUS, w, head - TABLE_RADIUS), tint, 0.0) }
-    for i in 1..t.rows.len() { b.fill(mut v, ui.Rect.new(0.0, y + t.rows[i].y - page.RULE, w, page.RULE), b.p.border, 0.0) }
+    for i in 1..t.rows.len() { b.rule(mut v, ui.Rect.new(0.0, y + t.rows[i].y - page.RULE, w, page.RULE), b.p.border) }
     for i in 1..t.edges.len() - 1 {
-        for r in t.rows { b.fill(mut v, ui.Rect.new(t.edges[i], y + r.y, page.RULE, r.h), b.p.border, 0.0) }
+        for r in t.rows { b.rule(mut v, ui.Rect.new(t.edges[i], y + r.y, page.RULE, r.h), b.p.border) }
     }
     b.outline(mut v, ui.Rect.new(0.0, y, w, t.h), b.p.border, TABLE_RADIUS)
     for r in t.rows {
