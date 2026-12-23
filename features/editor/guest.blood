@@ -1,0 +1,95 @@
+/// The agent in the note, shown as someone who is there, after grim: a badge beside the note's title
+/// from when it reads or edits the note, and its caret where it last wrote, named for as long as the
+/// change is marked (`anomalyco/grim` `native/crates/app/src/cursors.rs`). It leaves after half a
+/// minute of doing nothing, as grim's agents do (`src/server/room.ts`).
+namespace editor
+
+pub enum Guest {
+    Away
+    /// The agent `by`: since when, when it last did something, and its caret.
+    Here { by: str, came: Clock, acted: Clock, caret: Pen }
+}
+
+/// A guest's caret.
+@derive(Copy)
+enum Pen {
+    /// It has only read.
+    Up
+    Down { at: u64, moved: Clock }
+}
+
+/// Seconds without a word before it leaves, the last of them fading.
+const STAY: f32 = 30.0
+const LEAVE: f32 = 0.6
+const ARRIVE: f32 = 0.4
+/// When its caret shows: once there is room for what it wrote.
+const PEN_DOWN: f32 = 0.5
+
+priv fn since(now: u64) -> Clock { .Since { at: now, age: 0.0 } }
+
+/// It read the note.
+fn Guest.read(mut g: Guest, name: str, now: u64) {
+    if g is .Here { by, came, caret, .. } && by == name {
+        g = .Here { by: name.clone(), came, acted: since(now), caret }
+        return
+    }
+    g = .Here { by: name.clone(), came: since(now), acted: since(now), caret: .Up }
+}
+
+/// It wrote, up to the byte `at`.
+fn Guest.wrote(mut g: Guest, name: str, at: u64, now: u64) {
+    g.read(name, now)
+    if g is .Here { by, came, acted, .. } { g = .Here { by: by.clone(), came, acted, caret: .Down { at, moved: since(now) } } }
+}
+
+fn Guest.carry(mut g: Guest, shifts: [Shift]) {
+    if g is .Here { by, came, acted, caret: .Down { at, moved } } {
+        g = .Here { by: by.clone(), came, acted, caret: .Down { at: carried(at, shifts), moved } }
+    }
+}
+
+fn Guest.tick(mut g: Guest, now: u64) {
+    let .Here { by, came, acted, caret } = g else { return }
+    let (came, acted) = (came, acted)
+    came.tick(now)
+    acted.tick(now)
+    if acted.age() >= STAY {
+        g = .Away
+        return
+    }
+    let caret = match caret {
+        .Up => Pen.Up
+        .Down { at, moved } => {
+            let moved = moved
+            moved.tick(now)
+            Pen.Down { at, moved }
+        }
+    }
+    g = .Here { by: by.clone(), came, acted, caret }
+}
+
+/// When it next looks any different.
+fn Guest.due(g: Guest) -> Due {
+    let .Here { came, acted, caret, .. } = g else { return .Never }
+    if came.age() < ARRIVE || acted.age() >= STAY - LEAVE { return .Now }
+    if caret is .Down { moved, .. } && moved.age() < MARKED { return .Now }
+    let .Since { at, .. } = acted else { return .Now }
+    .At { at: at + ((STAY - LEAVE) * 1000.0).to_u64() * 1_000_000 }
+}
+
+/// Who is there, and how much of their badge shows.
+pub fn Guest.badge(g: Guest) -> Option<(str, f32)> {
+    let .Here { by, came, acted, .. } = g else { return .None }
+    .Some((called(by), smooth(came.age() / ARRIVE) * staying(acted)))
+}
+
+fn staying(acted: Clock) -> f32 { 1.0 - smooth((acted.age() - STAY + LEAVE) / LEAVE) }
+
+/// An agent's name as a name is written: they call themselves things like `claude`.
+fn called(name: str) -> str {
+    let b = if name.is_empty() { 0 } else { name.byte(0) }
+    if b < 'a' || b > 'z' { return name.clone() }
+    let first = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    let i = (b - 'a').to_u64()
+    "${first[i..i + 1]}${name[1..name.len()]}"
+}

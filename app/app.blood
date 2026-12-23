@@ -190,6 +190,8 @@ pub fn App.summon(mut a: App, ev: Summon) needs { Ground } {
         .Shown => {
             // A fresh look at the folder: another editor may have changed the note.
             let _ = a.look_at_disk()
+            // An agent that left while it was hidden is gone from the first frame.
+            a.send(.Frame { now: std.sys.Clock.now() })
             a.refresh()
             // The window's declaration (`shell`) shows a hidden one, once it is drawn.
             if was is .Shown { Desk.raise() }

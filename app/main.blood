@@ -102,7 +102,14 @@ priv fn shell(a: App, mut sh: ui.app.Shell<Win, Msg>) {
     for fd in a.sockets { sh.fd(fd, .Socket) }
     // A command that stops halfway is given up on in time.
     if a.reading { sh.every("command", std.time.millis(100), .Socket) }
-    if a.editor.flash.is_due(a.editor.vim.engine.yanked) { sh.every("flash", std.time.millis(FRAME_MS), .Tick) }
+    // Hidden, nothing moves: what an agent changes meanwhile comes in when the window shows.
+    if a.shown is .Shown {
+        match a.editor.due() {
+            .Now => sh.every("frame", std.time.millis(FRAME_MS), .Tick)
+            .At { at } => sh.at("frame at", at, .Tick)
+            .Never => {}
+        }
+    }
     if a.is_typing() { sh.at("blink", a.blink.due(), .Blink { now: a.blink.due() }) }
     if a.tip.due() is .Some(at) { sh.at("tip", at, .Tip { win: a.tip_in, ev: .Due { now: at } }) }
 }

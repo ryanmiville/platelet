@@ -71,14 +71,20 @@ pub fn App.ime_cursor(a: App) -> ui.ImeCursor needs { page.Type } {
 /// The side of the header each group of buttons has, as wide on both, so the title sits in the
 /// window's middle.
 const SIDE: f32 = 108.0
+/// Between the title and the badge of the agent that is in the note.
+const WHO_GAP: f32 = 9.0
 
 priv fn App.header(a: App, p: look.Palette, over: bool, mut v: ui.View<Msg>) needs { page.Type } {
     v.stack("header", ui.Box { w: .Fill, h: .Fixed { pt: look.HEADER } }) { mut v =>
         v.col("title", ui.Box { w: .Fill, h: .Fill }) { mut v =>
             let title = if a.editor.doc() is .Some(d) { d.title } else { "rymi" }
-            let short = look.cut(title, a.window.w - 2.0 * (SIDE + 6.0), look.TITLE)
+            let guest = a.editor.guest.badge()
+            let room = if guest.is_some() { look.WHO + WHO_GAP } else { 0.0 }
+            let short = look.cut(title, a.window.w - 2.0 * (SIDE + 6.0 + room), look.TITLE)
             let x = (a.window.w - page.Type.width(short, look.TITLE)) / 2.0
             let _ = look.words(mut v, x, look.HEADER / 2.0, short, look.TITLE, if over { p.secondary } else { p.tertiary })
+            // Beside the title, which stays in the middle.
+            if guest is .Some((name, light)) { look.who(mut v, x + page.Type.width(short, look.TITLE) + WHO_GAP, look.HEADER / 2.0, name, light, p) }
         }
         if over {
             v.row("sides", ui.Box { w: .Fill, h: .Fill, align: .Center, pad: ui.Insets { left: 12.0, top: 0.0, right: 6.0, bottom: 0.0 } }) { mut v =>

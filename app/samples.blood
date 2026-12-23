@@ -91,3 +91,19 @@ const TRIP: str = r##"# Ski trip
 - [ ] check the weather
 - [ ] rent chains
 "##
+
+/// What an agent makes of [[TRIP_MINE]].
+const TRIP_PLAN: str = r##"# Ski trip
+
+- [ ] book the cabin for 8
+- [ ] call Sam about the car
+
+## To pack
+
+| Who | What |
+| --- | --- |
+| Sam | chains, shovel |
+| Ana | the big tent |
+
+- [ ] check the weather
+"##

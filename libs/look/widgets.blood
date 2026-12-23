@@ -35,6 +35,24 @@ pub fn badge<Msg>(mut v: ui.View<Msg>, x: f32, mid: f32, label: str, ink: ui.Col
 
 const TRACKING: f32 = 0.6
 
+/// An agent's name on its colour, `light` of it showing.
+pub fn tag<Msg>(mut v: ui.View<Msg>, x: f32, mid: f32, name: str, light: f32, p: Palette) needs { page.Type } {
+    let _ = v.paint_rect(.{ at: ui.Rect.new(x, mid - 8.0, tag_w(name), 16.0), fill: p.flash.with_alpha(light), radius: 4.0 })
+    let _ = words(mut v, x + 5.0, mid, name, CAPTION, p.flash_ink.with_alpha(light))
+}
+
+pub fn tag_w(name: str) -> f32 needs { page.Type } { page.Type.width(name, CAPTION) + 10.0 }
+
+/// How wide [[who]] is.
+pub const WHO: f32 = 16.0
+
+/// The badge of an agent that is here: its initial on its colour, `light` of it showing.
+pub fn who<Msg>(mut v: ui.View<Msg>, x: f32, mid: f32, name: str, light: f32, p: Palette) needs { page.Type } {
+    let first = name[0..std.text.next_grapheme(name, 0)].clone()
+    let _ = v.paint_rect(.{ at: ui.Rect.new(x, mid - WHO / 2.0, WHO, WHO), fill: p.flash.with_alpha(light), radius: WHO / 2.0 })
+    let _ = words(mut v, x + (WHO - page.Type.width(first, CAPTION)) / 2.0, mid, first, CAPTION, p.flash_ink.with_alpha(light))
+}
+
 /// `icon`, `size` points square, its left at `x` and its middle at `mid`.
 pub fn icon<Msg>(mut v: ui.View<Msg>, i: Icon, x: f32, mid: f32, size: f32, color: ui.Color) {
     let h = size * 1.4

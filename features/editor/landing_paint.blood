@@ -1,0 +1,126 @@
+/// Draws what an agent's change needs beside its own rows: the old lines as they go, the tint behind
+/// what is new, and the agent's caret.
+///
+/// The tint is as large as the change: one block behind whole new lines, and behind just the words
+/// where words changed. The block is fainter, so that the two look as strong: gold that shows on one
+/// digit is heavy across a table.
+namespace editor
+
+const BLOCK_TINT: f32 = 0.1
+const WORDS_TINT: f32 = 0.3
+
+/// The brush for a row, fainter while it comes in.
+fn Brush.at(b: Brush, light: f32) -> Brush { Brush { fade: b.fade * light, ..b } }
+
+/// The old lines, going.
+fn Brush.going<Msg>(b: Brush, mut v: ui.View<Msg>, l: Landed) needs { page.Type } {
+    let .Lines { old } = l.came else { return }
+    let b = b.at(l.old_light())
+    if b.fade <= 0.0 { return }
+    for row in old.rows {
+        if row.holds is .Text { runs } { for r in runs { b.run(mut v, old.text, r, l.drawn.y - old.y + row.baseline()) } }
+    }
+}
+
+/// The tint behind what is new.
+fn Brush.tinted<Msg>(b: Brush, mut v: ui.View<Msg>, e: Editor, l: Landed) needs { page.Type } {
+    let on = mark(l.clock.age())
+    if on <= 0.0 { return }
+    let rows = e.sheet.page.rows
+    match l.came {
+        .Lines(_) => {
+            // Down to its last words: not over blank lines after them.
+            let end = l.drawn.y
+            for r in rows {
+                if l.holds(r.at.from) && !r.at.is_empty() { end = r.y + r.h + 4.0 }
+                if l.is_in(r) { b.block_in(mut v, e, l, r, on) }
+            }
+            b.block(mut v, l.drawn.y, std.f32.min(end - l.drawn.y, l.drawn.h), on)
+        }
+        .Words { spans } => for i in 0..rows.len() {
+            if !l.holds(rows[i].at.from) && !l.is_in(rows[i]) { continue }
+            for s in spans {
+                let r: vim.text.Range = .{ from: l.from + s.from, to: l.from + s.to }
+                match rows[i].holds {
+                    .Text(_) => if e.part(i, r) is .Some((x, w)) { b.words(mut v, ui.Rect.new(x, rows[i].y, w, rows[i].h), on) }
+                    .Block { ix } => if e.sheet.drawn[ix] is .Table { table } { b.cell_words(mut v, e.vim.engine.text, table, r, rows[i].y, on) } else { b.block(mut v, rows[i].y, rows[i].h, on) }
+                }
+            }
+        }
+    }
+}
+
+priv fn Brush.block<Msg>(b: Brush, mut v: ui.View<Msg>, y: f32, h: f32, on: f32) {
+    if h > 0.0 { b.fill(mut v, ui.Rect.new(-8.0, y, b.w + 16.0, h), b.p.tint(b.p.flash, BLOCK_TINT * on), 6.0) }
+}
+
+/// New lines within a table or a diagram: the table's rows, or all of the diagram.
+priv fn Brush.block_in<Msg>(b: Brush, mut v: ui.View<Msg>, e: Editor, l: Landed, row: page.Row, on: f32) {
+    if row.holds is .Block { ix } {
+        if e.sheet.drawn[ix] is .Table { table } {
+            for r in table.rows { if l.holds(r.at.from) { b.block(mut v, row.y + r.y, r.h, on) } }
+        } else if l.to > l.from { b.block(mut v, row.y, row.h, on) }
+    }
+}
+
+priv fn Brush.words<Msg>(b: Brush, mut v: ui.View<Msg>, at: ui.Rect, on: f32) {
+    if at.w > 0.0 { b.fill(mut v, ui.Rect.new(at.x - 4.0, at.y + 0.5, at.w + 8.0, at.h - 1.0), b.p.tint(b.p.flash, WORDS_TINT * on), 5.0) }
+}
+
+/// The words `r` of the table at `y`, in whichever cells have them.
+priv fn Brush.cell_words<Msg>(b: Brush, mut v: ui.View<Msg>, text: str, t: page.Table, r: vim.text.Range, y: f32, on: f32) needs { page.Type } {
+    for row in t.rows {
+        for cell in row.cells {
+            for i in 0..cell.rows.len() {
+                let line = cell.rows[i]
+                let (from, to) = (std.num.max(r.from, line.at.from), std.num.min(r.to, line.at.to))
+                if from >= to { continue }
+                let x = cell.place(text, i, from).0
+                b.words(mut v, ui.Rect.new(x, y + row.y + line.y, cell.place(text, i, to).0 - x, line.h), on)
+            }
+        }
+    }
+}
+
+/// The agent's caret, and for a while its name: past the end of the line, where it covers no words.
+fn Editor.guest_caret<Msg>(e: Editor, b: Brush, mut v: ui.View<Msg>) needs { page.Type } {
+    let .Here { by, acted, caret: .Down { at, moved }, .. } = e.guest else { return }
+    if e.sheet.page.rows.is_empty() { return }
+    let (spot, end) = e.pen(at)
+    let on = smooth((moved.age() - PEN_DOWN) / 0.25)
+    b.at(on * staying(acted)).fill(mut v, spot, b.p.flash, 0.0)
+    let name = called(by)
+    let w = look.tag_w(name)
+    let x = std.f32.min(std.f32.max(end, spot.x) + 8.0, b.w + 8.0 - w)
+    let y = b.y + spot.y + spot.h / 2.0
+    let light = on * mark(moved.age())
+    if light > 0.0 && y > -20.0 && y < b.h + 20.0 { look.tag(mut v, b.x + x, y, name, light, b.p) }
+}
+
+/// Where a caret at the byte `at` stands on the page, and where the words of its line end.
+priv fn Editor.pen(e: Editor, at: u64) -> (ui.Rect, f32) needs { page.Type } {
+    let text = e.vim.engine.text
+    let i = e.sheet.page.row_of(at)
+    let row = e.sheet.page.rows[i]
+    if row.holds is .Block { ix } && e.sheet.drawn[ix] is .Table { table } && !table.rows.is_empty() {
+        let r = table.rows[last_from(table.rows.view_of().partition_point({ r => r.at.from <= at }))]
+        let cell = r.cells[last_from(r.cells.view_of().partition_point({ c => !c.rows.is_empty() && c.rows[0].at.from <= at }))]
+        if !cell.rows.is_empty() {
+            let k = last_from(cell.rows.view_of().partition_point({ l => l.at.from <= at }))
+            let line = cell.rows[k]
+            let y = row.y + r.y + line.y
+            return (ui.Rect.new(cell.place(text, k, std.num.min(at, line.at.to)).0, y + 1.0, 2.0, line.h - 2.0), line_end(line))
+        }
+    }
+    let x = if row.holds is .Text(_) { e.sheet.page.place(text, i, at).0 } else { 0.0 }
+    (ui.Rect.new(x, row.y + 1.0, 2.0, std.f32.min(row.h, 30.0) - 2.0), line_end(row))
+}
+
+/// The last of the first `n` things, or the first.
+priv fn last_from(n: u64) -> u64 { if n == 0 { 0 } else { n - 1 } }
+
+priv fn line_end(row: page.Row) -> f32 {
+    let end = row.x
+    if row.holds is .Text { runs } { for r in runs { end = std.f32.max(end, r.x + r.w) } }
+    end
+}

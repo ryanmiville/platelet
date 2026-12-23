@@ -1,0 +1,366 @@
+/// How an agent's change comes into the note. The text changes at once; what takes its time is the
+/// picture of it. The page is laid out as it will be ([[Sheet.rest]]) and drawn on its way there:
+/// room opens for new lines, the old ones fade, the new ones fade in, and what is new is tinted for
+/// a few seconds. Meanwhile the cursor's line stays where it is on the screen, so nobody loses their
+/// place, and typing goes on.
+///
+/// A change starts at the first frame that shows it, so one made while the window is hidden comes in
+/// when it is summoned.
+namespace editor
+
+/// How long something has been going, as of the last frame.
+@derive(Copy, Eq, Show)
+enum Clock {
+    /// No frame has shown it.
+    Fresh
+    Since { at: u64, age: f32 }
+}
+
+fn Clock.tick(mut c: Clock, now: u64) {
+    let at = match c {
+        .Fresh => now
+        .Since { at, .. } => at
+    }
+    c = .Since { at, age: (now - std.num.min(at, now)).to_f32() / 1e9 }
+}
+
+/// Seconds.
+fn Clock.age(c: Clock) -> f32 { if c is .Since { age, .. } { age } else { 0.0 } }
+
+/// What a change did to its lines.
+enum Came {
+    /// Other lines are there now, or none.
+    Lines { old: Old }
+    /// The same lines with other words: what is new in them, as bytes from the change's start.
+    Words { spans: Vec<notes.Span> }
+}
+
+/// The lines before, as they were drawn.
+struct Old { text: str, rows: Vec<page.Row>, y: f32, h: f32 }
+
+/// A run of whole lines someone else changed, on its way in.
+struct Landed {
+    /// The lines now, with the last one's break.
+    from: u64
+    to: u64
+    came: Came
+    clock: Clock = .Fresh
+    /// Its lines on the page at rest, and as drawn now.
+    rest: page.Panel = page.Panel { y: 0.0, h: 0.0 }
+    drawn: page.Panel = page.Panel { y: 0.0, h: 0.0 }
+}
+
+/// Seconds a change stays marked, the last of them fading.
+const MARKED: f32 = 4.0
+const UNMARK: f32 = 1.4
+
+/// From 0 to 1 as `t` does, slowing down.
+priv fn ease(t: f32) -> f32 {
+    let u = 1.0 - std.f32.max(0.0, std.f32.min(t, 1.0))
+    1.0 - u * u * u
+}
+
+/// From 0 to 1 as `t` does, starting and ending gently.
+fn smooth(t: f32) -> f32 {
+    let t = std.f32.max(0.0, std.f32.min(t, 1.0))
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// How strongly something `age` seconds old is marked as new.
+fn mark(age: f32) -> f32 { smooth(age / 0.4) * (1.0 - smooth((age - MARKED + UNMARK) / UNMARK)) }
+
+/// How much of the old lines still shows.
+fn Landed.old_light(l: Landed) -> f32 { 1.0 - smooth(l.clock.age() / 0.2) }
+
+/// How tall it is drawn now. On half points, so that what it moves stays sharp.
+priv fn Landed.room(l: Landed) -> f32 {
+    let .Lines { old } = l.came else { return l.rest.h }
+    look.snap(old.h + (l.rest.h - old.h) * ease((l.clock.age() - 0.06) / 0.5))
+}
+
+/// Whether it is within a table or a diagram, which is one row of the page.
+fn Landed.is_in(l: Landed, row: page.Row) -> bool { row.holds is .Block(_) && row.at.from < l.from && row.at.to >= l.from }
+
+/// Whether a row, or a table, that starts at the byte `at` is part of it.
+fn Landed.holds(l: Landed, at: u64) -> bool { at >= l.from && at < l.to }
+
+/// How far in the text of a row is: later the lower it is in its change.
+@derive(Copy)
+struct Coming { age: f32, top: f32, h: f32 }
+
+/// What is not on its way in.
+const SETTLED: Coming = Coming { age: 1e9, top: 0.0, h: 1.0 }
+
+/// How much shows of what is `y` below the row's top.
+fn Coming.light(c: Coming, y: f32 = 0.0) -> f32 { smooth((c.age - 0.26 - 0.32 * (c.top + y) / std.f32.max(c.h, 1.0)) / 0.38) }
+
+fn Editor.coming(e: Editor, row: page.Row) -> Coming {
+    for l in e.landed {
+        if l.came is .Lines(_) && l.holds(row.at.from) { return Coming { age: l.clock.age(), top: row.y - l.drawn.y, h: l.rest.h } }
+    }
+    SETTLED
+}
+
+/// Where each line of `text` starts, then its end.
+priv fn starts(text: str) -> Vec<u64> {
+    let out: Vec<u64> = [0]
+    for i in 0..text.len() { if text.byte(i) == '\n' { out.push(i + 1) } }
+    out.push(text.len())
+    out
+}
+
+/// Line `i`, without its break.
+priv fn line_at(text: str, starts: [u64], i: u64) -> str {
+    let (from, to) = (starts[i], starts[i + 1])
+    text[from..if to > from && text.byte(to - 1) == '\n' { to - 1 } else { to }].clone()
+}
+
+/// The runs of lines that differ between `was`, drawn as `before`, and `now`.
+priv fn landed_of(was: str, before: page.Page, now: str) -> Vec<Landed> {
+    let (a, b) = (starts(was), starts(now))
+    // A final break makes the empty last line a line of its own, as it is on the page.
+    let edits = diff.diff_lines("$was\n", "$now\n")
+    let out: Vec<Landed> = []
+    let i: u64 = 0
+    while i < edits.len() {
+        if edits[i].op is .Equal {
+            i += 1
+            continue
+        }
+        // A deletion and the insertion beside it are one change.
+        let (a0, b0) = (edits[i].a_start, edits[i].b_start)
+        let (a1, b1) = (a0, b0)
+        while i < edits.len() && !(edits[i].op is .Equal) {
+            if edits[i].op is .Delete { a1 += edits[i].a_len } else { b1 += edits[i].b_len }
+            i += 1
+        }
+        let spans: Vec<notes.Span> = []
+        if a1 - a0 == b1 - b0 {
+            for k in 0..a1 - a0 {
+                let .Some(s) = reworded(line_at(was, a, a0 + k), line_at(now, b, b0 + k)) else {
+                    spans.clear()
+                    break
+                }
+                let at = b[b0 + k] - b[b0]
+                spans.push(.{ from: at + s.from, to: at + s.to })
+            }
+        }
+        let came: Came = if spans.is_empty() { .Lines { old: old_lines(was, before, a0, a1) } } else { .Words { spans } }
+        out.push(Landed { from: b[b0], to: b[b1], came })
+    }
+    out
+}
+
+priv fn old_lines(text: str, p: page.Page, from: u64, to: u64) -> Old {
+    let rows: Vec<page.Row> = []
+    let end = p.h
+    for r in p.rows {
+        if r.line >= to {
+            end = r.y
+            break
+        }
+        if r.line >= from { rows.push(r.clone()) }
+    }
+    let y = if rows.is_empty() { end } else { rows[0].y }
+    Old { text: text.clone(), rows, y, h: end - y }
+}
+
+/// The words of line `b` that line `a` hadn't, or `None` when too little is left of `a` to call it
+/// the same line.
+priv fn reworded(a: str, b: str) -> Option<notes.Span> {
+    let (p, s) = shared(a, b)
+    // Whole words: half a number changed is another number.
+    if splits_word(a, p) || splits_word(b, p) { while p > 0 && b.byte(p - 1) != ' ' { p -= 1 } }
+    if splits_word(a, a.len() - s) || splits_word(b, b.len() - s) { while s > 0 && b.byte(b.len() - s) != ' ' { s -= 1 } }
+    if 2 * (p + s) < b.len() || b.is_empty() && !a.is_empty() { return .None }
+    let (from, to) = (p, b.len() - s)
+    while from < to && b.byte(from) == ' ' { from += 1 }
+    while to > from && b.byte(to - 1) == ' ' { to -= 1 }
+    .Some(.{ from, to })
+}
+
+priv fn splits_word(s: str, at: u64) -> bool { at > 0 && at < s.len() && s.byte(at - 1) != ' ' && s.byte(at) != ' ' }
+
+/// How many bytes two texts share at their start, and then at their end.
+priv fn shared(a: str, b: str) -> (u64, u64) {
+    let most = std.num.min(a.len(), b.len())
+    let p: u64 = 0
+    while p < most && a.byte(p) == b.byte(p) { p += 1 }
+    let s: u64 = 0
+    while s < most - p && a.byte(a.len() - 1 - s) == b.byte(b.len() - 1 - s) { s += 1 }
+    (p, s)
+}
+
+/// An edit's place and lengths: `del` bytes at `at` became `ins`, of whole lines or not.
+@derive(Copy)
+struct Shift { at: u64, del: u64, ins: u64, lines: bool }
+
+priv fn shifts_of(edits: [vim.Edit]) -> Vec<Shift> {
+    let out: Vec<Shift> = []
+    for e in edits { out.push(Shift { at: e.at, del: e.del, ins: e.ins.len(), lines: e.ins.ends_with("\n") }) }
+    out
+}
+
+/// The one edit that turns `a` into `b`.
+fn shift_between(a: str, b: str) -> Vec<Shift> {
+    let (p, s) = shared(a, b)
+    let ins = b.len() - p - s
+    [Shift { at: p, del: a.len() - p - s, ins, lines: ins > 0 && b.byte(p + ins - 1) == '\n' }]
+}
+
+/// Where a place lands, as the Vim engine moves the cursor: before what is put in right at it.
+priv fn carried(at: u64, shifts: [Shift]) -> u64 {
+    let out = at
+    for s in shifts {
+        if at <= s.at { break }
+        // Counted from the start of the text as it was, so the edits before add up.
+        if at < s.at + s.del { return out - (at - s.at) }
+        out = out + s.ins - s.del
+    }
+    out
+}
+
+/// Whether an edit is to these lines, `ends` when the last of them has no break.
+priv fn Shift.touches(s: Shift, l: Landed, ends: bool) -> bool {
+    if s.del > 0 { return s.at < l.to && s.at + s.del > l.from }
+    s.at > l.from && s.at < l.to || s.at == l.from && l.from < l.to && !s.lines || s.at == l.to && ends
+}
+
+/// Keeps every change, and the agent's caret, on their own text through these edits of `was`. A
+/// change edited meanwhile is there at once: its lines aren't what came in any more.
+fn Editor.follow(mut e: Editor, was: str, shifts: [Shift]) {
+    e.guest.carry(shifts)
+    if e.landed.is_empty() { return }
+    let kept: Vec<Landed> = []
+    for l in move std.mem.replace(mut e.landed, []) {
+        let l = l
+        let ends = l.to == was.len() && !was.ends_with("\n")
+        let touched = false
+        for s in shifts { touched = touched || s.touches(l, ends) }
+        if touched { continue }
+        // Lines put in right before it push it on.
+        let len = l.to - l.from
+        l.from = carried(l.from, shifts) + pushed(l.from, shifts)
+        l.to = l.from + len
+        kept.push(move l)
+    }
+    e.landed = kept
+}
+
+priv fn pushed(at: u64, shifts: [Shift]) -> u64 {
+    for s in shifts { if s.at == at && s.del == 0 { return s.ins } }
+    0
+}
+
+/// Puts the page's rows where they are drawn now: each change takes the room it has so far, and what
+/// comes after moves by as much.
+fn Editor.arrange(mut e: Editor) {
+    if e.landed.is_empty() {
+        if move std.mem.replace(mut e.sheet.rest, .None) is .Some(p) { e.sheet.page = p }
+        return
+    }
+    let rest = e.sheet.at_rest().clone()
+    let shown = rest.clone()
+    let shift: f32 = 0.0
+    // From each height on, how far things are moved.
+    let moves: Vec<(f32, f32)> = []
+    for l in mut e.landed {
+        // Inside a table or a diagram there are none: that is drawn as it will be at once.
+        let first = rest.rows.view_of().partition_point({ r => r.at.from < l.from })
+        let after = rest.rows.view_of().partition_point({ r => r.at.from < l.to })
+        let y = if first < rest.rows.len() { rest.rows[first].y } else { rest.h }
+        let end = if after < rest.rows.len() { rest.rows[after].y } else { rest.h }
+        l.rest = .{ y, h: std.f32.max(end - y, 0.0) }
+        l.drawn = .{ y: y + shift, h: l.room() }
+        shift += l.drawn.h - l.rest.h
+        moves.push((y + l.rest.h, shift))
+    }
+    for r in mut shown.rows { r.y += moved_by(moves, r.y) }
+    for c in mut shown.code { c.y += moved_by(moves, c.y) }
+    for q in mut shown.quotes { q.y += moved_by(moves, q.y) }
+    shown.h += shift
+    e.sheet.page = shown
+    e.sheet.rest = .Some(rest)
+}
+
+priv fn moved_by(moves: [(f32, f32)], y: f32) -> f32 {
+    let by: f32 = 0.0
+    for m in moves { if y >= m.0 - 0.01 { by = m.1 } }
+    by
+}
+
+/// A byte whose row holds still, and how far down the view that is.
+struct Anchor { at: u64, y: f32 }
+
+/// What to hold still: the cursor's row or, with that out of sight, the first in sight.
+priv fn Editor.anchor(e: Editor) -> Option<Anchor> {
+    let rows = e.sheet.page.rows
+    if rows.is_empty() { return .None }
+    let top = e.sheet.scroll - look.PAGE_TOP
+    let at = e.vim.engine.cursor
+    let r = rows[e.sheet.page.row_of(at)]
+    if r.y + r.h > top && r.y < top + e.sheet.h { return .Some(Anchor { at, y: r.y - e.sheet.scroll }) }
+    let r = rows[e.sheet.page.row_at(top + look.EDGE)]
+    .Some(Anchor { at: r.at.from, y: r.y - e.sheet.scroll })
+}
+
+/// Scrolls so that the anchor is where it was, past the text's end if that is what it takes.
+priv fn Editor.hold(mut e: Editor, a: Anchor) {
+    if e.sheet.page.rows.is_empty() { return }
+    let want = std.f32.max(0.0, e.sheet.page.rows[e.sheet.page.row_of(a.at)].y - a.y)
+    e.sheet.slack = std.f32.max(e.sheet.slack, want)
+    e.sheet.scroll = want
+}
+
+/// Makes edits of someone else's (the agent `by`, or another program) to the text as typed, at `now`.
+fn Editor.land(mut e: Editor, edits: [vim.Edit], by: Option<str>, now: u64) needs { page.Type }
+    requires vim.fits(edits, e.vim.engine.text)
+{
+    e.lay()
+    let was = e.vim.engine.text.clone()
+    let before = e.sheet.at_rest().clone()
+    let held = e.anchor()
+    let shifts = shifts_of(edits)
+    e.vim.apply_outside(edits)
+    e.lay_after(shifts)
+    let text = e.vim.engine.text.clone()
+    let new = landed_of(was, before, text)
+    if by is .Some(name) && !new.is_empty() { e.guest.wrote(name, new[new.len() - 1].caret(text), now) }
+    for l in move new { e.landed.push(move l) }
+    e.landed.sort_by({ a, b => a.from.cmp(b.from) })
+    e.arrange()
+    if held is .Some(a) { e.hold(Anchor { at: carried(a.at, shifts), y: a.y }) }
+    e.sheet.seen = e.vim.engine.cursor
+}
+
+/// Where its writer's caret ends up: after the last of its words.
+priv fn Landed.caret(l: Landed, text: str) -> u64 {
+    if l.came is .Words { spans } { return l.from + spans[spans.len() - 1].to }
+    let end = l.to
+    while end > l.from && (text.byte(end - 1) == '\n' || text.byte(end - 1) == ' ') { end -= 1 }
+    end
+}
+
+/// A frame at `now`: every change comes in a little further, around what is held still.
+fn Editor.come_in(mut e: Editor, now: u64) {
+    e.guest.tick(now)
+    if e.landed.is_empty() { return }
+    let held = e.anchor()
+    let left: Vec<Landed> = []
+    for l in move std.mem.replace(mut e.landed, []) {
+        let l = l
+        l.clock.tick(now)
+        if l.clock.age() < MARKED { left.push(move l) }
+    }
+    e.landed = left
+    e.arrange()
+    if held is .Some(a) { e.hold(a) }
+}
+
+/// When a frame would next move anything on.
+@derive(Copy, Eq, Show)
+pub enum Due { Never, Now, At { at: u64 } }
+
+pub fn Editor.due(e: Editor) -> Due {
+    if !e.landed.is_empty() || e.flash.is_due(e.vim.engine.yanked) { .Now } else { e.guest.due() }
+}
