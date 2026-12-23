@@ -98,14 +98,12 @@ pub fn App.load() -> App needs { std.sys.Env, std.sys.Fs } {
     let prefs = notes.Prefs.load(base.data)
     let paths = base.with_folder(prefs.notes_folder)
     let frame = Frame.load(paths.data)
-    let e = editor.Editor.new()
-    e.manner = editor.Manner.named(std.sys.Env.var("RYMI_AGENT_UX") ?? "")
     App {
         store: notes.Store.open(paths.notes)
         journal: notes.Journal.open(paths.data)
         paths
         prefs
-        editor: e
+        editor: editor.Editor.new()
         shown: if std.os.target() is .MacOs { .Hidden } else { .Shown }
         opened_at: frame
         kept: frame
@@ -192,6 +190,8 @@ pub fn App.summon(mut a: App, ev: Summon) needs { Ground } {
         .Shown => {
             // A fresh look at the folder: another editor may have changed the note.
             let _ = a.look_at_disk()
+            // An agent that left while it was hidden is gone from the first frame.
+            a.send(.Frame { now: std.sys.Clock.now() })
             a.refresh()
             // The window's declaration (`shell`) shows a hidden one, once it is drawn.
             if was is .Shown { Desk.raise() }

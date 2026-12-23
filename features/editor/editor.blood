@@ -32,15 +32,11 @@ pub struct Editor {
     pub flash: Flash = .Off { seen: 0 }
     /// Who wrote each line of the text last saved (agents, by name).
     pub authors: notes.Authors = notes.Authors {}
+    /// Agents' changes on their way in, in the text's order, and the agent that is here.
+    landed: Vec<Landed> = []
+    pub guest: Guest = .Away
     /// Where a press that may become a selection began.
     pub drag: Option<u64> = .None
-    /// How agents' changes come in, those on their way, and those waiting for a pause.
-    pub manner: Manner = .Today
-    pub landed: Vec<Landed> = []
-    held: Vec<Held> = []
-    pub guest: Option<Guest> = .None
-    cursor_before: u64 = 0
-    releasing: bool = false
     /// When the last key came, for mappings (`timeoutlen`).
     last_key: u64 = 0
 }
@@ -49,8 +45,10 @@ pub enum Event {
     /// Show this note, whose lines `authors` wrote.
     Load { id: str, text: str, authors: notes.Authors }
     /// Another program changed the open note: these changes to the text as typed, by the agent
-    /// `by`. They land as edits, so the cursor stays with its text, and are one undo step.
-    Outside { splices: Vec<notes.merge.Splice>, by: Option<str> }
+    /// `by`, at `now`. They land as edits, so the cursor stays with its text, and are one undo step.
+    Outside { splices: Vec<notes.merge.Splice>, by: Option<str>, now: u64 }
+    /// The agent `by` read the open note.
+    Read { by: str, now: u64 }
     /// There is no note to show.
     Clear
     /// Keys, as typed at `now` (nanoseconds) or sent by `rymi-blood keys`.
@@ -75,7 +73,7 @@ pub enum Event {
     Wheel { dy: f32 }
     /// The page's room changed, or how its text is set.
     Resize { w: f32, h: f32, size: f32 }
-    /// A frame at this time: the flash moves on.
+    /// A frame at this time: the flash moves on, and what an agent changed comes in.
     Frame { now: u64 }
     /// Pictures saved beside the note, at these paths from the notes folder: their image lines go
     /// under the cursor's line.
@@ -148,10 +146,7 @@ pub fn step(mut e: Editor, move ev: Event) -> Vec<Effect> needs { page.Type, vim
             let title = notes.title.display(id, text)
             e.phase = .Open { doc: Doc { id, title, saved: text.clone() } }
             e.authors = authors
-            e.landed = []
-            e.held = []
-            e.guest = .None
-            e.sheet.slack = 0.0
+            e.alone()
             e.sheet.album = Album {}
             e.vim.open(text)
             e.sheet.scroll = 0.0
@@ -160,6 +155,7 @@ pub fn step(mut e: Editor, move ev: Event) -> Vec<Effect> needs { page.Type, vim
         .Clear => {
             e.phase = .Empty
             e.authors = notes.Authors {}
+            e.alone()
             e.vim.open("")
             e.lay()
         }
@@ -182,11 +178,11 @@ pub fn step(mut e: Editor, move ev: Event) -> Vec<Effect> needs { page.Type, vim
         }
         .Frame { now } => {
             e.flash.step(e.vim.engine.yanked, now)
-            fx = e.move_on(now)
+            e.come_in(now)
         }
         .Wheel { dy } => {
             e.sheet.scroll = e.sheet.clamped(e.sheet.scroll + dy)
-            e.sheet.slack = std.f32.min(e.sheet.slack, e.sheet.scroll)
+            e.sheet.settle()
         }
         other => if e.is_open() { fx = e.edit(move other) }
     }
@@ -194,16 +190,12 @@ pub fn step(mut e: Editor, move ev: Event) -> Vec<Effect> needs { page.Type, vim
 }
 
 /// The events that only an open note takes.
-fn Editor.edit(mut e: Editor, move ev: Event) -> Vec<Effect> needs { page.Type, vim.Clipboard } {
+priv fn Editor.edit(mut e: Editor, move ev: Event) -> Vec<Effect> needs { page.Type, vim.Clipboard } {
     let fx: Vec<Effect> = []
     match move ev {
         .Keys { keys, now } => {
             if now > e.last_key && now - e.last_key > MAP_TIMEOUT && e.vim.could_map() { e.vim.settle() }
             e.last_key = now
-            if e.asking() is .Some(i) && e.vim.engine.mode is .Normal && keys.len() == 1 && (keys[0] is .Tab || keys[0] is .Backspace) {
-                e.answer_proposal(i, keys[0] is .Tab)
-                return e.saved(.None)
-            }
             for k in keys {
                 let _ = e.vim.feed(k)
                 e.answer_view()
@@ -237,28 +229,13 @@ fn Editor.edit(mut e: Editor, move ev: Event) -> Vec<Effect> needs { page.Type, 
             e.follow_cursor()
             fx = e.saved(.None)
         }
-        .Outside { splices, by } => {
+        .Read { by, now } => e.guest.read(by, now)
+        .Outside { splices, by, now } => {
             // What was typed is the person's, before the change lands on it.
             fx = e.saved(.None)
             let edits: Vec<vim.Edit> = []
             for s in splices { edits.push(.{ at: s.at, del: s.del, ins: s.ins.clone() }) }
-            if !vim.fits(edits, e.vim.engine.text) { return fx }
-            if e.manner is .Pause && !e.releasing {
-                let base = e.vim.engine.text.clone()
-                e.held.push(Held { theirs: notes.merge.apply(base, splices), base, by })
-                return fx
-            }
-            if e.manner is .Today {
-                e.vim.apply_outside(edits)
-                e.lay()
-            } else {
-                e.lay()
-                let (before, rows, tall) = (e.vim.engine.text.clone(), e.sheet.rest.rows.clone(), e.sheet.rest.h)
-                let at = e.anchor()
-                e.cursor_before = e.vim.engine.cursor
-                e.vim.apply_outside(edits)
-                e.land(before, rows, tall, at, by ?? "")
-            }
+            if vim.fits(edits, e.vim.engine.text) { e.land(edits, by, now) }
             for f in e.saved(by) { fx.push(f.clone()) }
         }
         .Renamed { id } => {
@@ -305,6 +282,14 @@ fn Editor.edit(mut e: Editor, move ev: Event) -> Vec<Effect> needs { page.Type, 
         _ => {}
     }
     fx
+}
+
+/// Another note, or none: nobody is in it, and nothing is on its way in.
+priv fn Editor.alone(mut e: Editor) {
+    e.landed = []
+    e.guest = .Away
+    e.sheet.rest = .None
+    e.sheet.slack = 0.0
 }
 
 priv fn Editor.press_keys(mut e: Editor, keys: str) needs { vim.Clipboard } {

@@ -4,11 +4,10 @@
 namespace editor
 
 pub struct Sheet {
-    /// The page as drawn, and at rest: they differ while an agent's change comes in.
+    /// The page as it is drawn.
     pub page: page.Page = page.Page {}
-    pub rest: page.Page = page.Page {}
-    /// How far past its end the page may stay scrolled, so that a line can hold still.
-    slack: f32 = 0.0
+    /// The page as it will be, while an agent's change is still coming in (landing.blood).
+    rest: Option<page.Page> = .None
     pub live: notes.live.Live = notes.live.Live {}
     /// The colours of its code.
     inks: Vec<page.Inked> = []
@@ -20,10 +19,10 @@ pub struct Sheet {
     pub h: f32 = 596.0
     pub size: f32 = 15.0
     pub scroll: f32 = 0.0
+    /// How far it may be scrolled past the text's end, for a line that was held still there.
+    slack: f32 = 0.0
     /// The cursor when it was last scrolled to, or left to wait behind something that fills the view.
     seen: u64 = 0
-    /// Extra room at the left, for the names of agents that wrote some of the lines.
-    pub gutter: f32 = 0.0
     ruler: page.Ruler
     /// What the page was last laid out for.
     made: Made = Made {}
@@ -34,9 +33,14 @@ struct Made { text: str = "", line: u64 = 0, w: f32 = 0.0, size: f32 = 0.0, fres
 
 pub fn Sheet.new() -> Sheet { Sheet { ruler: page.Ruler.new() } }
 
-/// Where the text starts, and how wide it is set.
-pub fn Sheet.text_x(s: Sheet) -> f32 { look.PAGE + s.gutter }
-pub fn Sheet.text_w(s: Sheet) -> f32 { std.f32.max(s.w - 2.0 * look.PAGE - s.gutter, 80.0) }
+/// How wide the text is set.
+pub fn Sheet.text_w(s: Sheet) -> f32 { std.f32.max(s.w - 2.0 * look.PAGE, 80.0) }
+
+/// The page with every change in its place.
+fn Sheet.at_rest(s: Sheet) -> page.Page { if s.rest is .Some(p) { p.clone() } else { s.page.clone() } }
+
+/// Lets go of what room past the end isn't scrolled into any more.
+fn Sheet.settle(mut s: Sheet) { s.slack = std.f32.min(s.slack, s.scroll) }
 
 /// Everything there is to scroll through.
 pub fn Sheet.tall(s: Sheet) -> f32 { look.PAGE_TOP + s.page.h + look.EDGE }
@@ -45,18 +49,25 @@ pub fn Sheet.furthest(s: Sheet) -> f32 { std.f32.max(s.tall() - s.h, s.slack) }
 
 pub fn Sheet.clamped(s: Sheet, scroll: f32) -> f32 { std.f32.max(0.0, std.f32.min(scroll, s.furthest())) }
 
-/// The margin's extra width while agents' names show in it.
-const GUTTER: f32 = 52.0
-
 /// Lays the note out again if its text, the cursor's line, the page's width or its type changed.
 pub fn Editor.lay(mut e: Editor) needs { page.Type } {
+    let was = e.sheet.made.text
+    let shifts = if was == e.vim.engine.text || !e.is_shared() { [] } else { shift_between(was, e.vim.engine.text) }
+    e.lay_after(shifts)
+}
+
+/// Whether anything of an agent's is on the page, to be kept on its text.
+priv fn Editor.is_shared(e: Editor) -> bool { !e.landed.is_empty() || e.guest is .Here { .. } }
+
+/// The same, when it is known what edits the text had since.
+fn Editor.lay_after(mut e: Editor, shifts: [Shift]) needs { page.Type } {
     let v = e.vim.engine
     let line = v.line_col().0
-    e.sheet.gutter = if e.authors.is_empty() || !(e.manner is .Today) { 0.0 } else { GUTTER }
     let w = e.sheet.text_w()
     let m = e.sheet.made
     if m.fresh && m.line == line && m.w == w && m.size == e.sheet.size && m.text == v.text { return }
-    let old = move std.mem.replace(mut e.sheet.rest, page.Page {})
+    e.follow(m.text, shifts)
+    let old = move std.mem.replace(mut e.sheet.rest, .None) ?? move std.mem.replace(mut e.sheet.page, page.Page {})
     let was = page.Was { text: m.text.clone(), live: move std.mem.replace(mut e.sheet.live, notes.live.Live {}), inks: move std.mem.replace(mut e.sheet.inks, []) }
     e.sheet.live = notes.live.of(v.text, .Some(line))
     e.sheet.make_blocks(v.text, w)
@@ -64,8 +75,7 @@ pub fn Editor.lay(mut e: Editor) needs { page.Type } {
     let set: page.Setting = .{ size: e.sheet.size, w }
     // Rows are kept only under the setting and the fonts they were measured with.
     let alike = m.w == w && m.size == e.sheet.size
-    if m.text != v.text { e.follow_landed(m.text, v.text) }
-    e.sheet.rest = if alike { page.lay_again(move old, was, v.text, e.sheet.live, e.sheet.inks, e.sheet.heights(), set, mut e.sheet.ruler) } else {
+    e.sheet.page = if alike { page.lay_again(move old, was, v.text, e.sheet.live, e.sheet.inks, e.sheet.heights(), set, mut e.sheet.ruler) } else {
         page.lay(v.text, e.sheet.live, e.sheet.inks, e.sheet.heights(), set, mut e.sheet.ruler)
     }
     e.sheet.made = Made { text: v.text.clone(), line, w, size: e.sheet.size, fresh: true }
@@ -76,13 +86,13 @@ pub fn Editor.lay(mut e: Editor) needs { page.Type } {
 fn Sheet.byte_at(s: Sheet, text: str, x: f32, y: f32, between: bool) -> Option<u64> needs { page.Type } {
     if s.page.rows.is_empty() { return .None }
     let i = s.text_row(s.page.row_at(y + s.scroll - look.PAGE_TOP))
-    .Some(s.page.byte_at(text, i, x - s.text_x(), between))
+    .Some(s.page.byte_at(text, i, x - look.PAGE, between))
 }
 
 /// Whether there is text to press at a point of the page's room.
 pub fn Editor.is_text_at(e: Editor, x: f32, y: f32) -> bool {
     let s = e.sheet
-    let (x, y) = (x - s.text_x(), y + s.scroll - look.PAGE_TOP)
+    let (x, y) = (x - look.PAGE, y + s.scroll - look.PAGE_TOP)
     if !e.is_open() || s.page.rows.is_empty() || x < 0.0 || x > s.page.w || y < 0.0 || y > std.f32.max(s.page.h, 400.0) { return false }
     s.page.rows[s.page.row_at(y)].holds is .Text(_)
 }

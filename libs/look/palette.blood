@@ -34,8 +34,10 @@ pub struct Palette {
     pub green: ui.Color
     pub orange: ui.Color
     pub purple: ui.Color
-    /// The flash over yanked text.
+    /// The flash over yanked text, and an agent: its caret, its badge, the tint on what it changed.
     pub flash: ui.Color
+    /// Words on that.
+    pub flash_ink: ui.Color
     /// A window dot at rest, and macOS's red close dot with its ×.
     pub window_dot: ui.Color
     pub close: ui.Color
@@ -163,6 +165,7 @@ priv fn at_night() -> Palette {
         orange: hex(0xfa8927, 0xff)
         purple: hex(0xb180fc, 0xff)
         flash: hex(0xeebc4a, 0xff)
+        flash_ink: hex(0x1a1400, 0xff)
         window_dot: washes.window_dot
         close: hex(0xff5f57, 0xff)
         close_ink: hex(0x4d0000, 0xff)
@@ -212,6 +215,7 @@ priv fn by_day() -> Palette {
         orange: hex(0xd76900, 0xff)
         purple: hex(0x9260da, 0xff)
         flash: hex(0xedb417, 0xff)
+        flash_ink: hex(0x1a1400, 0xff)
         window_dot: washes.window_dot
         close: hex(0xff5f57, 0xff)
         close_ink: hex(0x4d0000, 0xff)

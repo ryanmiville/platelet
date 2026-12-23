@@ -59,10 +59,12 @@ fn Sheet.heights(s: Sheet) -> Vec<f32> {
     out
 }
 
-/// Draws the shapes and the text of block `ix`, its top at `y` of the page.
-fn Sheet.shapes<Msg>(s: Sheet, b: Brush, ix: u64, y: f32, text: str, lit: Lit, mut v: ui.View<Msg>) needs { page.Type } {
+/// Draws the shapes and the text of block `ix`, its top at `y` of the page, as far as it has come in.
+fn Sheet.shapes<Msg>(s: Sheet, b: Brush, ix: u64, y: f32, text: str, coming: Coming, mut v: ui.View<Msg>) needs { page.Type } {
+    let whole = b
+    let b = b.at(coming.light())
     match s.drawn[ix] {
-        .Table { table } => b.table(mut v, text, table, y, lit)
+        .Table { table } => whole.table(mut v, text, table, y, coming)
         .NoPicture { label, broken } => {
             let ink = if broken { b.p.tertiary } else { b.p.secondary }
             let mid = b.y + y + look.PICTURE_GAP + 8.5
@@ -105,27 +107,24 @@ fn Brush.place<Msg>(b: Brush, mut v: ui.View<Msg>, ix: u64, at: ui.Rect, body: |
 }
 
 /// A table in a hairline frame, its header tinted (Rycast's Markdown table).
-priv fn Brush.table<Msg>(b: Brush, mut v: ui.View<Msg>, text: str, t: page.Table, y: f32, lit: Lit) needs { page.Type } {
+priv fn Brush.table<Msg>(b: Brush, mut v: ui.View<Msg>, text: str, t: page.Table, y: f32, coming: Coming) needs { page.Type } {
     if t.rows.is_empty() { return }
+    let whole = b
+    let b = whole.at(coming.light())
     let w = t.edges[t.edges.len() - 1] + page.RULE
     let head = t.rows[0].y + t.rows[0].h
-    // While it is written the frame is as tall as what is in it.
-    let tall = std.f32.min(t.h, lit.room)
-    if tall < 6.0 { return }
-    let whole = b
-    let b = Brush { fade: lit.at(0.0, head), ..whole }
     // Solid, so that its two shapes make one.
     let tint = b.p.solid(b.p.control)
-    b.fill(mut v, ui.Rect.new(0.0, y, w, std.f32.min(head, tall)), tint, TABLE_RADIUS)
+    b.fill(mut v, ui.Rect.new(0.0, y, w, head), tint, TABLE_RADIUS)
     // Its bottom corners are square: the rows go on.
-    if t.rows.len() > 1 && tall > head { b.fill(mut v, ui.Rect.new(0.0, y + TABLE_RADIUS, w, head - TABLE_RADIUS), tint, 0.0) }
-    for i in 1..t.rows.len() { if t.rows[i].y < tall { b.rule(mut v, ui.Rect.new(0.0, y + t.rows[i].y - page.RULE, w, page.RULE), b.p.border) } }
+    if t.rows.len() > 1 { b.fill(mut v, ui.Rect.new(0.0, y + TABLE_RADIUS, w, head - TABLE_RADIUS), tint, 0.0) }
+    for i in 1..t.rows.len() { b.rule(mut v, ui.Rect.new(0.0, y + t.rows[i].y - page.RULE, w, page.RULE), b.p.border) }
     for i in 1..t.edges.len() - 1 {
-        for r in t.rows { if r.y < tall { b.rule(mut v, ui.Rect.new(t.edges[i], y + r.y, page.RULE, std.f32.min(r.h, tall - r.y)), b.p.border) } }
+        for r in t.rows { b.rule(mut v, ui.Rect.new(t.edges[i], y + r.y, page.RULE, r.h), b.p.border) }
     }
-    b.outline(mut v, ui.Rect.new(0.0, y, w, tall), b.p.border, TABLE_RADIUS)
+    b.outline(mut v, ui.Rect.new(0.0, y, w, t.h), b.p.border, TABLE_RADIUS)
     for r in t.rows {
-        let b = Brush { fade: lit.at(r.y, r.h), upto: lit.across(r.y, r.h, w), ..whole }
+        let b = whole.at(coming.light(r.y))
         for cell in r.cells {
             for row in cell.rows {
                 let .Text { runs } = row.holds else { continue }

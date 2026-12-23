@@ -90,9 +90,11 @@ pub fn App.exec(mut a: App, c: control.Command, by: Option<str>) -> control.Repl
         live: control.Live { id: open, text: a.editor.vim.engine.text.clone() }
         by: by.clone()
     }
-    if by is .Some(who) { a.editor.visited(who) }
+    let now = std.sys.Clock.now()
     let reply = control.answer(mut cx, c) ?? .Error { code: .Invalid, message: "not a notes command" }
-    for change in cx.live.changes { a.send(.Outside { splices: change.splices.clone(), by: change.by.clone() }) }
+    for change in cx.live.changes { a.send(.Outside { splices: change.splices.clone(), by: change.by.clone(), now }) }
+    // An agent that read the open note is in it.
+    if by is .Some(name) && reply is .Note { id, .. } && a.editor.doc() is .Some(d) && d.id == id { a.send(.Read { by: name.clone(), now }) }
     a.keep(cx.prefs)
     a.refresh()
     reply

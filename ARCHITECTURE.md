@@ -14,7 +14,7 @@ between them.
 
 | Package | Scope | The app's side |
 | --- | --- | --- |
-| `editor` | The note: one live-preview editor. `libs/vim` holds the text and answers keys, `notes.live` decides which syntax hides, `libs/page` lays it out (`sheet.blood`), `paint.blood` draws it. ↵ checks a task or opens a link; image lines draw as their pictures (`album.blood`), Mermaid blocks as diagrams (`plate.blood`), fenced code in its language's colours; yanked text flashes (`flash.blood`); scrolling (`scroll.blood`); the status line (`status.blood`); saving what changed | `app/notes.blood`, `keys.blood` |
+| `editor` | The note: one live-preview editor. `libs/vim` holds the text and answers keys, `notes.live` decides which syntax hides, `libs/page` lays it out (`sheet.blood`), `paint.blood` draws it. ↵ checks a task or opens a link; image lines draw as their pictures (`album.blood`), Mermaid blocks as diagrams (`plate.blood`), fenced code in its language's colours; yanked text flashes (`flash.blood`); an agent's change comes in around the line you are on (`landing.blood`, `landing_paint.blood`), and the agent shows as a guest: a badge and a caret (`guest.blood`); scrolling (`scroll.blood`); the status line (`status.blood`); saving what changed | `app/notes.blood`, `keys.blood` |
 | `palette` | The command palette (⌘K): every `Action` with its shortcut, for what's showing (`actions.blood`), searched by name, then by the other words it answers to. Rename Note… asks for the new name in the same popover | `app/panels.blood` |
 | `switcher` | The note switcher (⌘P): its search field, rows, and the delete shortcut on the picked note | `app/panels.blood` |
 | `confirm` | The question before a note is deleted; it has the whole keyboard while it asks. `rymi-blood delete` doesn't ask | `app/panels.blood` |
@@ -87,7 +87,9 @@ template, and `assets/` the fonts and the welcome note, which ship with the app.
   call is a command sent with `by: <name>`. `read` hands back a version; `write` with that `base` is
   merged onto the note as it is now, unsaved typing included, and refused when both touched the same
   lines. In the editor it lands as `Event.Outside`: one undo step, the cursor moved with its text,
-  typing not interrupted. The same merge takes in what any other program writes to the open note's
+  typing not interrupted. The text changes at once; the page is drawn on its way there, half a
+  second, with the cursor's line held still on the screen, and what is new is tinted for four. The
+  same merge takes in what any other program writes to the open note's
   file; on a clash the typing wins and the file's text is kept in `.trash/`.
 - **Summoning:** the hotkey and `rymi-blood toggle` both step `Shown`. On macOS the window starts
   hidden, elsewhere shown. Showing it looks at the folder first.
@@ -132,6 +134,8 @@ Each is an `enum` and a `step`. States that can't be together can't be written.
 | --- | --- | --- |
 | The editor | `features/editor/editor.blood` | `Empty`, `Open` |
 | What was yanked, flashing | `features/editor/flash.blood` | `Off`, or lit since a time |
+| An agent's change, coming in | `Clock`, `Came` in `features/editor/landing.blood` | `Fresh` until a frame shows it, then since a time; whole `Lines` or `Words` in them |
+| The agent in the note | `Guest` in `features/editor/guest.blood` | `Away`, or `Here` since a time, its caret `Up` or `Down` |
 | The switcher, the palette, the question, Settings | each `Phase` in `features/` | `Closed`, `Open` (and `Renaming`, `Asking`; Settings' `Recorder` for a shortcut being pressed) |
 | The window | `Shown` in `app/app.blood` | `Shown`, `Hidden` |
 | The global hotkey | `app/hotkey.blood` | `Pending`, `Live`, `Refused` with why |

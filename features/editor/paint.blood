@@ -9,6 +9,8 @@ struct Brush {
     /// The page's top left corner, scrolled.
     x: f32
     y: f32
+    /// How wide the text is set.
+    w: f32
     /// The room the page shows through.
     h: f32
     /// How much is hidden past the top and the bottom, at most [[look.EDGE]]: how far each fades.
@@ -16,10 +18,8 @@ struct Brush {
     under: f32
     /// Points to a pixel of the display.
     px: f32
-    /// How much of what is drawn shows, and how far across the page text is written: less than all of
-    /// it while an agent's change comes in.
+    /// How much of what is drawn shows: less than all of it while it comes in.
     fade: f32 = 1.0
-    upto: f32 = 1e9
 }
 
 /// A filled shape of the page.
@@ -51,7 +51,7 @@ fn Brush.shape<Msg>(b: Brush, mut v: ui.View<Msg>, at: ui.Rect, mark: ui.PaintRe
     let _ = v.paint_rect(.{ at: ui.Rect.new(b.x + at.x, y, at.w, at.h), fill: b.faded(mark.fill), border_color: b.faded(mark.border_color), ..mark })
 }
 
-fn Brush.faded(b: Brush, c: ui.Color) -> ui.Color { if b.fade >= 1.0 { c } else { c.with_alpha(c.a * b.fade) } }
+priv fn Brush.faded(b: Brush, c: ui.Color) -> ui.Color { if b.fade >= 1.0 { c } else { c.with_alpha(c.a * b.fade) } }
 
 /// Fades the page out where there is more past the top or the bottom: the window's own colour,
 /// thicker toward the edge, over everything.
@@ -68,13 +68,8 @@ priv fn Brush.veil<Msg>(b: Brush, w: f32, mut v: ui.View<Msg>) {
 /// Text on a baseline of the page.
 fn Brush.write<Msg>(b: Brush, mut v: ui.View<Msg>, text: str, x: f32, y: f32, w: f32, f: page.Font, color: ui.Color) needs { page.Type } {
     let at = b.y + y
-    if at + f.size < 0.0 || at - f.size * 1.2 > b.h || b.fade <= 0.0 || x >= b.upto { return }
-    if x + w <= b.upto {
-        look.write(mut v, text, b.x + x, at, w, f, b.faded(color))
-        return
-    }
-    let cut = text.floor_char_boundary((text.len().to_f32() * (b.upto - x) / w).to_u64())
-    look.write(mut v, text[0..cut].clone(), b.x + x, at, w, f, b.faded(color))
+    if at + f.size < 0.0 || at - f.size * 1.2 > b.h || b.fade <= 0.0 { return }
+    look.write(mut v, text, b.x + x, at, w, f, b.faded(color))
 }
 
 /// The note, in the box open now, which is `sheet.w` by `sheet.h` and clips. The cursor shows while
@@ -90,7 +85,8 @@ pub fn Editor.paint<Msg>(e: Editor, p: look.Palette, caret: look.Caret, half: st
     }
     let b = Brush {
         p
-        x: s.text_x()
+        x: look.PAGE
+        w: s.page.w
         y: look.PAGE_TOP - look.snap(s.scroll)
         h: s.h
         over: std.f32.min(look.EDGE, s.scroll)
@@ -105,36 +101,29 @@ pub fn Editor.paint<Msg>(e: Editor, p: look.Palette, caret: look.Caret, half: st
     while last < s.page.rows.len() && s.page.rows[last].y < s.scroll + s.h { last += 1 }
     let text = e.vim.engine.text
     let focused = caret.is_here()
-    let m = e.manner
-    if !(m is .Tint) { for l in e.landed { b.marked(mut v, e, l) } }
-    for i in first..last { e.behind(b.within(e, s.page.rows[i]), i, focused, mut v) }
-    for l in e.landed { b.ghost(mut v, l, m) }
+    for l in e.landed { b.tinted(mut v, e, l) }
+    for i in first..last { e.behind(b.at(e.coming(s.page.rows[i]).light()), i, focused, mut v) }
+    for l in e.landed { b.going(mut v, l) }
     for i in first..last {
         let row = s.page.rows[i]
-        let b = b.within(e, row)
         match row.holds {
-            .Text { runs } => if e.not_yet(i) is .Some((k, n, by)) {
-                let old = e.landed[k].was_rows[n]
-                if old.holds is .Text { runs } { for r in runs { b.run(mut v, e.landed[k].was_text, r, old.baseline() + by) } }
-            } else { for r in runs { b.run(mut v, text, r, row.baseline()) } }
-            .Block { ix } => s.shapes(b, ix, row.y, text, e.lit(row), mut v)
+            .Text { runs } => {
+                let b = b.at(e.coming(row).light())
+                for r in runs { b.run(mut v, text, r, row.baseline()) }
+            }
+            .Block { ix } => s.shapes(b, ix, row.y, text, e.coming(row), mut v)
         }
     }
     if focused && e.vim.engine.mode.is_typing() {
         let at = e.caret()
         if !half.is_empty() { look.composing(mut v, half, ui.Rect.new(b.x + at.x, b.y + at.y, at.w, at.h), .{ face: .Text, size: s.size }, p) } else if caret is .Lit { b.fill(mut v, at, p.text, 0.0) }
     }
-    // Over a table's header: a box's text is painted after all its shapes.
-    if m is .Tint { for l in e.landed { b.marked(mut v, e, l) } }
-    e.names(b, mut v)
-    for l in e.landed { b.signed(mut v, e, l) }
-    e.waiting(b, mut v)
-    if e.guest is .Some(g) { e.guest_caret(b, g, mut v) }
+    e.bars(b, mut v)
+    e.guest_caret(b, mut v)
     // Boxes over all that, for what isn't shapes and text, and the fades over those.
     for i in first..last {
         if s.page.rows[i].holds is .Block { ix } { s.boxes(b, ix, s.page.rows[i].y, mut v) }
     }
-    if !e.landed.is_empty() { v.stack("beyond", ui.Box { w: .Fill, h: .Fill }) { mut v => e.beyond(b, mut v) } }
     if b.over > 0.0 || b.under > 0.0 { v.stack("veil", ui.Box { w: .Fill, h: .Fill }) { mut v => b.veil(s.w, mut v) } }
 }
 
@@ -215,7 +204,7 @@ fn Brush.run<Msg>(b: Brush, mut v: ui.View<Msg>, text: str, r: page.Run, y: f32)
 pub fn Editor.caret_shown(e: Editor) -> Option<ui.Rect> needs { page.Type } {
     if !e.is_open() || !e.vim.engine.mode.is_typing() || e.sheet.page.rows.is_empty() { return .None }
     let at = e.caret()
-    .Some(ui.Rect.new(e.sheet.text_x() + at.x, look.PAGE_TOP - look.snap(e.sheet.scroll) + at.y, at.w, at.h))
+    .Some(ui.Rect.new(look.PAGE + at.x, look.PAGE_TOP - look.snap(e.sheet.scroll) + at.y, at.w, at.h))
 }
 
 /// The same on the page itself.
@@ -226,21 +215,20 @@ priv fn Editor.caret(e: Editor) -> ui.Rect needs { page.Type } {
     look.caret_at(x, 0.0, row.y, row.h)
 }
 
-/// In the margin, who wrote each run of lines a person didn't: a bar beside them and the agent's
-/// name at their first, as grim's line authors (`anomalyco/grim` `native/crates/app/src/authors.rs`).
-priv fn Editor.names<Msg>(e: Editor, b: Brush, mut v: ui.View<Msg>) needs { page.Type } {
+/// In the margin, a bar beside each run of lines an agent wrote: it takes over from the tint as that
+/// fades.
+priv fn Editor.bars<Msg>(e: Editor, b: Brush, mut v: ui.View<Msg>) {
     let rows = e.sheet.page.rows
     for run in e.authors.runs(e.vim.engine.text) {
         let from = rows.view_of().partition_point({ r => r.line < run.from })
         let to = rows.view_of().partition_point({ r => r.line < run.to })
         if from >= to { continue }
-        let (y, end) = (rows[from].y, rows[to - 1].y + rows[to - 1].h)
-        // The bar takes over from the mark on what is new, as that fades.
-        let b = b
+        let light: f32 = 1.0
         for l in e.landed {
-            if rows[from].at.from < l.to && rows[to - 1].at.to >= l.from { b.fade = std.f32.min(b.fade, if l.age > 0.5 { 1.0 - l.mark(e.manner) } else { 0.0 }) }
+            if rows[from].at.from >= l.to || rows[to - 1].at.to < l.from { continue }
+            light = std.f32.min(light, if l.clock.age() < 1.0 { 0.0 } else { 1.0 - mark(l.clock.age()) })
         }
-        b.fill(mut v, ui.Rect.new(-12.0, y, 2.0, end - y), b.p.tint(b.p.tertiary, 0.45), 1.0)
-        if e.manner is .Today { b.write(mut v, run.name, -(e.sheet.gutter + look.PAGE) + 10.0, y + 14.5, 48.0, look.CAPTION, b.p.tertiary) }
+        let (y, end) = (rows[from].y, rows[to - 1].y + rows[to - 1].h)
+        b.at(light).fill(mut v, ui.Rect.new(-12.0, y, 2.0, end - y), b.p.tint(b.p.tertiary, 0.45), 1.0)
     }
 }

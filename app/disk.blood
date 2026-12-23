@@ -69,7 +69,7 @@ priv fn App.outside(mut a: App, id: str, text: str) -> bool needs { Ground } {
     if d.id != id || d.saved == text { return false }
     let typed = a.editor.vim.engine.text.clone()
     match (try notes.merge.merge(d.saved, typed, text)) {
-        .Ok(splices) => a.send(.Outside { splices, by: .None })
+        .Ok(splices) => a.send(.Outside { splices, by: .None, now: std.sys.Clock.now() })
         .Err(_) => {
             let name = notes.title.display(id, "").replace("/", " ")
             let dir = std.path.join(a.store.dir, ".trash")

@@ -58,9 +58,8 @@ fn Editor.follow_cursor(mut e: Editor) needs { page.Type } {
     let moved = e.sheet.seen != e.vim.engine.cursor || e.sheet.made.text != e.vim.engine.text
     e.lay()
     e.sheet.seen = e.vim.engine.cursor
-    defer { e.sheet.slack = std.f32.min(e.sheet.slack, e.sheet.scroll) }
-    if e.sheet.page.rows.is_empty() || !moved { return }
-    e.sheet.reveal(e.sheet.text_row(e.sheet.page.row_of(e.vim.engine.cursor)))
+    if !e.sheet.page.rows.is_empty() && moved { e.sheet.reveal(e.sheet.text_row(e.sheet.page.row_of(e.vim.engine.cursor))) }
+    e.sheet.settle()
 }
 
 /// Scrolls the least that shows row `i` whole, clear of the edges.

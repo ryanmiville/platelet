@@ -77,7 +77,7 @@ Add your own keys in `~/.config/rune-vim/config.toml`.
 
 ## With an agent
 
-Connect Claude Code, OpenCode or any MCP client with **Copy Agent Setup** in `⌘K`. Agents read, search and edit your notes while you type: their edits merge into yours, their name shows beside the lines they wrote, and each of their changes is one step for `u`. They never move your cursor or switch your note.
+Connect Claude Code, OpenCode or any MCP client with **Copy Agent Setup** in `⌘K`. Agents read, search and edit your notes while you type: their edits merge into yours, what they change glows for a moment while the line you're on stays put, and each of their changes is one step for `u`. A badge beside the title says one is here. They never move your cursor or switch your note.
 
 ## From the terminal
 

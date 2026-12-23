@@ -20,6 +20,8 @@ pub struct Table {
 
 @derive(Eq, Show)
 pub struct TableRow {
+    /// Its source, from its first cell's words to its last's.
+    pub at: notes.Span
     pub y: f32
     pub h: f32
     /// One for each column, its text placed from the table's left and the row's top.
@@ -53,7 +55,9 @@ pub fn lay_table(text: str, at: notes.Span, s: Setting, mut ruler: Ruler) -> Tab
     let y: f32 = RULE
     for r in 0..written.len() {
         if r > 0 { y += RULE }
-        let row = TableRow { y, h: body_line(s.size) + 2.0 * CELL_Y, cells: [] }
+        let cells = written[r]
+        let source: notes.Span = if cells.is_empty() { .{ from: at.to, to: at.to } } else { .{ from: cells[0].from, to: cells[cells.len() - 1].to } }
+        let row = TableRow { at: source, y, h: body_line(s.size) + 2.0 * CELL_Y, cells: [] }
         for c in 0..count {
             let span: notes.Span = if c < written[r].len() { written[r][c] } else { .{ from: at.to, to: at.to } }
             let room = std.f32.max(out.edges[c + 1] - out.edges[c] - 2.0 * CELL_X, 1.0)
