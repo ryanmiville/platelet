@@ -2,6 +2,7 @@
 /// not assertions. Each starts from the notes in `RYMI_BLOOD_HOME`.
 namespace app
 
+/// All of them, as scripts/look.sh reads them.
 priv const SCENES: [str; 30] = ["note", "agent", "agent-light", "table", "table-off", "table-light", "code", "code-cursor", "code-light",
     "diagram", "diagram-source", "diagram-light", "image", "image-cursor",
     "task", "insert", "visual", "switcher", "palette", "palette-search", "palette-light", "rename", "delete", "light", "dark",
@@ -45,7 +46,8 @@ pub fn App.scene(mut a: App, name: str) needs { Ground } {
             a.send(.Load { id, text: TRIP, authors })
         }
         "dark" => a.prefs.appearance = .Dark
-        _ => {}
+        "note" | "light" => {}
+        _ => std.Log.warn("no scene “$name”: this is the note")
     }
 }
 
