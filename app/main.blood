@@ -199,6 +199,8 @@ priv fn App.settle(mut a: App, mut r: ui.app.Runner<Win, Msg>, ask: std.sync.Sin
         r.invalidate_all()
     }
     a.register(mut r)
+    let shape = a.pointer_shape()
+    let _ = r.with_window(.Notes) { mut w => { let _ = w.set_cursor(shape) } }
     let caret = a.ime_cursor()
     if caret != a.told {
         a.told = caret

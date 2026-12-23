@@ -50,6 +50,15 @@ pub fn App.is_typing(a: App) -> bool {
     a.covered() || a.editor.is_open() && a.editor.vim.engine.mode.is_typing()
 }
 
+/// An I-beam over text to press, else the arrow (buttons too, as on a Mac).
+pub fn App.pointer_shape(a: App) -> ui.PointerCursor {
+    let .Some((x, y)) = a.pointer else { return .Default }
+    let text = if a.confirm is .Asking { .. } { false } else if a.covered() { look.on_field(x, y, look.SWITCHER, a.window.w) } else {
+        y > look.HEADER && y < a.window.h - look.STATUS && a.editor.is_text_at(x, y - look.HEADER)
+    }
+    if text { .Text } else { .Default }
+}
+
 /// Where an input method shows its candidates. It is off in Vim's other modes, whose keys are
 /// commands: a Mac would hold a letter back to offer its accents, or make one of ⌥ and a letter.
 pub fn App.ime_cursor(a: App) -> ui.ImeCursor needs { page.Type } {

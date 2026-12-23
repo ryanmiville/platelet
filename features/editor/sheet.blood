@@ -64,6 +64,14 @@ fn Sheet.byte_at(s: Sheet, text: str, x: f32, y: f32, between: bool) -> Option<u
     .Some(s.page.byte_at(text, i, x - s.text_x(), between))
 }
 
+/// Whether there is text to press at a point of the page's room.
+pub fn Editor.is_text_at(e: Editor, x: f32, y: f32) -> bool {
+    let s = e.sheet
+    let (x, y) = (x - s.text_x(), y + s.scroll - look.PAGE_TOP)
+    if !e.is_open() || s.page.rows.is_empty() || x < 0.0 || x > s.page.w || y < 0.0 || y > std.f32.max(s.page.h, 400.0) { return false }
+    s.page.rows[s.page.row_at(y)].holds is .Text(_)
+}
+
 /// `i`, or the nearest row of text before it (else after it).
 fn Sheet.text_row(s: Sheet, i: u64) -> u64 {
     let at = i

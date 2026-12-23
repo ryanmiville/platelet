@@ -71,6 +71,8 @@ pub struct App {
     /// What an input method is putting together at the caret, and where it was last told that is.
     pub half: str = ""
     pub told: ui.ImeCursor = ui.ImeCursor.inactive()
+    /// Where the pointer is on the window.
+    pub pointer: Option<(f32, f32)> = .None
     /// Why the last change in Settings failed, shown on its page.
     pub trouble: Option<str> = .None
     /// Settings draws over the note (a scene's picture is of one window).

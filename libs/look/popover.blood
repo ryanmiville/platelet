@@ -33,7 +33,7 @@ pub fn over_window<Msg>(mut v: ui.View<Msg>, w: f32, h: f32, middle: bool, p: Pa
     body(mut v)
     v.end(move inner)
     // Presses on it stay on it.
-    v.on_input { move e => if e.kind is .Down { .. } | .Up { .. } | .Move { .Take } else { .Pass } }
+    v.on_input { move e => if e.kind is .Down { .. } | .Up { .. } { .Take } else { .Pass } }
     v.end(move outer)
 }
 
@@ -49,6 +49,12 @@ pub fn field_caret(f: ui.TextField, w: f32, window_w: f32) -> ui.Rect needs { pa
     let h = page.leading(SEARCH.size)
     let x = (window_w - w) / 2.0 + 42.0
     caret_at(x + to - shift, x, HEADER + 8.0 + (FIELD_BAR - h) / 2.0, h)
+}
+
+/// Whether a point of the window is on that field.
+pub fn on_field(x: f32, y: f32, w: f32, window_w: f32) -> bool {
+    let left = (window_w - w) / 2.0 + 42.0
+    x >= left && x <= left + w - 56.0 && std.f32.abs(y - HEADER - 8.0 - FIELD_BAR / 2.0) <= page.leading(SEARCH.size) / 2.0
 }
 
 /// A popover's text field after its icon.

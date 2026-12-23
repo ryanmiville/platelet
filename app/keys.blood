@@ -22,7 +22,11 @@ pub fn App.input(mut a: App, ev: ui.InputEvent) needs { Ground } {
                 a.send(.Press { x: ev.x, y: ev.y - look.HEADER, clicks })
             }
         }
-        .Move => if a.editor.drag.is_some() { a.send(.Drag { x: ev.x, y: ev.y - look.HEADER }) }
+        .Leave => a.pointer = .None
+        .Move => {
+            a.pointer = .Some((ev.x, ev.y))
+            if a.editor.drag.is_some() { a.send(.Drag { x: ev.x, y: ev.y - look.HEADER }) }
+        }
         .Up { .. } | .Cancel => a.send(.Release)
         _ => {}
     }
