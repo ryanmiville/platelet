@@ -114,3 +114,12 @@ pub fn Sheet.of(s: Sheet, id: str) -> Paint {
     if s.own.get_cloned_str(id) is .Some(p) { out = out.under(p) }
     out
 }
+
+/// `id:::class` as `id`, which wears the class from here on.
+pub fn Sheet.untag(mut s: Sheet, raw: str) -> Option<str> {
+    let two = raw.split_once(":::") catch { NotFound { .. } => { return .Some(raw.trim()) } }
+    let (id, class) = (two.before.trim(), two.after.trim())
+    if id.is_empty() || class.is_empty() { return .None }
+    s.wear(id, class)
+    .Some(id)
+}

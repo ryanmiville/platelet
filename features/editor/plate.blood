@@ -99,7 +99,7 @@ priv fn Plate.solids<Msg>(p: Plate, c: Coat, colors: look.Palette, dx: f32, mut 
         let .Card { x, y, w, h, radius, fill, edge } = p.drawing.marks[i] else { continue }
         let inside = if fill is .Some(ink) { colors.shade(ink) } else { ui.Color.clear() }
         // The edge is drawn on the outline's middle, and the window draws borders inside.
-        let (out, line): (f32, ui.Color) = if edge is .Some(pen) { (pen.width / 2.0, colors.shade(pen.ink)) } else { (0.0, ui.Color.clear()) }
+        let (out, line): (f32, ui.Color) = if edge is .Some(pen) { (pen.width / 2.0, colors.outline(pen.ink)) } else { (0.0, ui.Color.clear()) }
         let _ = v.paint_rect(.{ at: ui.Rect.new(x + dx - out, y - out, w + 2.0 * out, h + 2.0 * out), fill: inside, radius: radius + if radius > 0.0 { out } else { 0.0 }, border_w: 2.0 * out, border_color: line })
     }
     let tris: Vec<ui.engine.TriInst> = []

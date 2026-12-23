@@ -24,11 +24,27 @@ pub fn Palette.shade(p: Palette, ink: diagram.Ink) -> ui.Color {
         .Mood { score } => p.mood(score)
         .Features { alpha } => p.features(alpha)
         .Frame => p.border.with_alpha(p.border.a * 0.7)
+        .Block { n } => block(n)
+        .BlockEdge { n } => oklch(std.f32.max(block_light(n) - 0.1, 0.2), 0.06, 252.0)
+        .OnBlock { n } => if block_light(n) > 0.6 { oklch(0.22, 0.01, 260.0) } else { oklch(0.97, 0.005, 260.0) }
         .Given { rgba } => given(rgba)
         .Tint { rgba } => p.tinted(given(rgba))
         .Stroke { rgba } => p.stroked(given(rgba))
     }
 }
+
+/// C4's blues, deepest for people, and greys for what is outside. They are the same in either theme.
+priv const BLOCKS: [f32; 6] = [0.36, 0.48, 0.6, 0.76, 0.46, 0.64]
+
+priv fn block_light(n: u64) -> f32 { BLOCKS[std.num.min(n, 5)] }
+
+priv fn block(n: u64) -> ui.Color {
+    let l = block_light(n)
+    if n > 3 { oklch(l, 0.0, 0.0) } else { oklch(l, 0.11 - (l - 0.36) * 0.12, 252.0) }
+}
+
+/// The line around a card, in one piece: it lets the card's fill through, and so stands off it.
+pub fn Palette.outline(p: Palette, ink: diagram.Ink) -> ui.Color { if ink is .Border { p.border } else { p.shade(ink) } }
 
 /// The ink of words: an author's colour only where it can be read on this theme's page.
 pub fn Palette.written(p: Palette, ink: diagram.Ink) -> ui.Color {

@@ -1,0 +1,66 @@
+/// What the kinds that are boxes and arrows read alike.
+namespace diagram.source
+
+/// Skips what a statement that didn't read opened: its `{ … }` body goes with it.
+pub struct Skip { priv deep: u64 = 0 }
+
+pub fn Skip.new() -> Skip { .{} }
+
+/// Whether `s` is inside such a body.
+pub fn Skip.passes(mut k: Skip, s: str) -> bool {
+    if k.deep == 0 { return false }
+    if s == "}" { k.deep -= 1 } else if s.ends_with("{") { k.deep += 1 }
+    true
+}
+
+/// `s` didn't read.
+pub fn Skip.over(mut k: Skip, s: str) { if s.ends_with("{") { k.deep = 1 } }
+
+/// The word a statement starts with, up to a space or a colon, and what follows it, trimmed.
+pub fn keyword(s: str) -> (str, str) {
+    let i: u64 = 0
+    while i < s.len() && s.byte(i) != ':' && !is_space(s.byte(i)) { i += 1 }
+    (s[..i].clone(), s[i..].trim())
+}
+
+/// Whether `s` is a name without quotes: letters, digits, `_`, `-`, `.` and whatever is in `also`.
+pub fn is_name(s: str, also: str = "") -> bool {
+    let i: u64 = 0
+    while i < s.len() {
+        let d = std.text.decode_char(s, i)
+        if d.c != '_' && d.c != '-' && d.c != '.' && !std.text.is_alphanumeric(d.c) && !also.contains(s[i..i + d.len]) { return false }
+        i += d.len
+    }
+    !s.is_empty()
+}
+
+/// Where the colon before a label is: outside quotes, and not one of `::` or `:::`.
+pub fn colon_at(s: str) -> Option<u64> {
+    let quoted = false
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        if c == '"' { quoted = !quoted }
+        if c != ':' || quoted { continue }
+        if (i > 0 && s.byte(i - 1) == ':') || (i + 1 < s.len() && s.byte(i + 1) == ':') { continue }
+        return .Some(i)
+    }
+    .None
+}
+
+/// `List~string~` as `List<string>`.
+pub fn generics(s: str) -> str {
+    let out = ""
+    let (from, open): (u64, bool) = (0, false)
+    for i in 0..s.len() {
+        if s.byte(i) != '~' { continue }
+        out.push(s[from..i])
+        out.push(if open { ">" } else { "<" })
+        open = !open
+        from = i + 1
+    }
+    out.push(s[from..])
+    out
+}
+
+/// What is inside `mark` at both ends of `s`, or `s`.
+pub fn bare(s: str, mark: str) -> str { s.trim().trim_matches(mark).trim() }

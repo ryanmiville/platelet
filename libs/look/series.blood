@@ -11,7 +11,7 @@ const HUES: [f32; 12] = [255.0, 25.0, 150.0, 70.0, 305.0, 195.0, 350.0, 110.0, 2
 priv fn hue(n: u64) -> f32 { HUES[n % HUES.len()] }
 
 /// A colour by its lightness, chroma and hue in degrees (Oklch).
-priv fn oklch(l: f32, c: f32, h: f32) -> ui.Color {
+fn oklch(l: f32, c: f32, h: f32) -> ui.Color {
     let (sin, cos) = std.f32.sin_cos(h * std.f32.PI / 180.0)
     Lab { l, a: c * cos, b: c * sin }.color(1.0)
 }

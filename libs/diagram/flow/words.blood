@@ -3,37 +3,37 @@
 namespace diagram.flow
 
 /// A place in a line.
-struct Cursor { s: str, i: u64 = 0 }
+pub struct Cursor { pub s: str, pub i: u64 = 0 }
 
-fn Cursor.rest(c: Cursor) -> str { c.s[c.i..].clone() }
+pub fn Cursor.rest(c: Cursor) -> str { c.s[c.i..].clone() }
 
-fn Cursor.done(c: Cursor) -> bool { c.i >= c.s.len() }
+pub fn Cursor.done(c: Cursor) -> bool { c.i >= c.s.len() }
 
 /// The byte `n` on, or 0 past the end. Everything that is looked for is ASCII.
-fn Cursor.peek(c: Cursor, n: u64) -> u8 { if c.i + n < c.s.len() { c.s.byte(c.i + n) } else { 0 } }
+pub fn Cursor.peek(c: Cursor, n: u64) -> u8 { if c.i + n < c.s.len() { c.s.byte(c.i + n) } else { 0 } }
 
-fn Cursor.sees(c: Cursor, t: str) -> bool { c.i <= c.s.len() && c.s.matches_at(c.i, t) }
+pub fn Cursor.sees(c: Cursor, t: str) -> bool { c.i <= c.s.len() && c.s.matches_at(c.i, t) }
 
-fn Cursor.eat(mut c: Cursor, t: str) -> bool {
+pub fn Cursor.eat(mut c: Cursor, t: str) -> bool {
     let hit = c.sees(t)
     if hit { c.i += t.len() }
     hit
 }
 
-fn Cursor.space(mut c: Cursor) { while diagram.source.is_space(c.peek(0)) { c.i += 1 } }
+pub fn Cursor.space(mut c: Cursor) { while diagram.source.is_space(c.peek(0)) { c.i += 1 } }
 
-struct Named { shape: diagram.shape.Shape, label: Option<str> }
+pub struct Named { pub shape: diagram.shape.Shape, pub label: Option<str> }
 
 /// A node as it is written in a line.
 struct NodeRef { id: str, look: Option<Named>, class: Option<str> }
 
-struct Link {
-    id: Option<str>
-    line: diagram.wires.Line
-    start: diagram.wires.Head
-    end: diagram.wires.Head
-    span: u64
-    label: str
+pub struct Link {
+    pub id: Option<str>
+    pub line: diagram.wires.Line
+    pub start: diagram.wires.Head
+    pub end: diagram.wires.Head
+    pub span: u64
+    pub label: str
 }
 
 /// `A[One] & B`: one node or more.
@@ -57,7 +57,7 @@ fn Cursor.group(mut c: Cursor) -> Option<Vec<NodeRef>> {
 }
 
 /// Letters, digits and `_`, with `-` between them.
-fn Cursor.name(mut c: Cursor) -> str {
+pub fn Cursor.name(mut c: Cursor) -> str {
     let from = c.i
     while c.i < c.s.len() {
         let n = c.word_at(c.i)
@@ -84,7 +84,7 @@ const SHAPES: [(str, str, diagram.shape.Shape); 10] = [
 
 /// The shape and label after a node's name. Brackets that don't match read as a plain box with what
 /// is in them as written, so `[/route]` is the label `/route`.
-priv fn Cursor.shape(mut c: Cursor) -> Option<Named> {
+pub fn Cursor.shape(mut c: Cursor) -> Option<Named> {
     let b = c.peek(0)
     if !c.sees("@{") && b != '[' && b != '(' && b != '{' && b != '>' { return .None }
     let from = c.i
@@ -240,7 +240,7 @@ priv fn Cursor.head(mut c: Cursor) -> diagram.wires.Head {
 }
 
 /// `-->`, `-.->|label|`, `== label ==>`, `e1@--x`.
-fn Cursor.link(mut c: Cursor) -> Option<Link> {
+pub fn Cursor.link(mut c: Cursor) -> Option<Link> {
     let from = c.i
     let id: Option<str> = .None
     let name = c.name()

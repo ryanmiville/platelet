@@ -1,0 +1,283 @@
+/// Sequence diagrams (`sequenceDiagram`): who takes part, and what happens between them, in order.
+///
+/// After Rune's `rune-mermaid/src/sequence/mod.rs`. A line that doesn't read is skipped.
+namespace diagram.sequence
+
+/// How a participant's head is drawn: `actor`, or `participant A@{ "type": "…" }`.
+@derive(Copy, Eq, Show)
+enum Kind { Box, Actor, Boundary, Control, Entity, Database, Collections, Queue }
+
+struct Person {
+    id: str
+    label: str
+    kind: Kind = .Box
+    /// The `box` it stands in.
+    group: Option<u64> = .None
+}
+
+/// A `box`: a column behind the participants declared inside it.
+struct Column { title: str, colour: Option<u32> }
+
+@derive(Copy, Eq, Show)
+enum Tip { None, Filled, Open, Cross }
+
+struct Message {
+    from: u64
+    to: u64
+    text: str
+    dotted: bool
+    tip: Tip
+    /// It has a tip at both ends.
+    both: bool
+    /// `+` starts the receiver's bar with it, `-` ends the sender's.
+    starts: bool
+    stops: bool
+}
+
+@derive(Copy, Eq, Show)
+enum Place { Left(u64), Right(u64), Over(u64, u64) }
+
+enum Event {
+    Says(Message)
+    Note { place: Place, text: str }
+    Start(u64)
+    Stop(u64)
+    /// Its head is drawn here, not at the top.
+    Create(u64)
+    /// Its line ends at its next message.
+    Destroy(u64)
+    /// Messages are numbered from here, by a start and a step, or no longer.
+    Number(Option<(u32, u32)>)
+    /// A frame (`loop`, `alt`…).
+    Frame { kind: str, label: str }
+    /// A `rect`, a band of colour.
+    Band { colour: Option<u32> }
+    /// `else`, `and`, `option`.
+    Else(str)
+    End
+}
+
+struct Story {
+    title: str = ""
+    people: Vec<Person> = []
+    columns: Vec<Column> = []
+    events: Vec<Event> = []
+    /// Messages are numbered somewhere.
+    numbered: bool = false
+    /// Frames that are open, and whether a `box` is.
+    priv depth: u64 = 0
+    priv boxed: bool = false
+}
+
+const MOST_PEOPLE: u64 = 40
+const DEEPEST: u64 = 8
+
+fn read(s: diagram.source.Source) -> Option<Story> {
+    let story = Story { title: s.title.clone() }
+    for l in s.lines {
+        let (people, events) = (story.people.len(), story.events.len())
+        if !story.line(l.text) {
+            // Whoever and whatever it brought in before it failed goes too.
+            story.people.truncate(people)
+            story.events.truncate(events)
+        }
+        if story.people.len() > MOST_PEOPLE || story.events.len() > diagram.source.MOST || story.depth > DEEPEST { return .None }
+    }
+    if story.people.is_empty() { return .None }
+    for _ in 0..story.depth { story.events.push(.End) }
+    .Some(story)
+}
+
+/// Whether the line reads.
+priv fn Story.line(mut s: Story, line: str) -> bool {
+    let l = line.trim()
+    while l.ends_with(";") { l = l[..l.len() - 1].trim() }
+    let (first, rest) = diagram.source.split_word(l)
+    let key = first.clone()
+    while key.ends_with(":") { key = key[..key.len() - 1].clone() }
+    match key {
+        "participant" | "actor" => return s.declare(rest, key == "actor").is_some()
+        "create" => {
+            let (kind, name) = diagram.source.split_word(rest)
+            if kind != "participant" && kind != "actor" { return false }
+            let .Some(i) = s.declare(name, kind == "actor") else { return false }
+            s.events.push(.Create(i))
+        }
+        "destroy" | "activate" | "deactivate" => {
+            let .Some(i) = s.person(rest) else { return false }
+            s.events.push(if key == "destroy" { .Destroy(i) } else if key == "activate" { .Start(i) } else { .Stop(i) })
+        }
+        "title" => {
+            let text = l["title".len()..].trim()
+            while text.starts_with(":") { text = text[1..].trim() }
+            let title = diagram.source.unquoted(text)
+            if !title.is_empty() { s.title = title }
+        }
+        "accTitle" | "accDescr" | "link" | "links" | "properties" | "details" => {}
+        "autonumber" => {
+            if rest == "off" {
+                s.events.push(.Number(.None))
+                return true
+            }
+            let (start, step) = diagram.source.split_word(rest)
+            let from = if start.is_empty() { 1u32 } else { whole(start) ?? { return false } }
+            let by = if step.is_empty() { 1u32 } else { whole(diagram.source.split_word(step).0) ?? { return false } }
+            s.numbered = true
+            s.events.push(.Number(.Some((from, by))))
+        }
+        "Note" | "note" => return s.note(rest)
+        "loop" | "alt" | "opt" | "par" | "critical" | "break" => {
+            s.depth += 1
+            s.events.push(.Frame { kind: key, label: diagram.source.clean(rest) })
+        }
+        "rect" => {
+            s.depth += 1
+            s.events.push(.Band { colour: diagram.source.colour(rest) })
+        }
+        "box" => {
+            if s.boxed { return false }
+            s.boxed = true
+            s.columns.push(column(rest))
+        }
+        "else" | "and" | "option" => {
+            if s.depth == 0 { return false }
+            s.events.push(.Else(diagram.source.clean(rest)))
+        }
+        "end" => {
+            if s.boxed { s.boxed = false } else {
+                if s.depth == 0 { return false }
+                s.depth -= 1
+                s.events.push(.End)
+            }
+        }
+        _ => return s.says(l)
+    }
+    true
+}
+
+priv fn whole(s: str) -> Option<u32> { (try std.num.parse_u32(s)).ok() }
+
+/// `A as Alice`, with `@{ "type": "database" }` after its name.
+priv fn Story.declare(mut s: Story, rest: str, actor: bool) -> Option<u64> {
+    let (name, meta) = (rest.clone(), "")
+    if (try rest.split_once("@{")).ok() is .Some(cut) {
+        name = cut.before.clone()
+        meta = cut.after.clone()
+    }
+    let label = name.clone()
+    if (try name.split_once(" as ")).ok() is .Some(cut) {
+        label = cut.after.clone()
+        name = cut.before.clone()
+    }
+    let i = s.person(name)?
+    s.people[i].label = diagram.source.unquoted(label)
+    s.people[i].kind = if actor { .Actor } else { kind_of(meta) }
+    if s.people[i].group.is_none() { s.people[i].group = s.group() }
+    .Some(i)
+}
+
+/// The `box` that is open.
+priv fn Story.group(s: Story) -> Option<u64> { if s.boxed { .Some(s.columns.len() - 1) } else { .None } }
+
+/// The participant called `name`, a new one when nobody is yet.
+priv fn Story.person(mut s: Story, name: str) -> Option<u64> {
+    let id = name.trim()
+    while id.starts_with("\"") { id = id[1..].clone() }
+    while id.ends_with("\"") { id = id[..id.len() - 1].clone() }
+    if id.is_empty() || id.contains(":") || id.contains(",") { return .None }
+    for i in 0..s.people.len() {
+        if s.people[i].id == id { return .Some(i) }
+    }
+    s.people.push(Person { id, label: diagram.source.clean(id), group: s.group() })
+    .Some(s.people.len() - 1)
+}
+
+/// `left of A: text`, `right of A: text`, `over A,B: text`.
+priv fn Story.note(mut s: Story, rest: str) -> bool {
+    let .Some(cut) = (try rest.split_once(":")).ok() else { return false }
+    let who = cut.before.trim()
+    let place: Place = if after_word(who, "left of ") is .Some(name) {
+        .Left(s.person(name) ?? { return false })
+    } else if after_word(who, "right of ") is .Some(name) {
+        .Right(s.person(name) ?? { return false })
+    } else if after_word(who, "over ") is .Some(names) {
+        if (try names.split_once(",")).ok() is .Some(two) {
+            let a = s.person(two.before) ?? { return false }
+            let b = s.person(two.after) ?? { return false }
+            .Over(std.num.min(a, b), std.num.max(a, b))
+        } else {
+            let a = s.person(names) ?? { return false }
+            .Over(a, a)
+        }
+    } else { return false }
+    s.events.push(.Note { place, text: diagram.source.unquoted(cut.after) })
+    true
+}
+
+/// What follows `prefix`, in capitals or not.
+priv fn after_word(s: str, prefix: str) -> Option<str> {
+    let n = prefix.len()
+    if s.len() < n || !s.is_char_boundary(n) || !s[..n].eq_ignore_ascii_case(prefix) { return .None }
+    .Some(s[n..].clone())
+}
+
+/// An arrow as written, longest first: whether it is dotted, its tip, whether it has two.
+priv const ARROWS: [(str, bool, Tip, bool); 10] = [
+    ("<<-->>", true, .Filled, true), ("<<->>", false, .Filled, true), ("-->>", true, .Filled, false), ("->>", false, .Filled, false),
+    ("--x", true, .Cross, false), ("-x", false, .Cross, false), ("--)", true, .Open, false), ("-)", false, .Open, false),
+    ("-->", true, .None, false), ("->", false, .None, false),
+]
+
+/// `A->>+B: text`.
+priv fn Story.says(mut s: Story, l: str) -> bool {
+    let (ends, text) = (l.clone(), "")
+    if (try l.split_once(":")).ok() is .Some(cut) {
+        ends = cut.before.clone()
+        text = cut.after.clone()
+    }
+    for at in 0..ends.len() {
+        if ends.byte(at) != '-' && ends.byte(at) != '<' { continue }
+        for (mark, dotted, tip, both) in ARROWS {
+            if !ends[at..].starts_with(mark) { continue }
+            let to = ends[at + mark.len()..].trim()
+            let (starts, stops) = (to.starts_with("+"), to.starts_with("-"))
+            if starts || stops { to = to[1..].clone() }
+            let a = s.person(ends[..at]) ?? { return false }
+            let b = s.person(to) ?? { return false }
+            s.events.push(.Says(Message { from: a, to: b, text: diagram.source.clean(text), dotted, tip, both, starts, stops }))
+            return true
+        }
+    }
+    false
+}
+
+/// The kind `"type": "database"` names; any other is a plain box.
+priv fn kind_of(meta: str) -> Kind {
+    let .Some(cut) = (try meta.split_once("type")).ok() else { return .Box }
+    let i: u64 = 0
+    while i < cut.after.len() && !std.text.is_ascii_alpha(cut.after.byte(i)) { i += 1 }
+    let from = i
+    while i < cut.after.len() && std.text.is_ascii_alpha(cut.after.byte(i)) { i += 1 }
+    match cut.after[from..i] {
+        "actor" => .Actor
+        "boundary" => .Boundary
+        "control" => .Control
+        "entity" => .Entity
+        "database" => .Database
+        "collections" => .Collections
+        "queue" => .Queue
+        _ => .Box
+    }
+}
+
+/// `rgb(…) Title`, `green Title` or `Title`.
+priv fn column(rest: str) -> Column {
+    let s = rest.trim()
+    if s.starts_with("rgb") && (try s.find(")")).ok() is .Some(end) {
+        return Column { colour: diagram.source.colour(s[..end + 1]), title: diagram.source.unquoted(s[end + 1..]) }
+    }
+    let (first, tail) = diagram.source.split_word(s)
+    let colour = diagram.source.colour(first)
+    if colour.is_some() || first.eq_ignore_ascii_case("transparent") { return Column { colour, title: diagram.source.unquoted(tail) } }
+    Column { colour: .None, title: diagram.source.unquoted(s) }
+}

@@ -64,7 +64,8 @@ priv fn head(rest: str) -> (str, str) {
     (rest[..i].clone(), if i < rest.len() { rest[i + 1..].clone() } else { "" })
 }
 
-priv fn way_of(s: str) -> Option<diagram.graph.Way> {
+/// A direction as Mermaid writes it.
+pub fn way_of(s: str) -> Option<diagram.graph.Way> {
     match s {
         "" | "TD" | "TB" => .Some(.Down)
         "BT" => .Some(.Up)

@@ -35,6 +35,11 @@ pub enum Ink {
     Features { alpha: f32 = 1.0 }
     /// The border at 70%, around a subgraph.
     Frame
+    /// What C4 paints an element with, its outline, and the words on it: people, systems, containers
+    /// and components from 0 to 3, people and things outside as 4 and 5.
+    Block { n: u64 }
+    BlockEdge { n: u64 }
+    OnBlock { n: u64 }
     /// A colour the diagram's author gave, `0xrrggbbaa`, as it is.
     Given { rgba: u32 }
     /// The same made to suit the palette: as a node's faint fill, and as a line or a border.
@@ -103,6 +108,13 @@ pub fn draw(source: str, set: Setting, mut ruler: page.Ruler) -> Option<Drawing>
         "xychart-beta" | "xychart" => xychart.draw(s, set, mut ruler)
         "gitGraph" | "gitGraph:" => gitgraph.draw(s, set, mut ruler)
         "sankey-beta" | "sankey" => sankey.draw(s, set, mut ruler)
+        "sequenceDiagram" => sequence.draw(s, set, mut ruler)
+        "classDiagram" | "classDiagram-v2" => class.draw(s, set, mut ruler)
+        "erDiagram" => er.draw(s, set, mut ruler)
+        "requirementDiagram" => requirement.draw(s, set, mut ruler)
+        "C4Context" | "C4Container" | "C4Component" | "C4Dynamic" | "C4Deployment" => c4.draw(s, set, mut ruler)
+        "block" | "block-beta" => block.draw(s, set, mut ruler)
+        "stateDiagram" | "stateDiagram-v2" => state.draw(s, set, mut ruler)
         _ => .None
     }
 }

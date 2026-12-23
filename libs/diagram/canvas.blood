@@ -43,6 +43,15 @@ pub fn Canvas.reach(mut c: Canvas, x: f32, y: f32, by: f32) {
     c.hi = pt(std.f32.max(c.hi.x, x + by), std.f32.max(c.hi.y, y + by))
 }
 
+/// Puts everything of `over` on top.
+pub fn Canvas.lay(mut c: Canvas, move over: Canvas) {
+    if over.marks.is_empty() && over.labels.is_empty() { return }
+    c.reach(over.lo.x, over.lo.y, 0.0)
+    c.reach(over.hi.x, over.hi.y, 0.0)
+    for m in over.marks { c.marks.push(m.clone()) }
+    for m in over.labels { c.labels.push(m.clone()) }
+}
+
 pub fn Canvas.card(mut c: Canvas, x: f32, y: f32, w: f32, h: f32, radius: f32, fill: Option<Ink>, edge: Option<Pen>) {
     let by: f32 = if edge is .Some(e) { e.width / 2.0 } else { 0.0 }
     c.reach(x, y, by)

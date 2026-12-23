@@ -55,6 +55,8 @@ pub struct Web {
     pub groups: Vec<Group> = []
     pub node_gap: f32 = 36.0
     pub rank_gap: f32 = 44.0
+    /// Room around a group's members.
+    pub pad: f32 = 14.0
     /// How round a plain box's corners are.
     pub radius: f32 = 3.0
 }
@@ -69,7 +71,7 @@ const TITLE: f32 = 420.0
 /// Draws all of it but the nodes, and says where the middle of each goes. Nothing, when it is too
 /// tangled to follow.
 pub fn draw(mut c: diagram.Canvas, web: Web, set: diagram.Setting, mut ruler: page.Ruler) -> Option<Vec<diagram.Pt>> needs { page.Type } {
-    let g = diagram.graph.Graph { way: web.way, nodes: web.nodes.clone(), node_gap: web.node_gap, rank_gap: web.rank_gap, radius: web.radius }
+    let g = diagram.graph.Graph { way: web.way, nodes: web.nodes.clone(), node_gap: web.node_gap, rank_gap: web.rank_gap, pad: web.pad, radius: web.radius }
     let labels: Vec<diagram.Words> = []
     for w in web.wires {
         let m = diagram.measure_even(w.label, diagram.small(set.size), mut ruler)
@@ -125,7 +127,7 @@ priv fn depth(web: Web, i: u64) -> u64 {
 }
 
 /// How far a line stops short of its node for the head to go there.
-priv fn Head.gap(h: Head) -> f32 {
+pub fn Head.gap(h: Head) -> f32 {
     match h {
         .Arrow => ARROW * 0.7
         .Circle => 8.0

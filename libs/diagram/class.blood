@@ -1,0 +1,252 @@
+/// Class diagrams (`classDiagram`): UML's classes, and Rust's structs and traits.
+///
+/// After Rune's `rune-mermaid/src/graph/class.rs`. A statement that doesn't read is skipped.
+namespace diagram.class
+
+struct Class {
+    id: str
+    label: str
+    /// `<<interface>>`.
+    kind: str = ""
+    fields: Vec<str> = []
+    methods: Vec<str> = []
+    /// The namespace it is in.
+    home: Option<u64> = .None
+}
+
+struct Chart {
+    title: str = ""
+    way: diagram.graph.Way = .Down
+    classes: Vec<Class> = []
+    wires: Vec<diagram.wires.Wire> = []
+    spaces: Vec<str> = []
+    sheet: diagram.sheet.Sheet = diagram.sheet.Sheet.new()
+    /// The class whose `{ … }` is being read, and the namespace.
+    priv inside: Option<u64> = .None
+    priv space: Option<u64> = .None
+    priv members: u64 = 0
+    /// Whether it went past the bounds.
+    priv full: bool = false
+}
+
+/// Relations as written, longest first, with their heads.
+const RELATIONS: [(str, diagram.wires.Head, diagram.wires.Head, diagram.wires.Line); 16] = [
+    ("<|..", .Triangle, .None, .Dotted), ("..|>", .None, .Triangle, .Dotted), ("<|--", .Triangle, .None, .Solid), ("--|>", .None, .Triangle, .Solid),
+    ("*--", .FullDiamond, .None, .Solid), ("--*", .None, .FullDiamond, .Solid), ("o--", .Diamond, .None, .Solid), ("--o", .None, .Diamond, .Solid),
+    ("<-->", .Arrow, .Arrow, .Solid), ("<..>", .Arrow, .Arrow, .Dotted), ("-->", .None, .Arrow, .Solid), ("<--", .Arrow, .None, .Solid),
+    ("..>", .None, .Arrow, .Dotted), ("<..", .Arrow, .None, .Dotted), ("--", .None, .None, .Solid), ("..", .None, .None, .Dotted),
+]
+
+fn read(s: diagram.source.Source) -> Option<Chart> {
+    let c = Chart { title: s.title.clone() }
+    let skip = diagram.source.Skip.new()
+    c.line(s.rest, mut skip)
+    for l in s.lines { c.line(l.text, mut skip) }
+    if c.full || c.classes.is_empty() { .None } else { .Some(c) }
+}
+
+priv fn Chart.line(mut c: Chart, text: str, mut skip: diagram.source.Skip) {
+    for s in diagram.source.statements(text) {
+        if c.full { return }
+        if skip.passes(s) { continue }
+        let (classes, wires) = (c.classes.len(), c.wires.len())
+        if c.statement(s) { continue }
+        c.classes.truncate(classes)
+        c.wires.truncate(wires)
+        skip.over(s)
+    }
+}
+
+priv fn Chart.room(mut c: Chart) -> bool {
+    if c.classes.len() + c.wires.len() + c.spaces.len() >= diagram.source.MOST { c.full = true }
+    !c.full
+}
+
+/// Whether the statement reads.
+priv fn Chart.statement(mut c: Chart, s: str) -> bool {
+    if c.inside is .Some(i) {
+        if s == "}" { c.inside = .None } else { c.member(i, s) }
+        return true
+    }
+    if s == "}" {
+        let open = c.space.is_some()
+        c.space = .None
+        return open
+    }
+    let (word, rest) = diagram.source.keyword(s)
+    match word {
+        "title" => {
+            let t = diagram.source.unquoted(rest)
+            if !t.is_empty() { c.title = t }
+        }
+        "direction" => {
+            let way = diagram.flow.way_of(rest) ?? { return false }
+            if c.wires.is_empty() { c.way = way }
+        }
+        "namespace" => {
+            if c.space.is_some() || !rest.ends_with("{") || !c.room() { return false }
+            c.spaces.push(diagram.source.unquoted(rest[..rest.len() - 1]))
+            c.space = .Some(c.spaces.len() - 1)
+        }
+        "class" => return c.declare(rest)
+        "note" | "Note" | "link" | "click" | "callback" | "accTitle" | "accDescr" => {}
+        "classDef" => c.sheet.describe(rest)
+        "cssClass" => {
+            if (try rest.rsplit_once(" ")).ok() is .Some(two) {
+                for id in diagram.source.bare(two.before, "\"").split(",") { c.sheet.wear(id.trim(), diagram.source.bare(two.after, "\"")) }
+            }
+        }
+        "style" => c.sheet.style(rest)
+        _ => {
+            if s.starts_with("<<") && (try s.find(">>")).ok() is .Some(end) {
+                let i = c.class(s[end + 2..].trim()) ?? { return false }
+                c.classes[i].kind = diagram.source.clean(s[2..end])
+                return true
+            }
+            if c.relation(s) { return true }
+            let at = diagram.source.colon_at(s) ?? { return false }
+            let id = c.sheet.untag(s[..at]) ?? { return false }
+            let i = c.class(id) ?? { return false }
+            c.member(i, s[at + 1..].trim())
+        }
+    }
+    true
+}
+
+/// `class A["Label"]:::style <<interface>> {`, or `class A,B`.
+priv fn Chart.declare(mut c: Chart, rest: str) -> bool {
+    let opens = rest.ends_with("{")
+    let (core, kind) = (if opens { rest[..rest.len() - 1].trim() } else { rest.clone() }, "")
+    if (try core.split_once("<<")).ok() is .Some(two) {
+        let end = (try two.after.find(">>")).ok() ?? { return false }
+        kind = diagram.source.clean(two.after[..end])
+        core = two.before.trim()
+    }
+    let id = c.sheet.untag(core) ?? { return false }
+    let label = ""
+    if (try id.split_once("[")).ok() is .Some(two) && id.ends_with("]") {
+        label = diagram.source.unquoted(two.after[..two.after.len() - 1])
+        id = two.before.trim()
+    } else if (try id.split_once(" as ")).ok() is .Some(two) {
+        label = diagram.source.unquoted(two.after)
+        id = two.before.trim()
+    }
+    let last: Option<u64> = .None
+    for one in id.split(",") {
+        if one.trim().is_empty() { continue }
+        let i = c.class(one.trim()) ?? { return false }
+        if !label.is_empty() { c.classes[i].label = label.clone() }
+        if !kind.is_empty() { c.classes[i].kind = kind.clone() }
+        last = .Some(i)
+    }
+    if opens { c.inside = last }
+    last.is_some()
+}
+
+/// A line of a class's body: `+name: str`, `run()`, `<<trait>>`.
+priv fn Chart.member(mut c: Chart, i: u64, s: str) {
+    if s.is_empty() { return }
+    if s.starts_with("<<") && s.ends_with(">>") && s.len() >= 4 {
+        c.classes[i].kind = diagram.source.clean(s[2..s.len() - 2])
+        return
+    }
+    c.members += 1
+    if c.members > 4 * diagram.source.MOST { c.full = true }
+    let m = diagram.source.clean(diagram.source.generics(s))
+    if m.contains("(") && m.contains(")") { c.classes[i].methods.push(m) } else { c.classes[i].fields.push(m) }
+}
+
+/// `A "1" --> "many" B : label`.
+priv fn Chart.relation(mut c: Chart, s: str) -> bool {
+    let (ends, label) = (s.clone(), "")
+    if diagram.source.colon_at(s) is .Some(at) {
+        ends = s[..at].clone()
+        label = diagram.source.unquoted(s[at + 1..])
+    }
+    let (at, which) = relation_at(ends) ?? { return false }
+    let (mark, start, end, line) = RELATIONS[which]
+    let (left, one) = side(ends[..at], true) ?? { return false }
+    let (right, other) = side(ends[at + mark.len()..], false) ?? { return false }
+    let a = c.class(c.sheet.untag(left) ?? { return false }) ?? { return false }
+    let b = c.class(c.sheet.untag(right) ?? { return false }) ?? { return false }
+    if !c.room() { return false }
+    let words: Vec<str> = []
+    for part in [one, label, other] { if !part.is_empty() { words.push(part.clone()) } }
+    // What is inherited from goes above.
+    let turned = end is .Triangle && start is .None
+    c.wires.push(.{
+        from: if turned { b } else { a }, to: if turned { a } else { b }, label: std.text.join(words, " \u{b7} "), line
+        start: if turned { end } else { start }, end: if turned { start } else { end }
+    })
+    true
+}
+
+/// Where a relation is written, outside quotes, and which it is.
+priv fn relation_at(s: str) -> Option<(u64, u64)> {
+    let quoted = false
+    for i in 0..s.len() {
+        if s.byte(i) == '"' { quoted = !quoted }
+        if quoted { continue }
+        for k in 0..RELATIONS.len() {
+            let mark = RELATIONS[k].0
+            if !s.matches_at(i, mark) { continue }
+            let after = i + mark.len()
+            // Two dashes inside a name (`rune--kit`) are not a relation.
+            if mark == "--" && i > 0 && after < s.len() && std.text.is_ascii_alnum(s.byte(i - 1)) && std.text.is_ascii_alnum(s.byte(after)) { continue }
+            return .Some((i, k))
+        }
+    }
+    .None
+}
+
+/// A class's name and how many of it, in quotes on the relation's side.
+priv fn side(raw: str, left: bool) -> Option<(str, str)> {
+    let s = raw.trim()
+    if s.is_empty() { return .None }
+    if left && s.len() > 1 && s.ends_with("\"") {
+        let from = (try s[..s.len() - 1].rfind("\"")).ok()?
+        return .Some((s[..from].trim(), diagram.source.clean(s[from + 1..s.len() - 1])))
+    }
+    if !left && s.starts_with("\"") {
+        let end = (try s.find_from("\"", 1)).ok()?
+        return .Some((s[end + 1..].trim(), diagram.source.clean(s[1..end])))
+    }
+    .Some((s, ""))
+}
+
+/// The class `raw` names, `List~T~` for a generic one; a new one when there is none yet.
+priv fn Chart.class(mut c: Chart, raw: str) -> Option<u64> {
+    let (id, of) = (raw.clone(), "")
+    if (try raw.find("~")).ok() is .Some(at) && at > 0 && at + 1 < raw.len() && raw.ends_with("~") {
+        id = raw[..at].clone()
+        of = raw[at + 1..raw.len() - 1].clone()
+    }
+    id = diagram.source.bare(id, "`")
+    if !diagram.source.is_name(id) { return .None }
+    let label: str = if of.is_empty() { id.clone() } else { "${id}<${of}>" }
+    for i in 0..c.classes.len() {
+        if c.classes[i].id != id { continue }
+        if c.classes[i].home.is_none() { c.classes[i].home = c.space }
+        if !of.is_empty() { c.classes[i].label = label }
+        return .Some(i)
+    }
+    if !c.room() { return .None }
+    c.classes.push(Class { id, label, home: c.space })
+    .Some(c.classes.len() - 1)
+}
+
+pub fn draw(s: diagram.source.Source, set: diagram.Setting, mut ruler: page.Ruler) -> Option<diagram.Drawing> needs { page.Type } {
+    let chart = read(s)?
+    let web = diagram.wires.Web { way: chart.way, wires: chart.wires.clone(), node_gap: 38.0, rank_gap: 48.0, pad: 16.0 }
+    let boxes: Vec<diagram.boxes.Box> = []
+    for one in chart.classes {
+        let b = diagram.boxes.measure(one.kind, one.label, [one.fields.clone(), one.methods.clone()], set, mut ruler)
+        web.nodes.push(.{ w: b.size.w, h: b.size.h, home: one.home })
+        boxes.push(move b)
+    }
+    for title in chart.spaces { web.groups.push(.{ title: title.clone() }) }
+    let c = diagram.Canvas.new(set)
+    let at = diagram.wires.draw(mut c, web, set, mut ruler)?
+    for i in 0..boxes.len() { c.box(boxes[i], at[i], chart.sheet.of(chart.classes[i].id).coat(), set.size) }
+    c.done(chart.title, mut ruler)
+}

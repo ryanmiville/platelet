@@ -1,0 +1,67 @@
+/// The participants' heads.
+namespace diagram.sequence
+
+/// How high the figures above a name are: an actor's, and the others'.
+priv const ACTOR: f32 = 40.0
+priv const FIGURE: f32 = 36.0
+
+fn head_size(kind: Kind, t: diagram.Size) -> diagram.Size {
+    match kind {
+        .Box => .{ w: std.f32.max(t.w + 24.0, 72.0), h: t.h + 16.0 }
+        .Actor => .{ w: std.f32.max(t.w, 40.0), h: ACTOR + t.h }
+        .Boundary | .Control | .Entity => .{ w: std.f32.max(t.w, 44.0), h: FIGURE + t.h }
+        .Database => diagram.shape.Shape.Cylinder.size(t)
+        .Collections => diagram.shape.Shape.StackedRect.size(t)
+        .Queue => diagram.shape.Shape.HCylinder.size(t)
+    }
+}
+
+/// Participant `a`'s head, its top at `y`.
+fn Stage.head(mut s: Stage, a: u64, y: f32) {
+    let (x, size, label) = (s.x[a], s.sizes[a], s.heads[a].clone())
+    let of = diagram.plain(s.set.size)
+    let r = diagram.Rect { x0: x - size.w / 2.0, y0: y, x1: x + size.w / 2.0, y1: y + size.h }
+    match s.kinds[a] {
+        .Box => s.tops.shape(.Rect, r, label, of, .{ radius: 4.0 })
+        .Database => s.tops.shape(.Cylinder, r, label, of, .{})
+        .Collections => s.tops.shape(.StackedRect, r, label, of, .{})
+        .Queue => s.tops.shape(.HCylinder, r, label, of, .{})
+        .Actor => {
+            s.tops.actor(x, y)
+            s.tops.words_at(label, x, y + ACTOR + label.h / 2.0, of, .Text)
+        }
+        kind => {
+            s.tops.figure(kind, x, y)
+            s.tops.words_at(label, x, y + FIGURE + label.h / 2.0, of, .Text)
+        }
+    }
+}
+
+/// A stick figure, its head's top at `y`.
+priv fn diagram.Canvas.actor(mut c: diagram.Canvas, x: f32, y: f32) {
+    let pen = diagram.pen(.Muted, LINE)
+    c.circle(diagram.pt(x, y + 7.0), 7.0, .Some(.Node), .Some(pen))
+    c.line(diagram.pt(x, y + 14.0), diagram.pt(x, y + 26.0), pen)
+    c.line(diagram.pt(x - 10.0, y + 18.0), diagram.pt(x + 10.0, y + 18.0), pen)
+    c.path([diagram.pt(x - 8.0, y + 36.0), diagram.pt(x, y + 26.0), diagram.pt(x + 8.0, y + 36.0)], false, pen)
+}
+
+/// The rings of UML's boundary, control and entity.
+priv fn diagram.Canvas.figure(mut c: diagram.Canvas, kind: Kind, x: f32, y: f32) {
+    let pen = diagram.pen(.Muted, LINE)
+    match kind {
+        .Boundary => {
+            c.circle(diagram.pt(x + 5.0, y + 15.0), 11.0, .Some(.Node), .Some(pen))
+            c.line(diagram.pt(x - 14.0, y + 4.0), diagram.pt(x - 14.0, y + 26.0), pen)
+            c.line(diagram.pt(x - 14.0, y + 15.0), diagram.pt(x - 6.0, y + 15.0), pen)
+        }
+        .Control => {
+            c.circle(diagram.pt(x, y + 17.0), 12.0, .Some(.Node), .Some(pen))
+            c.path([diagram.pt(x + 4.0, y + 1.0), diagram.pt(x - 1.0, y + 5.0), diagram.pt(x + 4.0, y + 9.0)], false, pen)
+        }
+        _ => {
+            c.circle(diagram.pt(x, y + 14.0), 12.0, .Some(.Node), .Some(pen))
+            c.line(diagram.pt(x - 12.0, y + 29.0), diagram.pt(x + 12.0, y + 29.0), pen)
+        }
+    }
+}

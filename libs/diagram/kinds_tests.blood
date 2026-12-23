@@ -1,0 +1,50 @@
+namespace diagram.kinds_tests
+
+/// What Mermaid's lines are made of, so that lines read more often than letters would.
+const PIECES: [str; 85] = [
+    " ", " ", " ", "\n", "\n", "\n", "A", "B", "C", "id", "é", "_x-1", "\"two words\"", "\"", "`", "~T~", ":", ":::", ";", ",", "|", "(", ")", "[", "]", "{", "}",
+    "<<", ">>", "[*]", "--", "-->", "->>", "-->>", "-x", "<<->>", "<|--", "..|>", "*--", "o--", "||--o{", "}o..||", "<-", "->", " - ", "+", "=", "$",
+    "participant ", "actor ", "box ", "end\n", "loop ", "alt ", "else ", "rect rgb(1,2,3)", "create ", "destroy ", "activate ", "autonumber ", "Note over ", "note right of ",
+    "end note\n", "state ", "choice", "class ", "namespace ", "string ", "PK", " to ", "zero or more", "requirement ", "risk: high", "contains", "satisfies",
+    "Person(", "System_Boundary(", "Rel(", "columns 2", "space", "block:g:2", "<[\"n\"]>(up)", ":2", "style ", "fill:#f00",
+]
+
+const KINDS: [str; 8] = ["sequenceDiagram", "stateDiagram-v2", "classDiagram", "erDiagram", "requirementDiagram", "C4Dynamic", "block-beta", "flowchart TD"]
+
+priv fn finite(m: diagram.Mark) -> bool {
+    let e = m.extent()
+    std.f32.is_finite(e.x0) && std.f32.is_finite(e.y0) && std.f32.is_finite(e.x1) && std.f32.is_finite(e.y1)
+}
+
+test "whatever is written, a kind draws something finite or nothing" {
+    verify.property(seed: 7, trials: 1500) { mut t =>
+        let source = "${KINDS[t.pick(KINDS.len())]}\n"
+        for _ in 0..t.pick(60) { source.push(PIECES[t.pick(PIECES.len())]) }
+        let drawn = provide { page.Type.Even } {
+            let ruler = page.Ruler.new()
+            diagram.draw(source, .{}, mut ruler)
+        }
+        if drawn is .Some(d) { std.f32.is_finite(d.w) && std.f32.is_finite(d.h) && d.marks.all { m => finite(m) } } else { true }
+    }
+}
+
+test "everything of a sequence reads" {
+    let source = "sequenceDiagram\nautonumber 10 5\nbox green Desk\nactor U as User\nend\nU->>+A: hi\nloop retry\nalt ok\nA--xU: no\nelse bad\nNote over U,A: x\nend\nend\ncreate participant C@{ \"type\": \"queue\" }\nA->>C: make\ndestroy C\nC-->>-A: bye\nA something B\nrect rgb(1,2,3)\nA->A: x\nend"
+    let s = diagram.sequence.read(diagram.source.read(source))
+    assert s is .Some(_)
+    let .Some(s) = s else { return }
+    assert [p.label.clone() for p in s.people] == ["User", "A", "C"]
+    assert s.columns.len() == 1 && s.people[0].group == .Some(0) && s.people[1].group.is_none()
+    assert s.people[2].kind is .Queue
+    // The one line that doesn't read left nothing behind.
+    assert s.events.len() == 16
+}
+
+test "a composite named before it is declared is the composite" {
+    let c = diagram.state.read(diagram.source.read("stateDiagram-v2\n[*] --> Busy\nstate Busy {\n[*] --> Fetch\n--\n[*] --> Log\n}\nBusy --> [*]"))
+    let .Some(c) = c else { return }
+    assert !c.states.any { s => s.id == "Busy" }
+    // The composite and its two regions, and an unseen line to and from the second one.
+    assert c.composites.len() == 3
+    assert c.wires.filter({ w => w.line is .Hidden }).len() == 2
+}
