@@ -83,6 +83,11 @@ priv fn general(mut out: Vec<look.Block<Event>>, f: Facts, recorder: Recorder, p
             controls: shortcut(.Delete, f.prefs.delete_hotkey, usual.delete_hotkey, recorder)
         }
     ] })
+    let vim: Vec<look.Segment<Event>> = []
+    for (to, label) in [(true, "On"), (false, "Off")] { vim.push(.{ label: label.clone(), on: f.prefs.vim == to, press: .Change { setting: .Vim(to) } }) }
+    out.push(.Section { title: .Some("Editing"), rows: [
+        .{ title: "Vim mode", subtitle: "Vim's modes and keys. Off, notes edit like any text field.", controls: [.Segments { items: vim }] }
+    ] })
     let buttons: Vec<look.Control<Event>> = [.Push { label: show_folder(), press: .ShowFolder { path: f.notes_folder.clone() } }]
     if !f.locked {
         if f.prefs.notes_folder.is_some() { buttons.push(.Push { label: "Use Default", press: .Change { setting: .NotesFolder(.None) } }) }
@@ -111,7 +116,7 @@ priv fn appearance(mut out: Vec<look.Block<Event>>, prefs: notes.Prefs) {
         .{ title: "Appearance", subtitle: "Light or dark, or whichever the system shows.", controls: [.Segments { items: themes }] }
         .{ title: "Accent", subtitle: "Links, bullets, task boxes and the picked row.", controls: [.Segments { items: accents }] }
         .{ title: "Text size", subtitle: "How large notes are drawn.", controls: [.Segments { items: sizes }] }
-        .{ title: "Position and word count", subtitle: "Line, column and words, beside the Vim mode.", controls: [.Segments { items: counts }] }
+        .{ title: "Position and word count", subtitle: "Line, column and words, in the status line.", controls: [.Segments { items: counts }] }
     ] })
     out.push(.Preview { scale: prefs.text_size.scale().to_f32() })
 }

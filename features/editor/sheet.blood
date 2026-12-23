@@ -89,6 +89,18 @@ fn Sheet.byte_at(s: Sheet, text: str, x: f32, y: f32, between: bool) -> Option<u
     .Some(s.page.byte_at(text, i, x - look.PAGE, between))
 }
 
+/// The task whose drawn box is at a point of the page's room.
+fn Sheet.box_at(s: Sheet, text: str, x: f32, y: f32) -> Option<notes.edit.Task> {
+    let (x, y) = (x - look.PAGE, y + s.scroll - look.PAGE_TOP)
+    if s.page.rows.is_empty() || y < 0.0 || y > s.page.h { return .None }
+    let .Text { runs } = s.page.rows[s.page.row_at(y)].holds else { return .None }
+    for r in runs {
+        if x < r.x || x >= r.x + r.w || !(r.shown == .Some(notes.live.OPEN_TASK) || r.shown == .Some(notes.live.DONE_TASK)) { continue }
+        for t in notes.edit.tasks(text) { if t.offset >= r.at.from && t.offset < r.at.to { return .Some(t.clone()) } }
+    }
+    .None
+}
+
 /// Whether there is text to press at a point of the page's room.
 pub fn Editor.is_text_at(e: Editor, x: f32, y: f32) -> bool {
     let s = e.sheet

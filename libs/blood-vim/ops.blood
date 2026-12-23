@@ -163,7 +163,7 @@ fn toggle_case(s: str) -> str {
 /// `s` in capitals. A German sharp s becomes two letters, as in Vim.
 priv fn upper_case(s: str) -> str { std.text.upper(s).replace("ß", "SS") }
 
-priv fn Engine.shift_line(mut v: Engine, line: u64, right: bool, times: u64) {
+fn Engine.shift_line(mut v: Engine, line: u64, right: bool, times: u64) {
     let r = vim.text.line_range(v.text, line)
     let body = vim.text.first_non_blank(v.text, r.from)
     if r.is_empty() || body == r.to && !right { return }

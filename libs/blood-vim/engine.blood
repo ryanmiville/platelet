@@ -3,11 +3,19 @@
 namespace vim
 
 @derive(Copy, Eq, Hash, Show)
-pub enum Mode { Normal, Insert, Replace, Visual, VisualLine }
+pub enum Mode {
+    Normal
+    Insert
+    Replace
+    Visual
+    VisualLine
+    /// No Vim: every key types, until [[Engine.set_plain]] turns it on again (typing.blood).
+    Plain
+}
 
 pub fn Mode.is_visual(m: Mode) -> bool { m is .Visual | .VisualLine }
 /// Whether keys type text, so a view should show a thin caret.
-pub fn Mode.is_typing(m: Mode) -> bool { m is .Insert | .Replace }
+pub fn Mode.is_typing(m: Mode) -> bool { m is .Insert | .Replace | .Plain }
 
 /// Settings with the same meaning as Vim's options of the same name.
 @derive(Copy, Eq)
@@ -107,7 +115,7 @@ pub struct Engine {
     /// Insert mode it's between characters.
     priv cursor: u64 = 0
     priv mode: Mode = .Normal
-    /// Visual mode's other end.
+    /// Visual mode's other end, or that of the text selected while typing (the cursor when none is).
     anchor: u64 = 0
     /// Keys typed toward a command that isn't complete yet (`2d`, `"a`), for a status line.
     priv pending: Vec<Key> = []
@@ -120,6 +128,7 @@ pub struct Engine {
     undo: Vec<UndoStep> = []
     redo: Vec<UndoStep> = []
     change: Option<Change> = .None
+    run: Run = .None
     insert: Option<InsertSession> = .None
     recording: Option<Repeat> = .None
     last_change: Option<Repeat> = .None
@@ -152,9 +161,10 @@ pub fn Engine.line_col(v: Engine) -> (u64, u64) {
 pub fn Engine.anchor(v: Engine) -> Option<u64> { if v.mode.is_visual() { .Some(v.anchor) } else { .None } }
 
 /// The bytes Visual mode covers, or in Normal mode the character under the cursor (a block
-/// cursor), or an empty range at the caret while typing.
+/// cursor), or while typing what is selected: an empty range at the caret when nothing is.
 pub fn Engine.selection(v: Engine) -> vim.text.Range {
     if v.mode.is_visual() { return v.visual_range() }
+    if v.mode.is_typing() { return .{ from: std.num.min(v.anchor, v.cursor), to: std.num.max(v.anchor, v.cursor) } }
     let on_char = v.mode is .Normal && v.cursor < vim.text.line_end(v.text, v.cursor)
     .{ from: v.cursor, to: if on_char { vim.text.next_char(v.text, v.cursor) } else { v.cursor } }
 }
@@ -184,21 +194,25 @@ pub fn Engine.set_text(mut v: Engine, move text: str) {
     v.cursor = vim.text.on_boundary(v.text, v.cursor)
     if v.mode.is_visual() { v.mode = .Normal }
     if !v.mode.is_typing() { v.clamp() }
-    v.anchor = std.num.min(v.anchor, v.cursor)
+    v.anchor = if v.mode.is_typing() { v.cursor } else { std.num.min(v.anchor, v.cursor) }
 }
 
 /// Moves the cursor from outside (a click): clamped as the mode requires.
 pub fn Engine.set_cursor(mut v: Engine, pos: u64) {
+    if v.mode is .Plain { v.leave_mode() }
     v.cursor = vim.text.on_boundary(v.text, pos)
-    if !v.mode.is_typing() { v.clamp() }
+    if v.mode.is_typing() { v.anchor = v.cursor } else { v.clamp() }
     v.set_want()
 }
 
 /// Handles one key. False for a key that means nothing in the current state, so a view can pass
 /// it on (in Insert mode, a key the engine doesn't type, like a shortcut).
 pub fn Engine.feed(mut v: Engine, key: Key) -> bool needs { Clipboard } {
-    if v.hold(key) || v.search_edit(key) { return true }
-    if v.mode.is_typing() { return v.insert_key(key) }
+    if v.hold(key) { return true }
+    if key is .Cmd(c) { return v.command_key(c) }
+    if v.mode.is_typing() { return v.typing_key(key) }
+    let key = key.unshifted()
+    if v.search_edit(key) { return true }
     v.pending.push(key)
     let ready: Result<Ready, vim.parse.Stop> = if v.mode.is_visual() {
         try { Ready.Visual(vim.parse.visual(v.pending)?) }

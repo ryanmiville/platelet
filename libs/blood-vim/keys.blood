@@ -37,15 +37,59 @@ pub enum Key {
     CmdDown
     /// Command+⌫: delete to the start of the line.
     CmdBackspace
+    /// Shift+Tab.
+    BackTab
+    /// An arrow with Shift: selects as it goes while typing, and is the plain arrow elsewhere.
+    Select { to: Arrow }
+    /// Command plus a letter, a capital with Shift too: `<D-a>` everything, `<D-z>` `<D-Z>` undo and
+    /// redo, `<D-f>` `<D-g>` `<D-G>` find, and the next and previous match.
+    Cmd { c: u32 }
+}
+
+/// The keys that move the caret, and so may select.
+@derive(Copy, Eq, Hash, Show)
+pub enum Arrow { Left, Right, Up, Down, Home, End, PageUp, PageDown, AltLeft, AltRight, AltUp, AltDown, CmdLeft, CmdRight, CmdUp, CmdDown }
+
+const ARROWS: [(Arrow, Key); 16] = [
+    (.Left, .Left), (.Right, .Right), (.Up, .Up), (.Down, .Down), (.Home, .Home), (.End, .End), (.PageUp, .PageUp),
+    (.PageDown, .PageDown), (.AltLeft, .AltLeft), (.AltRight, .AltRight), (.AltUp, .AltUp), (.AltDown, .AltDown),
+    (.CmdLeft, .CmdLeft), (.CmdRight, .CmdRight), (.CmdUp, .CmdUp), (.CmdDown, .CmdDown)
+]
+
+/// The key without Shift.
+pub fn Arrow.key(a: Arrow) -> Key {
+    for (at, k) in ARROWS { if at == a { return k } }
+    .Left
+}
+
+/// Whether it goes toward the text's start.
+fn Arrow.is_back(a: Arrow) -> bool { a is .Left | .Up | .Home | .PageUp | .AltLeft | .AltUp | .CmdLeft | .CmdUp }
+
+/// The arrow this key is.
+fn Key.arrow(k: Key) -> Option<Arrow> {
+    for (a, at) in ARROWS { if at == k { return .Some(a) } }
+    .None
+}
+
+/// This key with Shift held, where that is another key.
+pub fn Key.shifted(k: Key) -> Key { if k is .Tab { .BackTab } else if k.arrow() is .Some(to) { .Select { to } } else { k } }
+
+/// The key as if Shift weren't held, for the modes where it says nothing.
+fn Key.unshifted(k: Key) -> Key {
+    match k {
+        .Select(to) => to.key()
+        .BackTab => .Tab
+        _ => k
+    }
 }
 
 /// The keys written `<Name>`, and each one's name as it's shown.
-const NAMED: [(str, Key); 25] = [
+const NAMED: [(str, Key); 26] = [
     ("Esc", .Esc), ("CR", .Enter), ("BS", .Backspace), ("Del", .Delete), ("Tab", .Tab), ("Left", .Left),
     ("Right", .Right), ("Up", .Up), ("Down", .Down), ("Home", .Home), ("End", .End), ("PageUp", .PageUp),
     ("PageDown", .PageDown), ("M-Left", .AltLeft), ("M-Right", .AltRight), ("M-Up", .AltUp), ("M-Down", .AltDown),
     ("M-BS", .AltBackspace), ("M-Del", .AltDelete), ("D-Left", .CmdLeft), ("D-Right", .CmdRight), ("D-Up", .CmdUp),
-    ("D-Down", .CmdDown), ("D-BS", .CmdBackspace), ("lt", .Char('<'))
+    ("D-Down", .CmdDown), ("D-BS", .CmdBackspace), ("S-Tab", .BackTab), ("lt", .Char('<'))
 ]
 
 /// Reads Vim key notation: plain characters, plus `<Esc>`, `<CR>`, `<C-x>` and the other names
@@ -76,6 +120,9 @@ priv fn named(name: str) -> Option<Key> {
     for (n, k) in NAMED {
         if std.text.eq_ignore_ascii_case(n, known) { return .Some(k) }
     }
+    // The letter's own case says whether Shift is held.
+    if low.starts_with("d-") && std.text.char_count(name) == 3 { return .Some(.Cmd(std.text.decode_char(name, 2).c)) }
+    if low.starts_with("s-") && named(name[2..]) is .Some(k) && k.arrow() is .Some(to) { return .Some(.Select { to }) }
     match known {
         "enter" | "return" => .Some(.Enter)
         "space" => .Some(.Char(' '))
@@ -105,6 +152,12 @@ pub fn Key.push_to(k: Key, mut out: str) {
             std.text.push_scalar(mut out, c)
             out.push(">")
         }
+        .Cmd(c) => {
+            out.push("<D-")
+            std.text.push_scalar(mut out, c)
+            out.push(">")
+        }
+        .Select(to) => out.push("<S-${notation([to.key()])[1..]}")
         _ => {}
     }
 }
@@ -120,6 +173,6 @@ test "notation reads back" {
     assert parse_keys("d2w<Esc>").len() == 4
     assert parse_keys("<C-r>") == [Key.Ctrl('r')]
     assert parse_keys("<A-Left><nope>").len() == 7
-    let all = "aé<lt><C-r><Esc><CR><M-BS><D-Down>"
+    let all = "aé<lt><C-r><Esc><CR><M-BS><D-Down><S-Tab><S-Left><S-M-Right><D-a><D-Z>"
     assert notation(parse_keys(all)) == all
 }

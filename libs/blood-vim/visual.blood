@@ -8,7 +8,7 @@ fn Engine.visual_range(v: Engine) -> vim.text.Range {
     .{ from: a, to: vim.text.next_char(v.text, b) }
 }
 
-priv fn Engine.leave_visual(mut v: Engine) {
+fn Engine.leave_visual(mut v: Engine) {
     v.last_visual = .Some(.{ anchor: v.anchor, cursor: v.cursor, mode: v.mode })
     v.mode = .Normal
 }

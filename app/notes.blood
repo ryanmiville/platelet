@@ -6,6 +6,7 @@ namespace app
 /// At launch: the note last shown, else the most recent. The very first run (no notes folder yet)
 /// starts with a welcome note.
 pub fn App.start(mut a: App, assets: str) needs { Ground } {
+    a.send(.VimMode { on: a.prefs.vim })
     if !(std.sys.Fs.exists(a.store.dir) ?? true) { a.welcome(assets) }
     a.refresh()
 }

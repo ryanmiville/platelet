@@ -19,9 +19,10 @@ provide { vim.Clipboard.None } {
 | | |
 | --- | --- |
 | `Vim.new(text)`, `v.feed(key)` | An editor over a text, and one key press. `feed` returns whether the key meant anything, so a view can pass on the ones that don't (shortcuts) |
-| `v.engine.text`, `.cursor`, `.mode`, `.pending` | What to draw: a byte offset, `Normal`/`Insert`/`Replace`/`Visual`/`VisualLine`, and the keys of a half-typed command for a status line |
-| `v.engine.selection()`, `v.engine.yanked` | The bytes under the block cursor or the Visual selection, and those the last yank took, to flash |
-| `v.set_cursor(byte)` | A click |
+| `v.engine.text`, `.cursor`, `.mode`, `.pending` | What to draw: a byte offset, `Normal`/`Insert`/`Replace`/`Visual`/`VisualLine` (or `Plain`), and the keys of a half-typed command for a status line |
+| `v.engine.selection()`, `v.engine.yanked` | The bytes under the block cursor or selected, and those the last yank took, to flash |
+| `v.set_cursor(byte)`, `v.extend(byte)` | A click, and while typing, a drag or a click with Shift, which selects |
+| `v.set_plain(on)` | No Vim: every key types, as in any text field, until it is turned on again |
 | `v.set_text(text)`, `v.open(text)` | Another version of the text (undoable), or another text altogether (its own history; registers, the last search and `.` stay) |
 | `v.apply_outside(edits)` | Someone else's edits, as one undo step of their own. The cursor, the selection, marks and typing in progress keep their place in the text around them |
 | `v.engine.options` | `tabstop`, `shiftwidth`, `expandtab`, `autoindent`, `startofline`, `ignorecase`, `smartcase`, as in Vim |
@@ -96,6 +97,8 @@ A mode's own table wins over `[keys]`, in whatever order they're written.
 | Edits | `x X s S D C Y r J gJ p P gp gP` `~` `<C-a> <C-x>` |
 | Insert | `i a I A gI gi o O`, `<BS> <Del> <C-w> <C-u> <Tab> <CR>` with autoindent |
 | macOS text-field chords | In Insert: `⌥←/→` by word, `⌥↑/↓` by paragraph, `⌘←/→` line start/end, `⌘↑/↓` text start/end, `⌥⌫ ⌥⌦` delete a word, `⌘⌫` to line start (Ctrl+←/→ by word off macOS). In Normal and Visual the arrows are motions (`b e 0 $ gg G { }`). Notation `<M-Left>`, `<D-Left>`, `<M-BS>`, `<D-BS>` ... |
+| Selecting while typing | In Insert: Shift with the arrows and the chords above (`<S-Left>`, `<S-M-Left>`), `<D-a>` for everything. Typing replaces it |
+| Command chords | In every mode: `<D-a>` select all, `<D-z> <D-Z>` undo and redo, `<D-f> <D-g> <D-G>` search, next, previous |
 | Visual | all operators, `o`, `gv`, `p P`, `r`, `J gJ`, `<C-a> <C-x>`, `iw ap i(` ... to grow the selection |
 | Counts | before commands and motions, `2d3w` style |
 | Repeat | `.` for Normal and Visual changes, with a new count |
@@ -109,7 +112,7 @@ commands, search patterns, the jump list (`<C-o>`), Visual Block mode (`<C-v>`).
 
 `engine.blood` holds the state and what every command shares; every edit a key makes goes through
 `Engine.replace`. `parse.blood` turns keys into a `Command`, `motion`, `word`, `sentence`, `object`
-and `search` say where things are, `normal`, `visual`, `insert` and `ops` do them, and `vim.blood`
+and `search` say where things are, `normal`, `visual`, `insert` and `ops` do them, `typing` selects while typing and edits with no Vim, and `vim.blood`
 puts the mappings in front. Positions are byte offsets on character boundaries, which contracts in
 `text.blood` hold everyone to.
 

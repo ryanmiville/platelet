@@ -48,7 +48,7 @@ pub const COMMANDS: [Row; 32] = [
     Row { name: "delete", usage: "platelet delete [note…]", summary: "Moves a note to the trash (the notes folder's .trash/). Doesn't ask first, as the window does.", example: "platelet delete Groceries", agents: .No },
     Row { name: "tasks", usage: "platelet tasks [note…]", summary: "Lists a note's task items, numbered.", example: "platelet tasks Groceries", agents: .Read },
     Row { name: "task", usage: "platelet task [--note <note>] <number>", summary: "Checks or unchecks a task item.", example: "platelet task --note Groceries 2", agents: .Act },
-    Row { name: "keys", usage: "platelet keys <vim keys…>", summary: "Types keys into the Vim editor, in Vim's notation: `ggdd`, `ciwhello<Esc>`, `<C-r>`.", example: "platelet keys \"Goremember the milk<Esc>\"", agents: .No },
+    Row { name: "keys", usage: "platelet keys <vim keys…>", summary: "Types keys into the editor, in Vim's notation: `ggdd`, `ciwhello<Esc>`, `<C-r>`, `<D-a>` (⌘A), `<S-Left>`.", example: "platelet keys \"Goremember the milk<Esc>\"", agents: .No },
     Row { name: "keymap", usage: "platelet keymap", summary: "Your own Vim mappings, by mode, and the file they're in, shared by every blood-vim app, with any lines that can't be used. Edit the file to change them; no restart.", example: "platelet keymap", agents: .No },
     Row { name: "browse", usage: "platelet browse [query…]", summary: "Opens the note switcher (⌘P), searching the query.", example: "platelet browse plans", agents: .No },
     Row { name: "close-browser", usage: "platelet browse --close", summary: "Closes the note switcher.", example: "platelet browse --close", agents: .No },
@@ -56,6 +56,6 @@ pub const COMMANDS: [Row; 32] = [
     Row { name: "close-palette", usage: "platelet palette --close", summary: "Closes the command palette.", example: "platelet palette --close", agents: .No },
     Row { name: "theme", usage: "platelet theme system|light|dark", summary: "The appearance: follow the system, or always light or dark (same as `platelet set theme`).", example: "platelet theme dark", agents: .No },
     Row { name: "settings", usage: "platelet settings [general|appearance]", summary: "Opens the Settings window (⌘,) on a page.", example: "platelet settings appearance", agents: .No },
-    Row { name: "config", usage: "platelet config", summary: "Every setting: hotkeys, theme, accent, text size, counts, notes folder.", example: "platelet config", agents: .No },
-    Row { name: "set", usage: "platelet set <setting> <value…>", summary: "Changes a setting, as the Settings window does: `hotkey cmd+alt+b`, `delete-hotkey cmd+shift+backspace`, `theme system|light|dark`, `accent garnet|iris`, `text-size small|default|large|x-large`, `counts on|off` (the status line's line:column and word count), `notes-folder <folder>|default`.", example: "platelet set text-size large", agents: .No }
+    Row { name: "config", usage: "platelet config", summary: "Every setting: hotkeys, theme, accent, text size, counts, Vim mode, notes folder.", example: "platelet config", agents: .No },
+    Row { name: "set", usage: "platelet set <setting> <value…>", summary: "Changes a setting, as the Settings window does: `hotkey cmd+alt+b`, `delete-hotkey cmd+shift+backspace`, `theme system|light|dark`, `accent garnet|iris`, `text-size small|default|large|x-large`, `counts on|off` (the status line's line:column and word count), `vim on|off` (off: notes edit like any text field), `notes-folder <folder>|default`.", example: "platelet set text-size large", agents: .No }
 ]

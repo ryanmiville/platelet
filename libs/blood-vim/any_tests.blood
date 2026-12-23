@@ -12,11 +12,13 @@ const PIECES: [str; 40] = [
 /// Every key a command starts or goes on with. The digits are few, so counts stay small.
 const TYPED: str = "aiu.xdhjklwbeoIAOrRsScCDpPyYvVJgGzZmnNfFtTqQHLMWBEXKU0123^$$_-+|;,*#%(){}[]<>'`\"/?~=&:@! é\u{301}日👍"
 
-const PRESSED: [vim.Key; 40] = [
+const PRESSED: [vim.Key; 53] = [
     .Esc, .Enter, .Backspace, .Delete, .Tab, .Left, .Right, .Up, .Down, .Home, .End, .PageUp, .PageDown, .AltLeft, .AltRight,
     .AltUp, .AltDown, .AltBackspace, .AltDelete, .CmdLeft, .CmdRight, .CmdUp, .CmdDown, .CmdBackspace, .Ctrl('r'), .Ctrl('a'),
     .Ctrl('x'), .Ctrl('w'), .Ctrl('u'), .Ctrl('d'), .Ctrl('f'), .Ctrl('b'), .Ctrl('e'), .Ctrl('y'), .Ctrl('h'), .Ctrl('c'),
-    .Ctrl('o'), .Ctrl('v'), .Ctrl('m'), .Ctrl('n')
+    .Ctrl('o'), .Ctrl('v'), .Ctrl('m'), .Ctrl('n'),
+    .BackTab, .Select(.Left), .Select(.Right), .Select(.Up), .Select(.Down), .Select(.AltRight), .Select(.CmdUp), .Select(.End),
+    .Cmd('a'), .Cmd('z'), .Cmd('Z'), .Cmd('f'), .Cmd('g')
 ]
 
 const KEYMAP: str = """
@@ -110,11 +112,13 @@ priv fn any_vim(mut t: std.Tape) -> vim.Vim {
 
 /// One thing that happens to an editor: mostly a key.
 priv fn anything(mut t: std.Tape, mut v: vim.Vim) needs { vim.Clipboard } {
-    match t.pick(24) {
+    match t.pick(26) {
         20 => v.set_cursor(t.pick(v.engine.text.len() + 2))
         21 => v.apply_outside(any_edits(mut t, v.engine.text))
         22 => v.set_text(any_text(mut t, 10))
         23 => v.settle()
+        24 => v.extend(t.pick(v.engine.text.len() + 2))
+        25 => v.set_plain(t.pick(3) > 0)
         _ => {
             let k = any_key(mut t)
             t.show("key", vim.notation([k]))
@@ -151,6 +155,7 @@ test "undo goes back through the texts to the first, and redo through the same o
         let right = true
         provide { vim.Clipboard.None } {
             for _ in 0..t.pick(30) { anything(mut t, mut v) }
+            v.set_plain(false)
             v.feed_all([vim.Key.Esc, vim.Key.Esc])
             let seen: Vec<str> = [v.engine.text.clone()]
             while !v.engine.undo.is_empty() {
@@ -193,6 +198,38 @@ test "one command is one undo" {
                 let _ = v.feed(.Ctrl('r'))
                 right = right && v.text == after && is_sound(v)
             }
+        }
+        right
+    }
+}
+
+test "with no Vim, typing puts in what is typed over what is selected, and undo takes it all back" {
+    verify.property(seed: 14, trials: 2000) { mut t =>
+        let v = any_vim(mut t)
+        v.set_plain(true)
+        let first = v.engine.text.clone()
+        t.show("text", first)
+        let right = true
+        provide { vim.Clipboard.None } {
+            for _ in 0..t.pick(20) {
+                anything(mut t, mut v)
+                v.set_plain(true)
+            }
+            // A click ends a search half typed.
+            v.set_cursor(t.pick(v.engine.text.len() + 1))
+            v.extend(t.pick(v.engine.text.len() + 1))
+            let r = v.engine.selection()
+            let want = "${v.engine.text[..r.from]}dw${v.engine.text[r.to..]}"
+            let before = v.engine.text.clone()
+            v.feed_all(vim.parse_keys("dw"))
+            right = v.engine.text == want && v.engine.cursor == r.from + 2 && v.engine.mode is .Plain
+            let _ = v.feed(.Cmd('z'))
+            right = right && v.engine.text == before
+            while !v.engine.undo.is_empty() {
+                let _ = v.feed(.Cmd('z'))
+                right = right && is_sound(v.engine)
+            }
+            right = right && v.engine.text == first
         }
         right
     }

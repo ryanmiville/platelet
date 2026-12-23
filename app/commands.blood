@@ -113,6 +113,7 @@ pub fn App.set(mut a: App, setting: notes.Setting) -> control.Reply needs { Grou
     let was = a.prefs.clone()
     a.keep(prefs)
     if was.hotkey != prefs.hotkey { a.hotkey = .Pending }
+    if was.vim != prefs.vim { a.send(.VimMode { on: prefs.vim }) }
     if was.text_size != prefs.text_size {
         let info = a.window
         a.resized(info)
@@ -145,7 +146,7 @@ priv fn App.status(a: App) -> control.Reply needs { Ground } {
         version: VERSION
         visible: a.shown is .Shown
         note
-        vim_mode: if doc.is_some() { .Some(editor.mode_name(v.mode)) } else { .None }
+        vim_mode: if doc.is_some() && a.prefs.vim { .Some(editor.mode_name(v.mode)) } else { .None }
         pending: if doc.is_some() { vim.notation(v.pending) } else { "" }
         browsing: a.switcher.query()
         palette: a.palette.query()

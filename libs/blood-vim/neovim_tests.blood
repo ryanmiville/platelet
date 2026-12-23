@@ -13,6 +13,7 @@ priv fn mode_name(v: vim.Engine) -> str {
         .Replace => "R"
         .Visual => "v"
         .VisualLine => "V"
+        .Plain => "-"
     }
 }
 

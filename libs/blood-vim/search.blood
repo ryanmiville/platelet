@@ -10,7 +10,7 @@ pub struct Search {
 }
 
 /// The end of `text` at `at`, if it matches there.
-priv fn match_end(s: str, at: u64, text: str, fold: bool) -> Option<u64> {
+fn match_end(s: str, at: u64, text: str, fold: bool) -> Option<u64> {
     if !fold { return if std.text.matches_at(s, at, text) { .Some(at + text.len()) } else { .None } }
     let p = at
     for want in text.chars() {

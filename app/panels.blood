@@ -83,6 +83,7 @@ priv fn App.run(mut a: App, action: palette.Action) needs { Ground } {
         .Theme { to } => a.change(.Theme(to))
         .Accent { to } => a.change(.Accent(to))
         .TextSize { to } => a.change(.TextSize(to))
+        .VimMode { on } => a.change(.Vim(on))
         .Counts { shown } => a.change(.Counts(shown))
         .DefaultFolder => a.change(.NotesFolder(.None))
         .Settings => a.send_settings(.Open { page: .None })

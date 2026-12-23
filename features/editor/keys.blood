@@ -1,9 +1,15 @@
-/// A key press as Vim's keys. Plain characters come as text; this is the rest: named keys,
+/// A key press as the engine's keys. Plain characters come as text; this is the rest: named keys,
 /// Control's chords, and the text-field chords on arrows and deletes.
 namespace editor
 
-/// The Vim keys for `key` held with `m`. None: it is the window's, not the note's.
+/// The engine's key for `key` held with `m`. None: it is the window's, not the note's.
 pub fn vim_key(key: ui.KeyIn, m: ui.Mods) -> Option<vim.Key> {
+    let k = unshifted(key, m) ?? { return .None }
+    // Shift with an arrow selects while typing.
+    .Some(if m.shift { k.shifted() } else { k })
+}
+
+priv fn unshifted(key: ui.KeyIn, m: ui.Mods) -> Option<vim.Key> {
     let mac = std.os.target() is .MacOs
     // The toolkit's `cmd` is ⌘ on a Mac and Ctrl elsewhere.
     let ctrl = if mac { m.ctrl } else { m.cmd }
@@ -30,8 +36,8 @@ pub fn vim_key(key: ui.KeyIn, m: ui.Mods) -> Option<vim.Key> {
     }
 }
 
-/// ⌘ (to the ends) and ⌥ (by word) on a Mac, and Ctrl (by word) elsewhere. Shift is ignored:
-/// Insert mode has no selection.
+/// ⌘ (to the ends) and ⌥ (by word) on a Mac, and Ctrl (by word, and with Home and End to the text's
+/// ends) elsewhere.
 priv fn text_field_chord(key: ui.KeyIn, m: ui.Mods, mac: bool) -> Option<vim.Key> {
     let far = mac && m.cmd && !m.ctrl
     let word = !far && (m.opt || (m.cmd && !mac))
@@ -45,6 +51,8 @@ priv fn text_field_chord(key: ui.KeyIn, m: ui.Mods, mac: bool) -> Option<vim.Key
         .Down if m.opt => .Some(.AltDown)
         .Backspace => .Some(if far { .CmdBackspace } else { .AltBackspace })
         .Delete if word => .Some(.AltDelete)
+        .Home if m.cmd && !mac => .Some(.CmdUp)
+        .End if m.cmd && !mac => .Some(.CmdDown)
         _ => .None
     }
 }

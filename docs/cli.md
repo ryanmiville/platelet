@@ -30,7 +30,7 @@ Agents work with Platelet through its MCP server (`platelet mcp`, set up with `p
 | `platelet delete [note…]` | Moves a note to the trash (the notes folder's .trash/). Doesn't ask first, as the window does. | `platelet delete Groceries` | no |  |
 | `platelet tasks [note…]` | Lists a note's task items, numbered. | `platelet tasks Groceries` | no | reads |
 | `platelet task [--note <note>] <number>` | Checks or unchecks a task item. | `platelet task --note Groceries 2` | no | edits |
-| `platelet keys <vim keys…>` | Types keys into the Vim editor, in Vim's notation: `ggdd`, `ciwhello<Esc>`, `<C-r>`. | `platelet keys "Goremember the milk<Esc>"` | yes |  |
+| `platelet keys <vim keys…>` | Types keys into the editor, in Vim's notation: `ggdd`, `ciwhello<Esc>`, `<C-r>`, `<D-a>` (⌘A), `<S-Left>`. | `platelet keys "Goremember the milk<Esc>"` | yes |  |
 | `platelet keymap` | Your own Vim mappings, by mode, and the file they're in, shared by every blood-vim app, with any lines that can't be used. Edit the file to change them; no restart. | `platelet keymap` | no |  |
 | `platelet browse [query…]` | Opens the note switcher (⌘P), searching the query. | `platelet browse plans` | yes |  |
 | `platelet browse --close` | Closes the note switcher. | `platelet browse --close` | yes |  |
@@ -38,5 +38,5 @@ Agents work with Platelet through its MCP server (`platelet mcp`, set up with `p
 | `platelet palette --close` | Closes the command palette. | `platelet palette --close` | yes |  |
 | `platelet theme system\|light\|dark` | The appearance: follow the system, or always light or dark (same as `platelet set theme`). | `platelet theme dark` | no |  |
 | `platelet settings [general\|appearance]` | Opens the Settings window (⌘,) on a page. | `platelet settings appearance` | yes |  |
-| `platelet config` | Every setting: hotkeys, theme, accent, text size, counts, notes folder. | `platelet config` | no |  |
-| `platelet set <setting> <value…>` | Changes a setting, as the Settings window does: `hotkey cmd+alt+b`, `delete-hotkey cmd+shift+backspace`, `theme system\|light\|dark`, `accent garnet\|iris`, `text-size small\|default\|large\|x-large`, `counts on\|off` (the status line's line:column and word count), `notes-folder <folder>\|default`. | `platelet set text-size large` | no |  |
+| `platelet config` | Every setting: hotkeys, theme, accent, text size, counts, Vim mode, notes folder. | `platelet config` | no |  |
+| `platelet set <setting> <value…>` | Changes a setting, as the Settings window does: `hotkey cmd+alt+b`, `delete-hotkey cmd+shift+backspace`, `theme system\|light\|dark`, `accent garnet\|iris`, `text-size small\|default\|large\|x-large`, `counts on\|off` (the status line's line:column and word count), `vim on\|off` (off: notes edit like any text field), `notes-folder <folder>\|default`. | `platelet set text-size large` | no |  |

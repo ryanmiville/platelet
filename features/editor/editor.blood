@@ -63,10 +63,13 @@ pub enum Event {
     Renamed { id: str }
     /// A command from the palette, whatever its keys are mapped to.
     Run { command: Command }
-    /// Enter in Normal mode on a task or a link: check the box, or open it.
+    /// Vim's modes and keys, or none of them: every key types.
+    VimMode { on: bool }
+    /// Enter in Normal mode (with ⌘ when Vim is off) on a task or a link: check the box, or open it.
     Activate
-    /// A press at a point of the page, the `clicks`th in a row there.
-    Press { x: f32, y: f32, clicks: u32 }
+    /// A press at a point of the page, the `clicks`th in a row there. With `extend` (Shift), it
+    /// selects from the caret to there while typing.
+    Press { x: f32, y: f32, clicks: u32, extend: bool }
     /// The pointer moved with the button down.
     Drag { x: f32, y: f32 }
     Release
@@ -84,15 +87,18 @@ pub enum Event {
     Undeveloped
 }
 
-/// What the palette runs in the editor: Vim's own keys, from any mode.
+/// What the palette and the window's chords run in the editor, in any mode.
 @derive(Copy, Eq, Show)
-pub enum Command { Find, Undo, Redo }
+pub enum Command { Find, FindNext, FindPrevious, Undo, Redo, SelectAll }
 
 priv fn Command.keys(c: Command) -> str {
     match c {
-        .Find => "<Esc>/"
-        .Undo => "<Esc>u"
-        .Redo => "<Esc><C-r>"
+        .Find => "<D-f>"
+        .FindNext => "<D-g>"
+        .FindPrevious => "<D-G>"
+        .Undo => "<D-z>"
+        .Redo => "<D-Z>"
+        .SelectAll => "<D-a>"
     }
 }
 
@@ -102,7 +108,7 @@ pub enum Effect {
     OpenLink { url: str }
 }
 
-/// What Enter does on the cursor's line, in Normal mode.
+/// What Enter does on the cursor's line, in Normal mode or with Vim off.
 @derive(Eq, Show)
 pub enum Target {
     /// The task box whose `[` is at `at`, and whether it is checked.
@@ -127,10 +133,14 @@ pub fn Editor.doc(e: Editor) -> Option<Doc> { if e.phase is .Open(d) { .Some(d.c
 
 pub fn Editor.is_open(e: Editor) -> bool { e.phase is .Open(_) }
 
-/// What Enter would do: in Normal mode with no keys pending, on a task's line or a link.
+/// Whether Vim is on.
+pub fn Editor.has_vim(e: Editor) -> bool { !(e.vim.engine.mode is .Plain) }
+
+/// What Enter would do: in Normal mode or with Vim off, with no keys pending, on a task's line or a
+/// link.
 pub fn Editor.target(e: Editor) -> Option<Target> {
     let v = e.vim.engine
-    if !e.is_open() || !(v.mode is .Normal) || !v.pending.is_empty() { return .None }
+    if !e.is_open() || !(v.mode is .Normal | .Plain) || !v.pending.is_empty() { return .None }
     let line = v.line_col().0
     for t in notes.edit.tasks(v.text) {
         if notes.line_of(v.text, t.offset) == line { return .Some(.Task { at: t.offset, done: t.done }) }
@@ -169,6 +179,10 @@ pub fn step(mut e: Editor, move ev: Event) -> Vec<Effect> needs { page.Type, vim
         .Pictured { src, shot } => {
             e.sheet.album.put(src, shot)
             e.sheet.made.fresh = false
+            e.lay()
+        }
+        .VimMode { on } => {
+            e.vim.set_plain(!on)
             e.lay()
         }
         .Undeveloped => {
@@ -214,7 +228,7 @@ priv fn Editor.edit(mut e: Editor, move ev: Event) -> Vec<Effect> needs { page.T
         .Paste { text } => {
             let v = e.vim.engine
             let sel = v.selection()
-            let (from, to) = if v.mode.is_visual() { (sel.from, sel.to) } else { (v.cursor, v.cursor) }
+            let (from, to) = if v.mode is .Normal { (v.cursor, v.cursor) } else { (sel.from, sel.to) }
             e.vim.set_text(vim.text.spliced(e.vim.engine.text, from, to, text))
             e.vim.set_cursor(from + text.len())
             e.follow_cursor()
@@ -225,8 +239,12 @@ priv fn Editor.edit(mut e: Editor, move ev: Event) -> Vec<Effect> needs { page.T
             e.follow_cursor()
         }
         .Run { command } => {
-            for k in vim.parse_keys(command.keys()) { let _ = e.vim.feed_builtin(k) }
-            e.follow_cursor()
+            e.press_keys(command.keys())
+            if command is .SelectAll {
+                // What was in sight stays so.
+                e.lay()
+                e.sheet.seen = e.vim.engine.cursor
+            } else { e.follow_cursor() }
             fx = e.saved(.None)
         }
         .Read { by, now } => e.guest.read(by, now)
@@ -246,27 +264,34 @@ priv fn Editor.edit(mut e: Editor, move ev: Event) -> Vec<Effect> needs { page.T
         }
         .Activate => match e.target() {
             .Some(.Link { url }) => fx.push(.OpenLink { url })
-            .Some(.Task { at, done }) => {
-                if notes.edit.set_task(e.vim.engine.text, at, !done) is .Some(s) {
-                    e.vim.set_text(vim.text.spliced(e.vim.engine.text, s.at, s.at + s.del, s.ins))
-                }
-                e.lay()
-                fx = e.saved(.None)
-            }
+            .Some(.Task { at, done }) => fx = e.check(at, !done)
             .None => {}
         }
-        .Press { x, y, clicks } => {
+        .Press { x, y, clicks, extend } => {
             let typing = e.vim.engine.mode.is_typing()
+            // With Vim off, a box is there to be clicked.
+            if !e.has_vim() && !extend && e.sheet.box_at(e.vim.engine.text, x, y) is .Some(t) { return e.check(t.offset, !t.done) }
             let .Some(at) = e.sheet.byte_at(e.vim.engine.text, x, y, typing) else { return fx }
-            if !typing && e.vim.engine.mode.is_visual() { let _ = e.vim.feed_builtin(.Esc) }
+            if typing {
+                let .Some(on) = e.sheet.byte_at(e.vim.engine.text, x, y, false) else { return fx }
+                e.press_typing(at, on, clicks, extend)
+                e.lay()
+                return fx
+            }
+            if e.vim.engine.mode.is_visual() { let _ = e.vim.feed_builtin(.Esc) }
             e.vim.set_cursor(at)
-            e.drag = if typing { .None } else { .Some(at) }
+            e.drag = .Some(at)
             if clicks == 2 { e.press_keys("viw") } else if clicks >= 3 { e.press_keys("V") }
             e.lay()
         }
         .Drag { x, y } => {
             let .Some(from) = e.drag else { return fx }
-            let .Some(at) = e.sheet.byte_at(e.vim.engine.text, x, y, false) else { return fx }
+            let typing = e.vim.engine.mode.is_typing()
+            let .Some(at) = e.sheet.byte_at(e.vim.engine.text, x, y, typing) else { return fx }
+            if typing && at != e.vim.engine.cursor {
+                e.vim.extend(at)
+                e.follow_cursor()
+            }
             if at != from && e.vim.engine.mode is .Normal { let _ = e.vim.feed_builtin(.Char('v')) }
             if e.vim.engine.mode.is_visual() && at != e.vim.engine.cursor {
                 e.vim.set_cursor(at)
@@ -290,6 +315,30 @@ priv fn Editor.alone(mut e: Editor) {
     e.guest = .Away
     e.sheet.rest = .None
     e.sheet.slack = 0.0
+}
+
+/// A press while typing: `at` is the gap nearest it, `on` the character under it. Twice selects the
+/// word, three times the line.
+priv fn Editor.press_typing(mut e: Editor, at: u64, on: u64, clicks: u32, extend: bool) {
+    let text = e.vim.engine.text.clone()
+    e.drag = .None
+    if clicks >= 2 {
+        let r = if clicks == 2 { e.vim.engine.word_at(on) } else { vim.text.Range { from: vim.text.line_start(text, on), to: vim.text.line_end(text, on) } }
+        e.vim.set_cursor(r.from)
+        e.vim.extend(r.to)
+        return
+    }
+    if extend { e.vim.extend(at) } else { e.vim.set_cursor(at) }
+    e.drag = .Some(at)
+}
+
+/// Checks the task whose `[` is at `at`, or unchecks it.
+priv fn Editor.check(mut e: Editor, at: u64, done: bool) -> Vec<Effect> needs { page.Type } {
+    if notes.edit.set_task(e.vim.engine.text, at, done) is .Some(s) {
+        e.vim.set_text(vim.text.spliced(e.vim.engine.text, s.at, s.at + s.del, s.ins))
+    }
+    e.lay()
+    e.saved(.None)
 }
 
 priv fn Editor.press_keys(mut e: Editor, keys: str) needs { vim.Clipboard } {
@@ -330,7 +379,7 @@ priv fn Editor.saved(mut e: Editor, by: Option<str>) -> Vec<Effect> {
     [.Save { id, text }]
 }
 
-/// The Vim mode's name, as Vim's status line writes it.
+/// The Vim mode's name, as Vim's status line writes it. Vim off is `PLAIN`.
 pub fn mode_name(m: vim.Mode) -> str {
     match m {
         .Normal => "NORMAL"
@@ -338,5 +387,6 @@ pub fn mode_name(m: vim.Mode) -> str {
         .Replace => "REPLACE"
         .Visual => "VISUAL"
         .VisualLine => "V-LINE"
+        .Plain => "PLAIN"
     }
 }

@@ -221,12 +221,17 @@ priv fn Words.setting(mut w: Words) -> notes.Setting needs { std.sys.Env, std.sy
         "theme" | "appearance" => .Theme { value: notes.Appearance.parse(value) ?? fail Usage { why: "“$value” isn't system, light or dark" } }
         "accent" => .Accent { value: notes.Accent.parse(value) ?? fail Usage { why: "“$value” isn't garnet or iris" } }
         "text-size" => .TextSize { value: notes.TextSize.parse(value) ?? fail Usage { why: "“$value” isn't small, default, large or x-large" } }
-        "counts" => match value {
-            "on" => .Counts { value: true }
-            "off" => .Counts { value: false }
-            _ => fail Usage { why: "“$value” isn't on or off" }
-        }
+        "counts" => .Counts { value: on_or_off(value)? }
+        "vim" => .Vim { value: on_or_off(value)? }
         "notes-folder" => .NotesFolder { value: if value == "default" { .None } else { .Some(notes.absolute(value)) } }
         other => fail Usage { why: "“$other” isn't a setting: $keys" }
+    }
+}
+
+priv fn on_or_off(value: str) -> bool fails { Usage } {
+    match value {
+        "on" => true
+        "off" => false
+        _ => fail Usage { why: "“$value” isn't on or off" }
     }
 }
