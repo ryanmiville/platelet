@@ -258,7 +258,8 @@ pub fn draw(s: diagram.source.Source, set: diagram.Setting, mut ruler: page.Rule
     let ticks: Vec<diagram.chart.Tick> = []
     let step = g.tick ?? a.step(diagram.measure(diagram.date.show(lo, g.axis), small, mut ruler).w + 16.0)
     for t in step.ticks(lo, hi, 200) { ticks.push(.{ x: a.x(t), label: diagram.measure(diagram.date.show(t, g.axis), small, mut ruler) }) }
-    diagram.chart.axis(mut c, ticks, a.x0, a.x1, top, bottom, small)
+    // Stronger than on the page, to be seen on the sections and the shaded days.
+    diagram.chart.axis(mut c, ticks, a.x0, a.x1, top, bottom, .Faint { alpha: 0.2 }, small)
 
     // Markers go under the bars, so a bar's name stays whole.
     for i in marks {
@@ -284,7 +285,7 @@ fn Axis.step(a: Axis, label: f32) -> diagram.date.Step {
 fn diagram.Canvas.task(mut c: diagram.Canvas, t: Task, name: diagram.Words, y: f32, a: Axis, of: diagram.Type) {
     let n = if t.tags.crit { CRIT } else { colour(t.section) }
     let fill: diagram.Ink = if t.tags.done { .Faint { alpha: 0.12 } } else { .Wash { n, alpha: if t.tags.active { 0.45 } else { 1.0 } } }
-    let ink: diagram.Ink = if t.tags.done && !t.tags.crit { .Border } else { .Rim { n } }
+    let ink: diagram.Ink = if t.tags.done && !t.tags.crit { .Faint { alpha: 0.3 } } else { .Rim { n } }
     let edge = diagram.pen(ink, if t.tags.active { 1.5 } else { 1.0 })
     let (x0, x1) = (a.x(t.start), std.f32.max(a.x(t.end), a.x(t.start) + 2.0))
     let mid = y + BAR / 2.0
@@ -297,6 +298,8 @@ fn diagram.Canvas.task(mut c: diagram.Canvas, t: Task, name: diagram.Words, y: f
         c.words(name, x, mid - name.h / 2.0, of, .Text, .Left)
         return
     }
+    // An active or done bar is see-through, and the grid would run through it.
+    c.card(x0, y, x1 - x0, BAR, 3.0, .Some(.Page), .None)
     c.card(x0, y, x1 - x0, BAR, 3.0, .Some(fill), .Some(edge))
     let x = if name.w + 12.0 <= x1 - x0 { (x0 + x1 - name.w) / 2.0 } else if x1 + 6.0 + name.w <= a.x1 { x1 + 6.0 } else { std.f32.max(x0 - 6.0 - name.w, 0.0) }
     c.words(name, x, mid - name.h / 2.0, of, .Text, .Left)

@@ -177,7 +177,7 @@ fn Chart.axes(_x: Chart, mut c: diagram.Canvas, p: Plot, scale: Scale, ticks: [d
     if p.across {
         let out: Vec<diagram.chart.Tick> = []
         for i in 0..values.len() { out.push(.{ x: p.at(0.0, scale.at(values[i])).x, label: ticks[i].clone() }) }
-        diagram.chart.axis(mut c, out, p.x0, p.x1, p.y0, p.y1, note)
+        diagram.chart.axis(mut c, out, p.x0, p.x1, p.y0, p.y1, diagram.chart.GRID, note)
         return
     }
     for i in 0..values.len() {

@@ -34,13 +34,13 @@ pub struct Tick { pub x: f32, pub label: diagram.Words }
 
 /// A grid line up each tick, its label under it and inside `x0` to `x1`. A label that would run
 /// into the one before it is left out.
-pub fn axis(mut c: diagram.Canvas, ticks: [Tick], x0: f32, x1: f32, top: f32, bottom: f32, of: diagram.Type) {
+pub fn axis(mut c: diagram.Canvas, ticks: [Tick], x0: f32, x1: f32, top: f32, bottom: f32, grid: diagram.Ink, of: diagram.Type) {
     let right: f32 = -1000.0
     c.reach(x0, bottom, 0.0)
     c.reach(x1, bottom, 0.0)
     for t in ticks {
         if t.x < x0 - 0.5 || t.x > x1 + 0.5 { continue }
-        c.line(diagram.pt(t.x, top), diagram.pt(t.x, bottom), diagram.pen(GRID, 1.0))
+        c.line(diagram.pt(t.x, top), diagram.pt(t.x, bottom), diagram.pen(grid, 1.0))
         let left = std.f32.max(x0, std.f32.min(t.x - t.label.w / 2.0, x1 - t.label.w))
         if left < right + 8.0 { continue }
         c.words(t.label, left, bottom + 6.0, of, .Muted, .Left)
