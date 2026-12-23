@@ -76,7 +76,7 @@ priv fn Field.keeps_clear(f: Field, i: u64, c: diagram.Cubic) -> bool {
     }
     let nodes: Vec<u64> = []
     for v in 0..f.stops.len() {
-        if v != from && v != to && f.stops[v].at.grown(NODE_AIR).meets(bounds) { nodes.push(v) }
+        if v != from && v != to && !f.stops[v].cluster && f.stops[v].at.grown(NODE_AIR).meets(bounds) { nodes.push(v) }
     }
     if boxes.is_empty() && nodes.is_empty() { return true }
     let n = std.num.max(c.steps(), std.f32.ceil(c.from.far(c.to) / 3.0).to_u64())

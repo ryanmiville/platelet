@@ -245,7 +245,7 @@ fn Field.shape_reach(f: Field, v: u64) -> f32 {
     }
 }
 
-priv fn Stop.flat(s: Stop, level: bool) -> bool { if s.shape is .Cylinder | .LinedCylinder { level } else { s.shape.flat() } }
+priv fn Stop.flat(s: Stop, level: bool) -> bool { if s.shape is .Cylinder | .LinedCylinder { !level } else { s.shape.flat() } }
 
 /// The same for an edge that has the side to itself. A level graph's edges stay at the middle.
 fn Field.reach(f: Field, v: u64) -> f32 { if f.level && !f.stops[v].cluster { 0.0 } else { f.shape_reach(v) } }

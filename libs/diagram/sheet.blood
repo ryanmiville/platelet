@@ -25,10 +25,10 @@ pub fn Paint.under(p: Paint, over: Paint) -> Paint {
 pub fn Paint.coat(p: Paint) -> diagram.shape.Coat {
     let coat = diagram.shape.Coat { width: p.width ?? 1.0 }
     if p.fill is .Some(rgba) {
-        coat.fill = .Given { rgba }
-        coat.edge = .Given { rgba }
+        coat.fill = .Tint { rgba }
+        coat.edge = .Stroke { rgba }
     }
-    if p.stroke is .Some(rgba) { coat.edge = .Given { rgba } }
+    if p.stroke is .Some(rgba) { coat.edge = .Stroke { rgba } }
     if p.text is .Some(rgba) { coat.text = .Given { rgba } }
     coat
 }

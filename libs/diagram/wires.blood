@@ -72,7 +72,7 @@ pub fn draw(mut c: diagram.Canvas, web: Web, set: diagram.Setting, mut ruler: pa
     let g = diagram.graph.Graph { way: web.way, nodes: web.nodes.clone(), node_gap: web.node_gap, rank_gap: web.rank_gap, radius: web.radius }
     let labels: Vec<diagram.Words> = []
     for w in web.wires {
-        let m = diagram.measure(w.label, diagram.small(set.size), mut ruler)
+        let m = diagram.measure_even(w.label, diagram.small(set.size), mut ruler)
         let room: Option<diagram.Size> = if m.is_empty() { .None } else { .Some(.{ w: m.w + 12.0, h: m.h + 6.0 }) }
         labels.push(move m)
         g.edges.push(.{ from: w.from, to: w.to, label: room, span: w.span, start_gap: w.start.gap(), end_gap: w.end.gap(), from_border: w.from_border, to_border: w.to_border })
@@ -101,9 +101,15 @@ pub fn draw(mut c: diagram.Canvas, web: Web, set: diagram.Setting, mut ruler: pa
     for i in 0..web.wires.len() {
         c.wire(web.wires[i], placed.edges[i])
         if placed.edges[i].label is .Some(at) {
-            // A chip a shade off what is behind it, so that it reads as the line's tag.
-            let (wide, high) = (labels[i].w + 10.0, labels[i].h + 4.0)
-            if web.wires[i].from != web.wires[i].to { c.card(at.x - wide / 2.0, at.y - high / 2.0, wide, high, 4.0, .Some(.Faint { alpha: 0.05 }), .None) }
+            // A chip a shade off what is behind it, so that it reads as the line's tag. The colours
+            // behind it come first, to hide the line. A loop's label stands beside its line.
+            if web.wires[i].from != web.wires[i].to {
+                let r = diagram.Rect.around(at, labels[i].w + 10.0, labels[i].h + 4.0)
+                let coats: Vec<diagram.Ink> = [.Page]
+                for _ in 0..shared(web, web.wires[i]) { coats.push(.Cluster) }
+                coats.push(.Faint { alpha: 0.05 })
+                for ink in coats { c.card(r.x0, r.y0, r.w(), r.h(), 4.0, .Some(ink), .None) }
+            }
             c.words_at(labels[i], at.x, at.y, diagram.small(set.size), .Faint { alpha: 0.86 })
         }
     }
@@ -117,6 +123,23 @@ priv fn depth(web: Web, i: u64) -> u64 {
     while up is .Some(k) && n <= web.groups.len() {
         n += 1
         up = web.groups[k].parent
+    }
+    n
+}
+
+/// How many groups have both ends of `w` in them.
+priv fn shared(web: Web, w: Wire) -> u64 {
+    let n: u64 = 0
+    let a = web.nodes[w.from].home
+    for _ in 0..web.groups.len() {
+        let .Some(i) = a else { break }
+        let b = web.nodes[w.to].home
+        for _ in 0..web.groups.len() {
+            let .Some(j) = b else { break }
+            if i == j { n += 1 }
+            b = web.groups[j].parent
+        }
+        a = web.groups[i].parent
     }
     n
 }
@@ -138,9 +161,18 @@ pub fn diagram.Canvas.wire(mut c: diagram.Canvas, w: Wire, r: diagram.graph.Rout
     if w.line is .Hidden { return }
     let ink: diagram.Ink = if w.colour is .Some(rgba) { .Stroke { rgba } } else { .Muted }
     let pen = diagram.pen(ink, w.width ?? (if w.line is .Thick { 2.75 } else { 1.5 }))
-    let line = if w.line is .Dotted { diagram.Pen { dash: 3.0, gap: 3.0, ..pen } } else { pen }
-    for q in r.line {
-        if q.straight() { c.line(q.from, q.to, line) } else { c.curve(q.from, q.a, q.b, q.to, line) }
+    if w.line is .Dotted {
+        // As one path, so that its dashes run on from piece to piece.
+        let points: Vec<diagram.Pt> = []
+        for q in r.line {
+            let n: u64 = if q.straight() { 1 } else { q.steps() }
+            for i in 0..=n { points.push(q.at(i.to_f32() / n.to_f32())) }
+        }
+        c.path(points, false, .{ dash: 3.0, gap: 3.0, ..pen })
+    } else {
+        for q in r.line {
+            if q.straight() { c.line(q.from, q.to, pen) } else { c.curve(q.from, q.a, q.b, q.to, pen) }
+        }
     }
     c.head(w.end, r.end, r.end_way, pen)
     c.head(w.start, r.start, r.start_way, pen)

@@ -199,7 +199,8 @@ fn Mark.placed(m: Mark, k: f32, by: Pt) -> Mark {
     }
 }
 
-fn Pen.scaled(p: Pen, k: f32) -> Pen { Pen { width: p.width * k, dash: p.dash * k, gap: p.gap * k, ..p } }
+/// A line stays as thick as it was, so that a drawing scaled down doesn't grow faint.
+fn Pen.scaled(p: Pen, k: f32) -> Pen { Pen { dash: p.dash * k, gap: p.gap * k, ..p } }
 
 /// Which sides of the `n`th triangle of a fill (first to second point, second to third, third to
 /// first) the triangle before or after it shares: painted without their soft edge, a fan or a

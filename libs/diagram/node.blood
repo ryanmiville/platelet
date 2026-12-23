@@ -21,8 +21,6 @@ pub fn diagram.Canvas.node(mut c: diagram.Canvas, s: Shape, r: diagram.Rect, lab
     let (x0, y0, x1, y1) = (r.x0, r.y0, r.x1, r.y1)
     let mid = r.mid()
     let edge = diagram.pen(coat.edge, coat.width)
-    // Markers are drawn in the lines' colour.
-    let strong = diagram.pen(.Muted, 1.5)
     let at = mid
     match s {
         .Text => {}
@@ -55,9 +53,7 @@ pub fn diagram.Canvas.node(mut c: diagram.Canvas, s: Shape, r: diagram.Rect, lab
             c.arc_line(diagram.pt(mid.x, y1 - deep), half, deep, 0.0, 2, edge)
             // The open end is a shade off the side, so that the shape reads without a heavy rim.
             let top = diagram.pt(mid.x, y0 + deep)
-            c.fan(top, diagram.ellipse(top, half, deep), true, coat.fill)
-            c.fan(top, diagram.ellipse(top, half, deep), true, .Faint { alpha: 0.06 })
-            c.arc_line(top, half, deep, 0.0, 4, edge)
+            c.lid(top, half, deep, coat)
             at.y += deep / 2.0
             if s is .LinedCylinder {
                 c.arc_line(diagram.pt(mid.x, top.y + LINED), half, deep, 0.0, 2, edge)
@@ -71,9 +67,7 @@ pub fn diagram.Canvas.node(mut c: diagram.Canvas, s: Shape, r: diagram.Rect, lab
             c.line(diagram.pt(x0 + 8.0, y1), diagram.pt(x1 - 8.0, y1), edge)
             c.arc_line(diagram.pt(x0 + 8.0, mid.y), 8.0, half, 90.0, 2, edge)
             let end = diagram.pt(x1 - 8.0, mid.y)
-            c.fan(end, diagram.ellipse(end, 8.0, half), true, coat.fill)
-            c.fan(end, diagram.ellipse(end, 8.0, half), true, .Faint { alpha: 0.06 })
-            c.arc_line(end, 8.0, half, 0.0, 4, edge)
+            c.lid(end, 8.0, half, coat)
             at.x -= 4.0
         }
         .Note => {
@@ -123,6 +117,7 @@ priv fn diagram.Canvas.boxed(mut c: diagram.Canvas, s: Shape, r: diagram.Rect, c
     let (x0, y0, x1, y1) = (r.x0, r.y0, r.x1, r.y1)
     let (mid, at) = (r.mid(), r.mid())
     let edge = diagram.pen(coat.edge, coat.width)
+    // Markers are drawn in the lines' colour.
     let strong = diagram.pen(.Muted, 1.5)
     let radius: f32 = match s {
         .Rect => coat.radius
@@ -174,6 +169,14 @@ priv fn diagram.Canvas.boxed(mut c: diagram.Canvas, s: Shape, r: diagram.Rect, c
         _ => {}
     }
     at
+}
+
+/// A cylinder's open end. Its rim is as much off it as the border is off the page.
+priv fn diagram.Canvas.lid(mut c: diagram.Canvas, at: diagram.Pt, rx: f32, ry: f32, coat: Coat) {
+    let around = diagram.ellipse(at, rx, ry)
+    for ink in [coat.fill, diagram.Ink.Faint { alpha: 0.06 }] { c.fan(at, around, true, ink) }
+    c.arc_line(at, rx, ry, 0.0, 4, diagram.pen(coat.edge, coat.width))
+    if coat.edge is .Border { c.arc_line(at, rx, ry, 0.0, 4, .{ ink: .Faint { alpha: 0.12 }, width: coat.width, cut: true }) }
 }
 
 /// The copy `back` places behind the front one of a stack.

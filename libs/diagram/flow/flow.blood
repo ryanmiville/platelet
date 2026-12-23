@@ -267,7 +267,7 @@ pub fn draw(s: diagram.source.Source, set: diagram.Setting, mut ruler: page.Rule
     let web = diagram.wires.Web { way: f.way, wires: f.wires.clone(), node_gap: 28.0, rank_gap: 48.0, radius: RADIUS }
     let labels: Vec<diagram.Words> = []
     for n in f.nodes {
-        let m = diagram.measure(n.label, type, mut ruler)
+        let m = diagram.measure_even(n.label, type, mut ruler)
         let size = if n.shape is .Rect { diagram.Size { w: std.f32.max(m.w + 2.0 * PAD_X, LEAST_W), h: std.f32.max(m.h + 2.0 * PAD_Y, LEAST_H) } } else { n.shape.size(.{ w: m.w, h: m.h }) }
         web.nodes.push(.{ w: size.w, h: size.h, shape: n.shape, home: n.home })
         labels.push(move m)
