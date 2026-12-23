@@ -90,6 +90,19 @@ Notes, settings and the socket are in `~/Library/Application Support/platelet` o
 
 ## Install
 
+On an Apple Silicon Mac with macOS 13 or newer, with [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask ryanmiville/tap/platelet
+open -a Platelet
+```
+
+That puts `Platelet.app` in `/Applications` and `platelet` on your `PATH`. Later,
+`brew upgrade --cask platelet` updates it, and `brew uninstall --cask platelet` removes it and leaves
+your notes and settings where they are.
+
+### From source
+
 Needs [Blood](https://github.com/anomalyco/blood) 0.0.19 and Clang 16 or newer. The toolchain runs
 on macOS 15 or newer (Apple Silicon) and on x86-64 Linux.
 
@@ -112,9 +125,9 @@ app icons from [Platelet.icon](packaging/Platelet.icon). From a checkout:
 scripts/build-app.sh --install     # Platelet.app in /Applications, platelet on your PATH
 ```
 
-(Don't `cp` over an installed app: macOS then kills it at launch.) The app runs on macOS 13 and
-newer. Releases are manual: `scripts/release.sh`, on a Mac or as the Release workflow, publishes
-`platelet.zip` and the `platelet` cask. None is out yet.
+(Don't `cp` over an installed app: macOS then kills it at launch.) Releases are manual:
+`scripts/release.sh`, on a Mac or as the Release workflow, publishes `platelet.zip` and the
+`platelet` cask.
 
 ## Run
 
