@@ -1,0 +1,249 @@
+/// Draws what an agent's change needs beside its own rows: the old lines going, the mark on the new
+/// ones, whose they are, the agent's caret, and where to look when the change is out of sight.
+namespace editor
+
+/// How much of a block shows, for one that is part of a change on its way in.
+@derive(Copy)
+struct Lit { manner: Manner, in_change: bool, age: f32, h: f32, writing: f32, top: f32, room: f32 }
+
+/// How much of what is `h` tall at `y` from the block's top shows.
+fn Lit.at(l: Lit, y: f32, h: f32) -> f32 {
+    if !l.in_change { return 1.0 }
+    l.landed().light(l.manner, l.top + y, h)
+}
+
+/// How far across the page a row is written.
+fn Lit.across(l: Lit, y: f32, h: f32, w: f32) -> f32 {
+    if !l.in_change || !(l.manner is .Live) { return 1e9 }
+    let part = (l.landed().written() - l.top - y) / h
+    if part >= 1.0 { 1e9 } else { w * part }
+}
+
+priv fn Lit.landed(l: Lit) -> Landed {
+    Landed { from: 0, to: 0, by: "", was: "", was_text: "", was_rows: [], was_y: 0.0, was_h: 0.0, tweaks: [], lines: 0, age: l.age, h: l.h }
+}
+
+/// The change a row is part of.
+priv fn Editor.change_at(e: Editor, row: page.Row) -> Option<u64> {
+    for i in 0..e.landed.len() {
+        let l = e.landed[i]
+        if row.at.from >= l.from && (row.at.from < l.to || row.at.from == l.from && l.to > l.from) { return .Some(i) }
+    }
+    .None
+}
+
+fn Editor.lit(e: Editor, row: page.Row) -> Lit {
+    let .Some(i) = e.change_at(row) else { return Lit { manner: e.manner, in_change: false, age: 0.0, h: 0.0, writing: 0.0, top: 0.0, room: 1e9 } }
+    let l = e.landed[i]
+    let top = row.y - l.top - l.inset(e.manner)
+    let room: f32 = if e.manner is .Live { l.room - top } else { 1e9 }
+    Lit { manner: e.manner, in_change: !l.is_tweak() || e.manner is .Suggest, age: l.age, h: l.h, writing: l.writing(), top, room: if l.is_tweak() { 1e9 } else { room } }
+}
+
+/// The brush for a row: fainter, and cut short, while the row comes in.
+fn Brush.within(b: Brush, e: Editor, row: page.Row) -> Brush {
+    if e.landed.is_empty() { return b }
+    let lit = e.lit(row)
+    if !lit.in_change || !(row.holds is .Text(_)) { return b }
+    let w: f32 = row.x
+    if row.holds is .Text { runs } { for r in runs { w = std.f32.max(w, r.x + r.w) } }
+    Brush { fade: lit.at(0.0, row.h), upto: lit.across(0.0, row.h, w), ..b }
+}
+
+/// The old lines, on their way out, or struck through while the new ones are a proposal.
+fn Brush.ghost<Msg>(b: Brush, mut v: ui.View<Msg>, l: Landed, m: Manner) needs { page.Type } {
+    let fade = l.ghost(m)
+    if fade <= 0.0 { return }
+    let b = Brush { fade, ..b }
+    for row in l.was_rows {
+        let .Text { runs } = row.holds else { continue }
+        let y = l.top + row.y - l.was_y + row.rise
+        for r in runs {
+            b.run(mut v, l.was_text, r, y)
+            if m is .Suggest && l.age > 0.1 { b.fill(mut v, ui.Rect.new(r.x, y - r.font.size * 0.31, r.w, 1.0), b.p.secondary, 0.0) }
+        }
+    }
+}
+
+/// The mark on what is new: a wash behind whole lines, a pill behind words.
+fn Brush.marked<Msg>(b: Brush, mut v: ui.View<Msg>, e: Editor, l: Landed) needs { page.Type } {
+    let on = l.mark(e.manner)
+    if on <= 0.0 || l.from == l.to { return }
+    let inset = l.inset(e.manner)
+    if !l.is_tweak() || e.manner is .Suggest {
+        let h = if e.manner is .Live { std.f32.min(l.room, l.h) } else { l.room - inset }
+        b.fill(mut v, ui.Rect.new(-8.0, l.top + inset, e.sheet.page.w + 16.0, h), b.p.tint(b.p.flash, 0.1 * on), 6.0)
+        return
+    }
+    for i in 0..e.sheet.page.rows.len() {
+        let row = e.sheet.page.rows[i]
+        if row.at.from < l.from || row.at.from >= l.to || !(row.holds is .Text(_)) { continue }
+        for t in l.tweaks {
+            let r: vim.text.Range = .{ from: l.from + t.from, to: l.from + t.to }
+            if r.from < row.at.from || r.to > row.at.to { continue }
+            let .Some((x, w)) = e.part(i, r) else { continue }
+            let grown = 4.0 * (1.0 - ease(l.age / 0.4))
+            b.fill(mut v, ui.Rect.new(x - 3.0 - grown, row.y - grown / 2.0, w + 6.0 + 2.0 * grown, row.h + grown), b.p.tint(b.p.flash, 0.3 * on), 5.0)
+        }
+    }
+}
+
+/// Whose change it is: a name over its right end, the agent's caret while that writes, and the keys
+/// that answer a proposal.
+fn Brush.signed<Msg>(b: Brush, mut v: ui.View<Msg>, e: Editor, l: Landed) needs { page.Type } {
+    let on = l.mark(e.manner)
+    let w = e.sheet.page.w
+    let name = agent_name(l.by)
+    let faint = Brush { fade: on, ..b }
+    if e.manner is .Suggest {
+        let asked = e.asking() is .Some(i) && e.landed[i].from == l.from
+        // Under the change, so that it covers none of it.
+        let mid = l.top + l.room + 7.0
+        let words = "Keep"
+        let y = b.y + mid
+        if y < 10.0 || y > b.h - 10.0 || on <= 0.01 { return }
+        let wide = page.Type.width(name, look.CAPTION) + if asked { 24.0 + page.Type.width(words, look.CAPTION) + page.Type.width("Undo", look.CAPTION) + 78.0 } else { 20.0 }
+        let x = b.x + w - wide + 4.0
+        let _ = v.paint_rect(.{ at: ui.Rect.new(x, y - 13.0, wide, 26.0), fill: faint.faded(b.p.solid(b.p.raised)), radius: 8.0, border_w: 1.0, border_color: faint.faded(b.p.border) })
+        let at = x + 10.0
+        at += look.words(mut v, at, y, name, look.CAPTION, faint.faded(b.p.flash)) + 14.0
+        if !asked { return }
+        look.caps(mut v, ["⇥"], at, y, b.p)
+        at += look.caps_w(["⇥"]) + 5.0
+        at += look.words(mut v, at, y, words, look.CAPTION, faint.faded(b.p.secondary)) + 12.0
+        look.caps(mut v, ["⌫"], at, y, b.p)
+        at += look.caps_w(["⌫"]) + 5.0
+        let _ = look.words(mut v, at, y, "Undo", look.CAPTION, faint.faded(b.p.secondary))
+        return
+    }
+    if e.manner is .Live {
+        // Where the pen is.
+        let done = l.written()
+        let writing = l.age < 0.15 + l.writing() + 0.7
+        if !writing || l.h <= 0.0 { return }
+        let (x, y, h): (f32, f32, f32) = (0.0, l.top, 20.0)
+        for i in 0..e.sheet.page.rows.len() {
+            let row = e.sheet.page.rows[i]
+            if row.at.from < l.from || row.at.from >= l.to { continue }
+            if l.is_tweak() {
+                for t in l.tweaks {
+                    if e.part(i, .{ from: l.from + t.from, to: l.from + t.to }) is .Some((at, wide)) {
+                        x = at + wide
+                        y = row.y
+                        h = row.h
+                    }
+                }
+                continue
+            }
+            let from = row.y - l.top
+            if from > done { break }
+            match row.holds {
+                .Text { runs } => {
+                    // It ends on the last words, not on the blank line after them.
+                    if runs.is_empty() { continue }
+                    let end = row.x
+                    for r in runs { end = std.f32.max(end, r.x + r.w) }
+                    x = row.x + (end - row.x) * std.f32.min((done - from) / row.h, 1.0)
+                    y = row.y
+                    h = row.h
+                }
+                .Block { ix } => if e.sheet.drawn[ix] is .Table { table } {
+                    for r in table.rows {
+                        if from + r.y > done { break }
+                        x = w * std.f32.min((done - from - r.y) / r.h, 1.0)
+                        y = row.y + r.y + 5.0
+                        h = r.h - 10.0
+                    }
+                }
+            }
+        }
+        b.pen(mut v, x, y, h, name, w + 8.0, 1.0 - smooth((l.age - 0.15 - l.writing() - 0.3) / 0.4))
+        return
+    }
+    if on <= 0.01 || l.is_tweak() { return }
+    faint.write(mut v, name, w - page.Type.width(name, look.CAPTION), l.top - 6.0, 60.0, look.CAPTION, b.p.tint(b.p.flash, 0.9))
+}
+
+/// The agent's caret, its name on a flag over it.
+priv fn Brush.pen<Msg>(b: Brush, mut v: ui.View<Msg>, x: f32, y: f32, h: f32, name: str, edge: f32, fade: f32) needs { page.Type } {
+    let b = Brush { fade, ..b }
+    b.fill(mut v, ui.Rect.new(x, y + 1.0, 2.0, h - 2.0), b.p.flash, 0.0)
+    let wide = page.Type.width(name, look.CAPTION) + 10.0
+    let left = std.f32.min(x, edge - wide)
+    b.fill(mut v, ui.Rect.new(left, y - 15.0, wide, 16.0), b.p.flash, 4.0)
+    b.write(mut v, name, left + 5.0, y - 3.0, wide, look.CAPTION, ui.Color.from_rgb(0x1a1400, 1.0))
+}
+
+/// A dot in the margin where a change that waits will go.
+fn Editor.waiting<Msg>(e: Editor, b: Brush, mut v: ui.View<Msg>) {
+    for h in e.held {
+        let splices = try { notes.merge.merge(h.base, e.vim.engine.text, h.theirs)? } catch { _ => continue }
+        for s in splices {
+            let row = e.sheet.page.rows[e.sheet.page.row_of(s.at)]
+            b.fill(mut v, ui.Rect.new(-15.0, row.y + row.h / 2.0 - 3.0, 6.0, 6.0), b.p.flash, 3.0)
+        }
+    }
+}
+
+/// For a change above or below what shows, a pill at that edge.
+fn Editor.beyond<Msg>(e: Editor, b: Brush, mut v: ui.View<Msg>) needs { page.Type } {
+    let (up, down): (u64, u64) = (0, 0)
+    let (up_on, down_on): (f32, f32) = (0.0, 0.0)
+    let by = ""
+    for l in e.landed {
+        let on = l.mark(e.manner)
+        if b.y + l.top + l.room < 14.0 {
+            up += l.lines
+            up_on = std.f32.max(up_on, on)
+            by = l.by.clone()
+        } else if b.y + l.top > b.h - 24.0 {
+            down += l.lines
+            down_on = std.f32.max(down_on, on)
+            by = l.by.clone()
+        }
+    }
+    if up_on > 0.01 { pill(b, mut v, e.sheet.w, 18.0, "↑  ${agent_name(by)} changed $up line${if up == 1 { "" } else { "s" }} above", up_on) }
+    if down_on > 0.01 { pill(b, mut v, e.sheet.w, b.h - 18.0, "↓  ${agent_name(by)} changed $down line${if down == 1 { "" } else { "s" }} below", down_on) }
+}
+
+priv fn pill<Msg>(b: Brush, mut v: ui.View<Msg>, w: f32, mid: f32, label: str, on: f32) needs { page.Type } {
+    let b = Brush { fade: on, ..b }
+    let wide = page.Type.width(label, look.CAPTION) + 22.0
+    let x = look.snap((w - wide) / 2.0)
+    let _ = v.paint_rect(.{ at: ui.Rect.new(x, mid - 12.0, wide, 24.0), fill: b.faded(b.p.solid(b.p.raised)), radius: 12.0, border_w: 1.0, border_color: b.faded(b.p.border) })
+    let _ = look.words(mut v, x + 11.0, mid, label, look.CAPTION, b.faded(b.p.flash))
+}
+
+/// `claude`, as a name is written.
+fn agent_name(by: str) -> str {
+    if by == "claude" { "Claude" } else if by.is_empty() { "Another app" } else { by.clone() }
+}
+
+/// A guest's caret, and its name for a while after it moved.
+fn Editor.guest_caret<Msg>(e: Editor, b: Brush, g: Guest, mut v: ui.View<Msg>) needs { page.Type } {
+    let .Some(at) = g.caret else { return }
+    let i = e.sheet.page.row_of(at)
+    let row = e.sheet.page.rows[i]
+    let (x, y, h): (f32, f32, f32) = match row.holds {
+        .Text(_) => (e.sheet.page.place(e.vim.engine.text, i, at).0, row.y, row.h)
+        .Block { ix } => if e.sheet.drawn[ix] is .Table { table } {
+            // At the last cell's words.
+            let last = table.rows[table.rows.len() - 1]
+            let end: f32 = 0.0
+            for c in last.cells { for r in c.rows { if r.holds is .Text { runs } { for q in runs { end = std.f32.max(end, q.x + q.w) } } } }
+            let tall: f32 = 22.0
+            (end + 1.0, row.y + last.y + (last.h - tall) / 2.0, tall)
+        } else { (0.0, row.y, 22.0) }
+    }
+    // Once the room for what it wrote is open.
+    let on = smooth((g.still - 0.5) / 0.25)
+    let named = on * (1.0 - smooth((g.still - 0.5 - NAMED) / 0.4))
+    let line = Brush { fade: on * (1.0 - smooth((g.still - STAY + 0.6) / 0.6)), ..b }
+    line.fill(mut v, ui.Rect.new(x, y + 1.0, 2.0, h - 2.0), b.p.flash, 0.0)
+    let tag = Brush { fade: named, ..b }
+    let name = agent_name(g.by)
+    let wide = page.Type.width(name, look.CAPTION) + 10.0
+    let left = std.f32.min(x, e.sheet.page.w + 8.0 - wide)
+    tag.fill(mut v, ui.Rect.new(left, y - 15.0, wide, 16.0), b.p.flash, 4.0)
+    tag.write(mut v, name, left + 5.0, y - 3.0, wide, look.CAPTION, ui.Color.from_rgb(0x1a1400, 1.0))
+}

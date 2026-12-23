@@ -98,12 +98,14 @@ pub fn App.load() -> App needs { std.sys.Env, std.sys.Fs } {
     let prefs = notes.Prefs.load(base.data)
     let paths = base.with_folder(prefs.notes_folder)
     let frame = Frame.load(paths.data)
+    let e = editor.Editor.new()
+    e.manner = editor.Manner.named(std.sys.Env.var("RYMI_AGENT_UX") ?? "")
     App {
         store: notes.Store.open(paths.notes)
         journal: notes.Journal.open(paths.data)
         paths
         prefs
-        editor: editor.Editor.new()
+        editor: e
         shown: if std.os.target() is .MacOs { .Hidden } else { .Shown }
         opened_at: frame
         kept: frame

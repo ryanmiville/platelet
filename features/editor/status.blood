@@ -20,6 +20,11 @@ pub fn Editor.status<Msg>(e: Editor, p: look.Palette, counts: bool, mut v: ui.Vi
     x += look.badge(mut v, x, mid, mode_name(engine.mode), tint(engine.mode, p), p) + 10.0
     let pending = vim.notation(engine.pending)
     if !pending.is_empty() { x += look.words(mut v, x, mid, pending, look.MONO_SMALL, p.text) + 10.0 }
+    if !e.held.is_empty() {
+        let _ = v.paint_rect(.{ at: ui.Rect.new(x + 2.0, mid - 3.0, 6.0, 6.0), fill: p.flash, radius: 3.0 })
+        let _ = look.words(mut v, x + 14.0, mid, "${agent_name(e.held[0].by ?? "")} has ${if e.held.len() == 1 { "an edit" } else { "${e.held.len()} edits" }} for when you pause", look.BAR_TEXT, p.secondary)
+        return
+    }
     if !counts { return }
     let (line, column) = engine.line_col()
     x += look.words(mut v, x, mid, "${line + 1}:${column + 1}", look.MONO_SMALL, p.tertiary) + 10.0

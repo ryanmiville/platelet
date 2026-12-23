@@ -1,0 +1,433 @@
+/// How an agent's change comes into the open note. The text changes at once, as before; what moves is
+/// the picture of it: the page is laid out where it will end up (`Sheet.rest`), and drawn on its way
+/// there (`Sheet.page`), so what the person is looking at can stay where it is.
+///
+/// A prototype: `RYMI_AGENT_UX` picks a [[Manner]].
+namespace editor
+
+@derive(Copy, Eq, Show)
+pub enum Manner {
+    /// As it was: the change is there, at once.
+    Today
+    /// The line you are on stays put; the change fades in, already in its place.
+    Still
+    /// The page makes room, then the change fades in.
+    Room
+    /// The agent's own caret writes it.
+    Live
+    /// As `Room`, but not before you stop typing.
+    Pause
+    /// Shown as a proposal: ⇥ keeps it, ⌫ undoes it.
+    Suggest
+    /// After grim: the agent is someone in the note. Its caret stands where it last wrote, named for
+    /// two seconds (`anomalyco/grim` `native/crates/app/src/cursors.rs`), and the header shows it is
+    /// there. What it wrote isn't tinted.
+    Guest
+}
+
+/// An agent in the note: since when, and where its caret is.
+pub struct Guest {
+    pub by: str
+    came: Option<u64> = .None
+    pub here: f32 = 0.0
+    caret: Option<u64> = .None
+    moved: Option<u64> = .None
+    still: f32 = 0.0
+}
+
+/// Seconds a guest stays without doing anything, and its caret keeps its name (both grim's).
+const STAY: f32 = 30.0
+const NAMED: f32 = 2.0
+
+/// An agent read or changed this note.
+pub fn Editor.visited(mut e: Editor, by: str) {
+    if !(e.manner is .Guest) { return }
+    if e.guest is .Some(g) && g.by == by { return }
+    e.guest = .Some(Guest { by: by.clone() })
+}
+
+/// How much of a guest shows in the header.
+pub fn Guest.presence(g: Guest) -> f32 { smooth(g.here / 0.4) * (1.0 - smooth((g.still - STAY + 0.6) / 0.6)) }
+pub fn Guest.name(g: Guest) -> str { agent_name(g.by) }
+
+pub fn Manner.named(name: str) -> Manner {
+    match name {
+        "still" => .Still
+        "room" => .Room
+        "live" => .Live
+        "pause" => .Pause
+        "suggest" => .Suggest
+        "guest" => .Guest
+        _ => .Today
+    }
+}
+
+/// One run of lines an agent changed, on its way in.
+pub struct Landed {
+    /// The lines now, the last one's newline too. None when all of them were deleted.
+    from: u64
+    to: u64
+    by: str
+    /// The lines as they were: their text, and the rows that showed it.
+    was: str
+    was_text: str
+    was_rows: Vec<page.Row>
+    was_y: f32
+    was_h: f32
+    /// The same lines with other words: what is new in each, from `from`.
+    tweaks: Vec<notes.Span>
+    lines: u64
+    start: Option<u64> = .None
+    age: f32 = 0.0
+    /// When a proposal was kept.
+    kept: Option<f32> = .None
+    /// Where it is on the page at rest, and as drawn now.
+    y0: f32 = 0.0
+    h: f32 = 0.0
+    top: f32 = 0.0
+    room: f32 = 0.0
+}
+
+/// A change waiting for a pause in the typing: what the agent saw, and what it made of it.
+pub struct Held { base: str, theirs: str, by: Option<str> }
+
+/// The part of the screen to hold still.
+struct Anchor { at: u64, y: f32 }
+
+/// How long a change stays marked, in seconds, and the fade at the end of it.
+const MARKED: f32 = 4.0
+const UNMARK: f32 = 1.4
+/// Seconds without a key that make a pause.
+const PAUSE: f32 = 1.2
+
+fn ease(t: f32) -> f32 {
+    let t = std.f32.max(0.0, std.f32.min(t, 1.0))
+    let u = 1.0 - t
+    1.0 - u * u * u
+}
+fn smooth(t: f32) -> f32 {
+    let t = std.f32.max(0.0, std.f32.min(t, 1.0))
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn Landed.is_tweak(l: Landed) -> bool { !l.tweaks.is_empty() }
+
+/// Seconds the agent's caret takes to write it.
+fn Landed.writing(l: Landed) -> f32 { std.f32.max(0.9, std.f32.min(l.h / 85.0, 3.6)) }
+
+/// How far down the caret has written.
+fn Landed.written(l: Landed) -> f32 { l.h * std.f32.max(0.0, std.f32.min((l.age - 0.15) / l.writing(), 1.0)) }
+
+/// How much room it has on the page now.
+fn Landed.room_now(l: Landed, m: Manner) -> f32 {
+    if m is .Suggest {
+        let closed = if l.kept is .Some(k) { ease((l.age - k) / 0.3) } else { 0.0 }
+        return look.snap(l.was_h * (1.0 - closed) + l.h * ease(l.age / 0.4))
+    }
+    if l.is_tweak() { return l.h }
+    match m {
+        .Live => look.snap(std.f32.min(l.h, std.f32.max(if l.written() > 0.0 { l.written() + 24.0 * smooth(l.age / 0.3) } else { 0.0 }, std.f32.min(l.was_h, l.h))))
+        .Today | .Still => l.h
+        _ => look.snap(l.was_h + (l.h - l.was_h) * ease((l.age - 0.06) / 0.5))
+    }
+}
+
+/// How far its own lines are from its top: under the old ones, while it is a proposal.
+fn Landed.inset(l: Landed, m: Manner) -> f32 { if m is .Suggest { std.f32.max(0.0, l.room - l.h * ease(l.age / 0.4)) } else { 0.0 } }
+
+/// How much of a row of it shows, `y` from its top.
+fn Landed.light(l: Landed, m: Manner, y: f32, h: f32) -> f32 {
+    if l.is_tweak() && !(m is .Suggest) { return 1.0 }
+    let part = if l.h > 0.0 { y / l.h } else { 0.0 }
+    match m {
+        .Today => 1.0
+        .Still => smooth(l.age / 0.7)
+        .Live => if h <= 0.0 { 1.0 } else { smooth((l.written() - y) / std.f32.min(h, 12.0)) }
+        .Suggest => smooth((l.age - 0.15 - 0.15 * part) / 0.3)
+        _ => smooth((l.age - 0.26 - 0.32 * part) / 0.38)
+    }
+}
+
+/// How much of the old lines still shows.
+fn Landed.ghost(l: Landed, m: Manner) -> f32 {
+    match m {
+        .Suggest => if l.kept is .Some(k) { 0.55 * (1.0 - smooth((l.age - k) / 0.18)) } else { 0.55 + 0.45 * (1.0 - smooth(l.age / 0.4)) }
+        .Room | .Pause | .Live | .Guest => if l.is_tweak() { 0.0 } else { 1.0 - smooth(l.age / 0.2) }
+        _ => 0.0
+    }
+}
+
+/// How strongly it is marked as new.
+fn Landed.mark(l: Landed, m: Manner) -> f32 {
+    if m is .Suggest {
+        return if l.kept is .Some(k) { 1.0 - smooth((l.age - k) / 0.5) } else { smooth(l.age / 0.3) }
+    }
+    if m is .Guest { return 0.0 }
+    let on = if m is .Live { l.writing() } else { 0.0 }
+    smooth(l.age / 0.4) * (1.0 - smooth((l.age - on - MARKED + UNMARK) / UNMARK))
+}
+
+fn Landed.is_over(l: Landed, m: Manner) -> bool {
+    if m is .Suggest { return if l.kept is .Some(k) { l.age > k + 0.6 } else { false } }
+    if m is .Guest { return l.age > 1.2 }
+    l.age > MARKED + if m is .Live { l.writing() } else { 0.0 }
+}
+
+/// Where each line starts, and the text's end.
+priv fn starts(text: str) -> Vec<u64> {
+    let out: Vec<u64> = [0]
+    for i in 0..text.len() { if text.byte(i) == '\n' { out.push(i + 1) } }
+    out.push(text.len())
+    out
+}
+
+/// The runs of lines that differ between the page drawn before (of `was`) and the text now.
+fn landed_of(was: str, rows: [page.Row], tall: f32, now: str, by: str) -> Vec<Landed> {
+    let (a, b) = (starts(was), starts(now))
+    let edits = diff.diff_lines("$was\n", "$now\n")
+    let out: Vec<Landed> = []
+    let i: u64 = 0
+    while i < edits.len() {
+        if edits[i].op is .Equal {
+            i += 1
+            continue
+        }
+        let (a0, b0) = (edits[i].a_start, edits[i].b_start)
+        let (a1, b1) = (a0, b0)
+        while i < edits.len() && !(edits[i].op is .Equal) {
+            if edits[i].op is .Delete { a1 += edits[i].a_len } else { b1 += edits[i].b_len }
+            i += 1
+        }
+        let tweaks: Vec<notes.Span> = []
+        if a1 - a0 == b1 - b0 {
+            for k in 0..a1 - a0 {
+                let (x, y) = (line_at(was, a, a0 + k), line_at(now, b, b0 + k))
+                if x == y { continue }
+                let at = b[b0 + k] - b[b0]
+                let (p, s) = shared(x, y)
+                // A line with little left of the old one is a new line.
+                if 2 * (p + s) < y.len() {
+                    tweaks.clear()
+                    break
+                }
+                tweaks.push(.{ from: at + p, to: at + y.len() - s })
+            }
+        }
+        let shown: Vec<page.Row> = []
+        let end = tall
+        for r in rows {
+            if r.line >= a0 && r.line < a1 { shown.push(r.clone()) }
+            if r.line >= a1 {
+                end = r.y
+                break
+            }
+        }
+        let top = if shown.is_empty() { end } else { shown[0].y }
+        out.push(Landed {
+            from: b[b0], to: b[b1], by: by.clone()
+            was: was[a[a0]..a[a1]].clone(), was_text: was.clone(), was_rows: shown, was_y: top, was_h: end - top
+            tweaks, lines: std.num.max(b1 - b0, a1 - a0)
+        })
+    }
+    out
+}
+
+priv fn line_at(text: str, starts: [u64], i: u64) -> str {
+    let end = starts[i + 1]
+    text[starts[i]..if end > starts[i] && text.byte(end - 1) == '\n' { end - 1 } else { end }].clone()
+}
+
+/// How many bytes two lines share at their start and at their end, on whole words.
+priv fn shared(a: str, b: str) -> (u64, u64) {
+    let most = std.num.min(a.len(), b.len())
+    let p: u64 = 0
+    while p < most && a.byte(p) == b.byte(p) { p += 1 }
+    while p > 0 && !(p == b.len() || a.byte(p - 1) == ' ') { p -= 1 }
+    let s: u64 = 0
+    while s < most - p && a.byte(a.len() - 1 - s) == b.byte(b.len() - 1 - s) { s += 1 }
+    while s > 0 && b.byte(b.len() - s) != ' ' { s -= 1 }
+    (p, s)
+}
+
+/// Where a place in the text lands once the text goes from `a` to `b`.
+fn carried(pos: u64, a: str, b: str) -> u64 {
+    let most = std.num.min(a.len(), b.len())
+    let p: u64 = 0
+    while p < most && a.byte(p) == b.byte(p) { p += 1 }
+    if pos <= p { return pos }
+    let s: u64 = 0
+    while s < most - p && a.byte(a.len() - 1 - s) == b.byte(b.len() - 1 - s) { s += 1 }
+    if pos >= a.len() - s { pos + b.len() - a.len() } else { p }
+}
+
+/// Keeps every change on its own lines as the text goes on changing.
+fn Editor.follow_landed(mut e: Editor, a: str, b: str) {
+    if e.guest is .Some(g) && g.caret is .Some(at) {
+        let g = g.clone()
+        g.caret = .Some(carried(at, a, b))
+        e.guest = .Some(g)
+    }
+    for l in mut e.landed {
+        l.from = carried(l.from, a, b)
+        l.to = carried(l.to, a, b)
+    }
+}
+
+/// Puts the page's rows where they are drawn now: each change takes the room it has so far, and what
+/// is after it moves by as much.
+fn Editor.arrange(mut e: Editor) {
+    let rest = e.sheet.rest
+    let shown = rest.clone()
+    for l in mut e.landed {
+        let (y0, y1): (f32, f32) = (rest.h, rest.h)
+        let begun = false
+        for r in rest.rows {
+            if !begun && r.at.from >= l.from {
+                y0 = r.y
+                begun = true
+            }
+            if r.at.from >= l.to && !(l.to > l.from && r.at.from == l.from) {
+                y1 = r.y
+                break
+            }
+        }
+        l.y0 = y0
+        l.h = std.f32.max(y1 - y0, 0.0)
+    }
+    let shift: f32 = 0.0
+    let moves: Vec<(f32, f32)> = []
+    for l in mut e.landed {
+        l.room = l.room_now(e.manner)
+        l.top = l.y0 + shift
+        let inset = l.inset(e.manner)
+        if inset > 0.0 { moves.push((l.y0, shift + inset)) }
+        shift += l.room - l.h
+        moves.push((l.y0 + l.h, shift))
+    }
+    if !moves.is_empty() {
+        for r in mut shown.rows { r.y += moved_by(moves, r.y) }
+        for c in mut shown.code { c.y += moved_by(moves, c.y) }
+        for q in mut shown.quotes { q.y += moved_by(moves, q.y) }
+        shown.h += shift
+    }
+    e.sheet.page = shown
+}
+
+priv fn moved_by(moves: [(f32, f32)], y: f32) -> f32 {
+    let by: f32 = 0.0
+    for m in moves { if y >= m.0 - 0.01 { by = m.1 } }
+    by
+}
+
+/// What to hold still: the cursor's line, or, with that out of sight, the first line in sight.
+fn Editor.anchor(e: Editor) -> Option<Anchor> {
+    let rows = e.sheet.page.rows
+    if rows.is_empty() { return .None }
+    let top = e.sheet.scroll - look.PAGE_TOP
+    let c = rows[e.sheet.page.row_of(e.vim.engine.cursor)]
+    if c.y + c.h > top && c.y < top + e.sheet.h { return .Some(Anchor { at: e.vim.engine.cursor, y: c.y - e.sheet.scroll }) }
+    let r = rows[e.sheet.page.row_at(top + look.EDGE)]
+    .Some(Anchor { at: r.at.from, y: r.y - e.sheet.scroll })
+}
+
+/// Scrolls so that the anchor is where it was, past the text's end if it takes that.
+fn Editor.hold(mut e: Editor, a: Anchor) {
+    if e.sheet.page.rows.is_empty() { return }
+    let want = std.f32.max(0.0, e.sheet.page.rows[e.sheet.page.row_of(a.at)].y - a.y)
+    if want > e.sheet.tall() - e.sheet.h { e.sheet.slack = want }
+    e.sheet.scroll = want
+}
+
+/// An agent's change, just applied: `before` is the text it was made to, `at` what to hold still.
+fn Editor.land(mut e: Editor, before: str, rows: [page.Row], tall: f32, at: Option<Anchor>, by: str) needs { page.Type } {
+    let now = e.vim.engine.text.clone()
+    e.lay()
+    e.visited(by)
+    for l in move landed_of(before, rows, tall, now, by) {
+        if e.guest is .Some(g) {
+            let g = g.clone()
+            // Its caret goes to the end of the last thing it wrote.
+            let end = if l.is_tweak() { l.from + l.tweaks[l.tweaks.len() - 1].to } else { l.to }
+            while end > l.from && (now.byte(end - 1) == '\n' || now.byte(end - 1) == ' ') { end -= 1 }
+            g.caret = .Some(end)
+            g.moved = .None
+            g.still = 0.0
+            e.guest = .Some(g)
+        }
+        e.landed.push(move l)
+    }
+    e.landed.sort_by({ a, b => a.from.cmp(b.from) })
+    e.arrange()
+    if at is .Some(a) { e.hold(Anchor { at: if a.at == e.cursor_before { e.vim.engine.cursor } else { carried(a.at, before, now) }, y: a.y }) }
+    e.sheet.seen = e.vim.engine.cursor
+}
+
+/// Whether a frame would move something on.
+pub fn Editor.is_moving(e: Editor) -> bool {
+    if !e.held.is_empty() || e.guest.is_some() { return true }
+    for l in e.landed {
+        if e.manner is .Suggest && l.kept.is_none() && l.age > 1.0 { continue }
+        return true
+    }
+    false
+}
+
+/// A frame at `now`: every change comes in a little further, around what is held still. A change
+/// that waited for a pause comes out when there is one.
+fn Editor.move_on(mut e: Editor, now: u64) -> Vec<Effect> needs { page.Type, vim.Clipboard } {
+    let fx: Vec<Effect> = []
+    if !e.held.is_empty() && secs(e.last_key, now) > PAUSE {
+        for h in move std.mem.replace(mut e.held, []) {
+            let splices = try { notes.merge.merge(h.base, e.vim.engine.text, h.theirs)? } catch { _ => continue }
+            e.releasing = true
+            for f in e.edit(.Outside { splices, by: h.by.clone() }) { fx.push(f.clone()) }
+            e.releasing = false
+        }
+    }
+    if e.guest is .Some(g) {
+        let g = g.clone()
+        if g.came.is_none() { g.came = .Some(now) }
+        if g.moved.is_none() { g.moved = .Some(now) }
+        g.here = secs(g.came ?? now, now)
+        g.still = secs(g.moved ?? now, now)
+        e.guest = if g.still > STAY { .None } else { .Some(g) }
+    }
+    if e.landed.is_empty() { return fx }
+    let a = e.anchor()
+    let left: Vec<Landed> = []
+    for l in move std.mem.replace(mut e.landed, []) {
+        let l = l
+        if l.start is .Some(s) { l.age = secs(s, now) } else { l.start = .Some(now) }
+        if !l.is_over(e.manner) { left.push(move l) }
+    }
+    e.landed = left
+    e.arrange()
+    if a is .Some(a) { e.hold(a) }
+    fx
+}
+
+priv fn secs(from: u64, to: u64) -> f32 { (to - std.num.min(from, to)).to_f32() / 1e9 }
+
+/// The proposal the keys are for: the first not yet answered.
+fn Editor.asking(e: Editor) -> Option<u64> {
+    if !(e.manner is .Suggest) { return .None }
+    for i in 0..e.landed.len() { if e.landed[i].kept.is_none() { return .Some(i) } }
+    .None
+}
+
+/// Answers a proposal: keeps it, or puts the old lines back.
+fn Editor.answer_proposal(mut e: Editor, i: u64, keep: bool) needs { page.Type } {
+    if keep {
+        e.landed[i].kept = .Some(e.landed[i].age)
+        return
+    }
+    let a = e.anchor()
+    let (from, to, was) = (e.landed[i].from, e.landed[i].to, e.landed[i].was.clone())
+    let before = e.vim.engine.text.clone()
+    let _ = try e.landed.swap_remove(i)
+    e.landed.sort_by({ a, b => a.from.cmp(b.from) })
+    let at_cursor = e.vim.engine.cursor
+    e.vim.apply_outside([vim.Edit { at: from, del: to - from, ins: was }])
+    e.lay()
+    if a is .Some(a) { e.hold(Anchor { at: if a.at == at_cursor { e.vim.engine.cursor } else { carried(a.at, before, e.vim.engine.text) }, y: a.y }) }
+}

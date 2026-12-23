@@ -90,6 +90,7 @@ pub fn App.exec(mut a: App, c: control.Command, by: Option<str>) -> control.Repl
         live: control.Live { id: open, text: a.editor.vim.engine.text.clone() }
         by: by.clone()
     }
+    if by is .Some(who) { a.editor.visited(who) }
     let reply = control.answer(mut cx, c) ?? .Error { code: .Invalid, message: "not a notes command" }
     for change in cx.live.changes { a.send(.Outside { splices: change.splices.clone(), by: change.by.clone() }) }
     a.keep(cx.prefs)

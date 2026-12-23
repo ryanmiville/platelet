@@ -4,7 +4,11 @@
 namespace editor
 
 pub struct Sheet {
+    /// The page as drawn, and at rest: they differ while an agent's change comes in.
     pub page: page.Page = page.Page {}
+    pub rest: page.Page = page.Page {}
+    /// How far past its end the page may stay scrolled, so that a line can hold still.
+    slack: f32 = 0.0
     pub live: notes.live.Live = notes.live.Live {}
     /// The colours of its code.
     inks: Vec<page.Inked> = []
@@ -37,7 +41,7 @@ pub fn Sheet.text_w(s: Sheet) -> f32 { std.f32.max(s.w - 2.0 * look.PAGE - s.gut
 /// Everything there is to scroll through.
 pub fn Sheet.tall(s: Sheet) -> f32 { look.PAGE_TOP + s.page.h + look.EDGE }
 
-pub fn Sheet.furthest(s: Sheet) -> f32 { std.f32.max(s.tall() - s.h, 0.0) }
+pub fn Sheet.furthest(s: Sheet) -> f32 { std.f32.max(s.tall() - s.h, s.slack) }
 
 pub fn Sheet.clamped(s: Sheet, scroll: f32) -> f32 { std.f32.max(0.0, std.f32.min(scroll, s.furthest())) }
 
@@ -48,11 +52,11 @@ const GUTTER: f32 = 52.0
 pub fn Editor.lay(mut e: Editor) needs { page.Type } {
     let v = e.vim.engine
     let line = v.line_col().0
-    e.sheet.gutter = if e.authors.is_empty() { 0.0 } else { GUTTER }
+    e.sheet.gutter = if e.authors.is_empty() || !(e.manner is .Today) { 0.0 } else { GUTTER }
     let w = e.sheet.text_w()
     let m = e.sheet.made
     if m.fresh && m.line == line && m.w == w && m.size == e.sheet.size && m.text == v.text { return }
-    let old = move std.mem.replace(mut e.sheet.page, page.Page {})
+    let old = move std.mem.replace(mut e.sheet.rest, page.Page {})
     let was = page.Was { text: m.text.clone(), live: move std.mem.replace(mut e.sheet.live, notes.live.Live {}), inks: move std.mem.replace(mut e.sheet.inks, []) }
     e.sheet.live = notes.live.of(v.text, .Some(line))
     e.sheet.make_blocks(v.text, w)
@@ -60,10 +64,12 @@ pub fn Editor.lay(mut e: Editor) needs { page.Type } {
     let set: page.Setting = .{ size: e.sheet.size, w }
     // Rows are kept only under the setting and the fonts they were measured with.
     let alike = m.w == w && m.size == e.sheet.size
-    e.sheet.page = if alike { page.lay_again(move old, was, v.text, e.sheet.live, e.sheet.inks, e.sheet.heights(), set, mut e.sheet.ruler) } else {
+    if m.text != v.text { e.follow_landed(m.text, v.text) }
+    e.sheet.rest = if alike { page.lay_again(move old, was, v.text, e.sheet.live, e.sheet.inks, e.sheet.heights(), set, mut e.sheet.ruler) } else {
         page.lay(v.text, e.sheet.live, e.sheet.inks, e.sheet.heights(), set, mut e.sheet.ruler)
     }
     e.sheet.made = Made { text: v.text.clone(), line, w, size: e.sheet.size, fresh: true }
+    e.arrange()
 }
 
 /// The byte drawn at a point of the page's room.

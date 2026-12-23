@@ -102,7 +102,7 @@ priv fn shell(a: App, mut sh: ui.app.Shell<Win, Msg>) {
     for fd in a.sockets { sh.fd(fd, .Socket) }
     // A command that stops halfway is given up on in time.
     if a.reading { sh.every("command", std.time.millis(100), .Socket) }
-    if a.editor.flash.is_due(a.editor.vim.engine.yanked) { sh.every("flash", std.time.millis(FRAME_MS), .Tick) }
+    if a.editor.flash.is_due(a.editor.vim.engine.yanked) || a.editor.is_moving() { sh.every("flash", std.time.millis(FRAME_MS), .Tick) }
     if a.is_typing() { sh.at("blink", a.blink.due(), .Blink { now: a.blink.due() }) }
     if a.tip.due() is .Some(at) { sh.at("tip", at, .Tip { win: a.tip_in, ev: .Due { now: at } }) }
 }

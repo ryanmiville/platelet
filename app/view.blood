@@ -79,6 +79,14 @@ priv fn App.header(a: App, p: look.Palette, over: bool, mut v: ui.View<Msg>) nee
             let short = look.cut(title, a.window.w - 2.0 * (SIDE + 6.0), look.TITLE)
             let x = (a.window.w - page.Type.width(short, look.TITLE)) / 2.0
             let _ = look.words(mut v, x, look.HEADER / 2.0, short, look.TITLE, if over { p.secondary } else { p.tertiary })
+            // Who else is in the note, beside its title, in room that pushes nothing.
+            if a.editor.guest is .Some(g) {
+                let (on, name) = (g.presence(), g.name())
+                let at = x + page.Type.width(short, look.TITLE) + 9.0
+                let first = name[0..name.floor_char_boundary(1)].clone()
+                let _ = v.paint_rect(.{ at: ui.Rect.new(at, look.HEADER / 2.0 - 8.0, 16.0, 16.0), fill: p.flash.with_alpha(on), radius: 8.0 })
+                let _ = look.words(mut v, at + (16.0 - page.Type.width(first, look.CAPTION)) / 2.0, look.HEADER / 2.0, first, look.CAPTION, ui.Color.from_rgb(0x1a1400, on))
+            }
         }
         if over {
             v.row("sides", ui.Box { w: .Fill, h: .Fill, align: .Center, pad: ui.Insets { left: 12.0, top: 0.0, right: 6.0, bottom: 0.0 } }) { mut v =>
