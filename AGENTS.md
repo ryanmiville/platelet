@@ -1,11 +1,11 @@
-# rymi, in Blood (branch `rymi-blood`)
+# rymi, in Blood
 
 rymi is quick Markdown notes in a floating window you toggle with a hotkey: the notes half of
 [Rycast](https://github.com/ryanmiville/rycast) (a Raycast alternative), a separate app that looks
 and behaves like part of the same family. Notes are edited with Vim motions in a live preview
 (rendered Markdown, the cursor's line as source, like Obsidian).
 
-This branch is the app written in [Blood](https://github.com/anomalyco/blood). The Rust app on `main`
+It is written in [Blood](https://github.com/anomalyco/blood). The Rust app it came from (`git show 0bb9126`)
 is the reference: **a person should notice no difference**, unless something is better or faster. Read
 its code when a behaviour is in doubt, and cite the file where ours follows it for a reason that isn't
 plain. Both install side by side, so nothing here may touch what is the Rust app's (its name, data
