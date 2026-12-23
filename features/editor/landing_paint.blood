@@ -68,6 +68,16 @@ fn Brush.ghost<Msg>(b: Brush, mut v: ui.View<Msg>, l: Landed, m: Manner) needs {
 /// How strong the tint is where everything has the same.
 const ONE_TINT: f32 = 0.3
 
+/// How tall its lines are down to the last with words on it, and a little more.
+priv fn Landed.filled(l: Landed, e: Editor) -> f32 {
+    let end: f32 = 0.0
+    for row in e.sheet.page.rows {
+        if row.at.from < l.from || row.at.from >= l.to || row.at.to == row.at.from { continue }
+        end = row.y + row.h - l.top
+    }
+    end + 4.0
+}
+
 /// The mark on what is new: a wash behind whole lines, a pill behind words.
 fn Brush.marked<Msg>(b: Brush, mut v: ui.View<Msg>, e: Editor, l: Landed) needs { page.Type } {
     let on = l.mark(e.manner)
@@ -79,6 +89,7 @@ fn Brush.marked<Msg>(b: Brush, mut v: ui.View<Msg>, e: Editor, l: Landed) needs 
     let inset = l.inset(e.manner)
     if !l.is_tweak() || e.manner is .Suggest {
         let h = if e.manner is .Live { std.f32.min(l.room, l.h) } else { l.room - inset }
+        if e.manner is .Fit { h = std.f32.min(h, l.filled(e)) }
         b.fill(mut v, ui.Rect.new(-8.0, l.top + inset, e.sheet.page.w + 16.0, h), b.p.tint(b.p.flash, 0.1 * on), 6.0)
         return
     }
@@ -89,7 +100,7 @@ fn Brush.marked<Msg>(b: Brush, mut v: ui.View<Msg>, e: Editor, l: Landed) needs 
             let r: vim.text.Range = .{ from: l.from + t.from, to: l.from + t.to }
             if r.from < row.at.from || r.to > row.at.to { continue }
             let .Some((x, w)) = e.part(i, r) else { continue }
-            if e.manner is .Tint {
+            if e.manner is .Tint | .Fit {
                 b.highlight(mut v, x, w, row.y, row.h, on)
                 continue
             }
@@ -271,7 +282,7 @@ fn Editor.guest_caret<Msg>(e: Editor, b: Brush, g: Guest, mut v: ui.View<Msg>) n
         if n > 1 || g.stops[0].due == 0.0 { on = 1.0 }
     }
     let last = g.stops[g.stops.len() - 1].due
-    let named = on * if e.manner is .Tint { 1.0 - smooth((g.still - MARKED + UNMARK) / UNMARK) } else { 1.0 - smooth((g.still - last - NAMED) / 0.4) }
+    let named = on * if e.manner is .Tint | .Fit { 1.0 - smooth((g.still - MARKED + UNMARK) / UNMARK) } else { 1.0 - smooth((g.still - last - NAMED) / 0.4) }
     let line = Brush { fade: on * (1.0 - smooth((g.still - STAY + 0.6) / 0.6)), ..b }
     line.fill(mut v, ui.Rect.new(x, y + 1.0, 2.0, h - 2.0), b.p.flash, 0.0)
     let tag = Brush { fade: named, ..b }

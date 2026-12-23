@@ -26,12 +26,14 @@ pub enum Manner {
     /// As `Guest`, with one tint behind everything it changed, a digit as a table, that fades with
     /// the name.
     Tint
+    /// As `Tint`, but whole new lines get one block, and only a change within a line its words.
+    Fit
     /// As `Guest`, its caret going to each change in turn; a change shows as the caret gets to it.
     Rounds
 }
 
 /// Whether the agent has a caret and a badge.
-fn Manner.has_guest(m: Manner) -> bool { m is .Guest | .Tint | .Rounds }
+fn Manner.has_guest(m: Manner) -> bool { m is .Guest | .Tint | .Fit | .Rounds }
 
 /// A place a guest's caret goes, and when it is there, in seconds from the change.
 @derive(Copy)
@@ -75,6 +77,7 @@ pub fn Manner.named(name: str) -> Manner {
         "suggest" => .Suggest
         "guest" => .Guest
         "tint" => .Tint
+        "fit" => .Fit
         "rounds" => .Rounds
         _ => .Today
     }
@@ -172,7 +175,7 @@ fn Landed.light(l: Landed, m: Manner, y: f32, h: f32) -> f32 {
 fn Landed.ghost(l: Landed, m: Manner) -> f32 {
     match m {
         .Suggest => if l.kept is .Some(k) { 0.55 * (1.0 - smooth((l.age - k) / 0.18)) } else { 0.55 + 0.45 * (1.0 - smooth(l.age / 0.4)) }
-        .Room | .Pause | .Live | .Guest | .Tint | .Rounds => if l.is_tweak() { 0.0 } else { 1.0 - smooth(l.age / 0.2) }
+        .Room | .Pause | .Live | .Guest | .Tint | .Fit | .Rounds => if l.is_tweak() { 0.0 } else { 1.0 - smooth(l.age / 0.2) }
         _ => 0.0
     }
 }
