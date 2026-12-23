@@ -117,3 +117,44 @@ priv fn App.show_settings_here(mut a: App, page: settings.Page) needs { Ground }
     a.settings_here = true
     a.send_settings(.Open { page: .Some(page) })
 }
+
+/// A timed headless scene (demo/wishlist.py). Keep one editor, including its undo
+/// history, and let the take supply frame times instead of the desktop's timers.
+@derive(std.Json)
+priv struct Cue {
+    ms: u64
+    action: str
+    text: str
+}
+
+fn App.replay(mut a: App, mut r: ui.app.Runner<Win, Msg>, prefix: str) -> u8 needs { Ground, ui.WindowHost } {
+    let home = std.sys.Env.var_non_empty(notes.HOME_ENV) ?? return 1
+    let script = std.sys.Fs.read_text(std.path.join(home, "replay.json")) ?? return 1
+    let cues = std.json.decode<Vec<Cue>>(script) ?? return 1
+    let start = std.sys.Clock.now()
+    for i in 0..cues.len() {
+        let c = cues[i]
+        let now = start + c.ms * 1_000_000
+        match c.action {
+            "keys" => a.type_keys(c.text)
+            "task" => a.send(.Activate)
+            "search" => a.open_switcher(c.text)
+            "submit" => a.send_switcher(.Submit)
+            "read" => a.send(.Read { by: c.text.clone(), now })
+            "edit" => {
+                let splices = notes.merge.diff(a.editor.vim.engine.text, c.text)
+                a.send(.Outside { splices, by: .Some("Claude"), now })
+            }
+            "frame" => {}
+            _ => return 1
+        }
+        a.send(.Frame { now })
+        r.invalidate_all()
+        let wall = notes.wall_ms()
+        let _ = r.next(mut a, shell, { w, a, v => view(w, a, wall, mut v) }) { _, move _msg, _ => {} }
+        let ok = false
+        let _ = r.with_window(.Notes) { sh => ok = sh.screenshot("$prefix$i.png") }
+        if !ok { return 1 }
+    }
+    0
+}

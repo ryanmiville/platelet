@@ -241,10 +241,11 @@ priv fn snap(l: Launch) -> u8 needs { std.sys.Host, std.Log, ui.WindowHost } {
     let host = r.window_handle(.Notes)
     provide { page.Type.Window(host), vim.Clipboard.Window(host), Desk.Headless(std.path.join(a.paths.data, "opened.txt")) } {
         a.start(dir)
-        a.scene(l.scene)
+        if l.scene != "replay" { a.scene(l.scene) }
         if !l.keys.is_empty() { a.type_keys(l.keys) }
         a.resized(r.window(.Notes) ?? ui.WindowInfo { w: look.WINDOW_W, h: look.WINDOW_H })
         if l.focused { a.window.focused = true }
+        if l.scene == "replay" { return a.replay(mut r, l.snap ?? "") }
         for path in move std.mem.replace(mut a.pictures.jobs, []) { let _ = r.with_window(.Notes) { mut w => a.pictured(develop(path), mut w) } }
         r.invalidate_all()
         for _ in 0..3 { let _ = turn(mut r, mut a) }
