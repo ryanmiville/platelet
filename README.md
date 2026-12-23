@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="packaging/Platelet.icon/Assets/PaperDark.svg">
+  <img align="right" width="80" height="80" alt="" src="packaging/Platelet.icon/Assets/Paper.svg">
+</picture>
+
 # Platelet
 
 Quick Markdown notes in a floating window you summon with a hotkey, with Vim motions when you
@@ -92,7 +97,8 @@ Wayland, xkbcommon, XCB (with RandR), HarfBuzz, Fontconfig and FreeType. A part 
 is left out without a word, so a build that draws nothing is short of one. `zenity` (the file
 picker) and `xclip` (pasting pictures) are used if they are there.
 
-On a Mac, from a checkout:
+On a Mac, building the bundle requires Xcode 26 or newer to compile the light and dark
+app icons from [Platelet.icon](packaging/Platelet.icon). From a checkout:
 
 ```sh
 scripts/build-app.sh --install     # Platelet.app in /Applications, platelet on your PATH

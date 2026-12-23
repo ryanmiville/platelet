@@ -46,6 +46,11 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$OUT/platelet" "$APP/Contents/MacOS/platelet"
 cp -R assets LICENSE "$APP/Contents/Resources/"
 
+# One Icon Composer source supplies the appearance variants and the older Mac .icns.
+xcrun actool "packaging/$NAME.icon" --platform macosx --minimum-deployment-target 13.0 \
+  --app-icon "$NAME" --standalone-icon-behavior all --compile "$APP/Contents/Resources" \
+  --output-partial-info-plist "$OUT/icon.plist" --output-format human-readable-text
+
 # LSUIElement: an agent app: the window comes and goes with the hotkey.
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -66,6 +71,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSHumanReadableCopyright</key><string>MIT License</string>
 </dict></plist>
 PLIST
+/usr/libexec/PlistBuddy -c "Merge '$OUT/icon.plist'" "$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
 codesign --force --sign "$SIGN" --identifier "$ID" "$APP"
 codesign --verify --strict "$APP"

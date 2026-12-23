@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="paper" x1="0.25" y1="0.15" x2="0.72" y2="0.94">
+      <stop stop-color="#ff5037"/>
+      <stop offset="0.52" stop-color="#ed251b"/>
+      <stop offset="1" stop-color="#b3080b"/>
+    </linearGradient>
+    <linearGradient id="fold" gradientUnits="userSpaceOnUse" x1="630" y1="663" x2="737" y2="806">
+      <stop stop-color="#35000a"/>
+      <stop offset="0.45" stop-color="#84001c"/>
+      <stop offset="0.77" stop-color="#d0123e"/>
+      <stop offset="1" stop-color="#64000d"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="1" x2="1" y2="0">
+      <stop stop-color="#c00021"/>
+      <stop offset="0.57" stop-color="#ff9979"/>
+      <stop offset="1" stop-color="#e81533"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#fold)" d="M420 939 C535 953 690 829 779 743 Q865 661 852 596 L635 512 Z"/>
+  <path fill="url(#paper)" d="M503 88 Q512 76 521 88 C690 312 847 480 852 596 C855 645 735 602 644 673 C531 760 559 954 420 939 C259 918 164 790 169 620 C172 491 337 310 503 88Z"/>
+  <path fill="url(#rim)" d="M852 596 C855 645 735 602 644 673 C531 760 559 954 420 939 C560 959 535 762 647 677 C739 607 857 650 852 596Z"/>
+</svg>
