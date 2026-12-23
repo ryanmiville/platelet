@@ -220,6 +220,7 @@ pub fn config(store: notes.Store, p: notes.Prefs, hotkey_refused: Option<str>) -
         hotkey_refused: hotkey_refused.clone()
         delete_hotkey: p.delete_hotkey.clone()
         theme: p.appearance
+        accent: p.accent
         text_size: p.text_size
         counts: p.counts
         notes_folder: store.dir.clone()

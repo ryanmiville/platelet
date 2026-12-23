@@ -81,6 +81,7 @@ priv fn App.run(mut a: App, action: palette.Action) needs { Ground } {
         .AgentSetup => vim.Clipboard.write(control.setup())
         .VimKeys => a.vim_keys()
         .Theme { to } => a.change(.Theme(to))
+        .Accent { to } => a.change(.Accent(to))
         .TextSize { to } => a.change(.TextSize(to))
         .Counts { shown } => a.change(.Counts(shown))
         .DefaultFolder => a.change(.NotesFolder(.None))

@@ -25,6 +25,7 @@ pub enum Action {
     ChangeFolder
     DefaultFolder
     Theme { to: notes.Appearance }
+    Accent { to: notes.Accent }
     TextSize { to: notes.TextSize }
     /// Show or hide line:column and the word count.
     Counts { shown: bool }
@@ -119,6 +120,9 @@ pub fn actions(now: Showing) -> Vec<Item> {
     section = "Appearance"
     for (to, name) in [(notes.Appearance.System, "System"), (notes.Appearance.Light, "Light"), (notes.Appearance.Dark, "Dark")] {
         out.push(.{ action: .Theme { to }, section: section.clone(), title: "Theme: $name", icon: .Appearance, words: "appearance mode colours colors", current: now.prefs.appearance == to })
+    }
+    for to in notes.ACCENTS {
+        out.push(.{ action: .Accent { to }, section: section.clone(), title: "Accent: ${to.label()}", icon: .Appearance, words: "theme colours colors red purple", current: now.prefs.accent == to })
     }
     for to in notes.TEXT_SIZES {
         out.push(.{ action: .TextSize { to }, section: section.clone(), title: "Text Size: ${to.label()}", icon: .Type, words: "font zoom bigger smaller", current: now.prefs.text_size == to })

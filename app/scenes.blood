@@ -3,7 +3,7 @@
 namespace app
 
 /// All of them, as scripts/look.sh reads them.
-priv const SCENES: [str; 34] = ["note", "agent", "agent-light", "arriving", "landed", "landed-light", "landed-table", "table", "table-off", "table-light", "code", "code-cursor", "code-light",
+priv const SCENES: [str; 36] = ["note", "iris", "replace", "agent", "agent-light", "arriving", "landed", "landed-light", "landed-table", "table", "table-off", "table-light", "code", "code-cursor", "code-light",
     "diagram", "diagram-source", "diagram-light", "image", "image-cursor",
     "task", "insert", "visual", "switcher", "palette", "palette-search", "palette-light", "rename", "delete", "light", "dark",
     "no-counts", "settings", "settings-appearance", "settings-light", "large-text"]
@@ -13,6 +13,9 @@ pub fn App.scene(mut a: App, name: str) needs { Ground } {
     match name {
         // The cursor on a task: its line shows its source, ↵ checks it.
         "task" => a.type_keys("13j")
+        // The other accent, and Replace mode's badge beside the default one.
+        "iris" => a.prefs.accent = .Iris
+        "replace" => a.type_keys("13jR")
         // Typing: Insert mode, half a line in.
         "insert" => a.type_keys("jjA and more")
         "visual" => a.type_keys("jjVjj")

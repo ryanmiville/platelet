@@ -219,6 +219,7 @@ priv fn Words.setting(mut w: Words) -> notes.Setting needs { std.sys.Env, std.sy
         "hotkey" => .Hotkey { value }
         "delete-hotkey" => .DeleteHotkey { value }
         "theme" | "appearance" => .Theme { value: notes.Appearance.parse(value) ?? fail Usage { why: "“$value” isn't system, light or dark" } }
+        "accent" => .Accent { value: notes.Accent.parse(value) ?? fail Usage { why: "“$value” isn't garnet or iris" } }
         "text-size" => .TextSize { value: notes.TextSize.parse(value) ?? fail Usage { why: "“$value” isn't small, default, large or x-large" } }
         "counts" => match value {
             "on" => .Counts { value: true }

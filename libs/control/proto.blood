@@ -186,6 +186,7 @@ pub enum Reply {
         hotkey_refused: Option<str>
         delete_hotkey: str
         theme: notes.Appearance
+        accent: notes.Accent = .Garnet
         text_size: notes.TextSize
         counts: bool
         notes_folder: str

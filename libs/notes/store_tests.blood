@@ -25,6 +25,7 @@ test "prefs survive a save, and each setting checks its value" {
     provide { std.sys.MemFs } {
         let p = Prefs.load("/data")
         assert p == Prefs.new()
+        assert p.apply(.Accent(.Iris))? == "accent: iris"
         assert p.apply(.TextSize(.XLarge))? == "text size: x-large"
         assert p.apply(.NotesFolder(.Some("/synced")))? == "notes folder: /synced"
         assert (try p.apply(.Hotkey("n"))).is_err()

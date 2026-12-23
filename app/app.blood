@@ -119,7 +119,9 @@ pub fn App.dark(a: App) -> bool {
     }
 }
 
-pub fn App.palette_now(a: App) -> look.Palette { look.palette(a.dark()) }
+pub fn App.palette_now(a: App) -> look.Palette {
+    look.palette(a.dark(), match a.prefs.accent { .Garnet => .Garnet, .Iris => .Iris })
+}
 
 pub fn App.update(mut a: App, move m: Msg) needs { Ground } {
     // Anything done hides a tooltip and lights the caret; the pointer moving, or time passing, doesn't.
