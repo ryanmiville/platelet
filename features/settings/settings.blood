@@ -1,6 +1,6 @@
 /// The Settings window (⌘,): a floating sidebar of pages
-/// (General, Appearance) and pages of inset cards. General holds the shortcuts (recorded by
-/// pressing them) and the folders; Appearance the theme, the accent and the note's text size, with a preview.
+/// (General, Shortcuts, Appearance) and pages of inset cards. General holds Vim mode and the folders;
+/// Shortcuts the global hotkey and every action's keys, recorded by pressing them; Appearance the theme, the accent and the note's text size, with a preview.
 ///
 /// An explicit state machine ([[Phase]], [[Event]], [[Effect]], [[step]]). Every change is a
 /// [[notes.Setting]] the app applies with the function `platelet set` uses, so the window and the
@@ -9,24 +9,32 @@ namespace settings
 
 /// The pages, in sidebar order.
 @derive(Copy, Eq, Show)
-pub enum Page { General, Appearance }
+pub enum Page { General, Shortcuts, Appearance }
 
-pub fn Page.title(p: Page) -> str { match p { .General => "General", .Appearance => "Appearance" } }
+pub fn Page.title(p: Page) -> str { match p { .General => "General", .Shortcuts => "Shortcuts", .Appearance => "Appearance" } }
 
-/// The shortcuts General records.
+/// What Shortcuts records keys for.
 @derive(Copy, Eq, Show)
 pub enum Chord {
     /// Shows and hides Platelet, from any app.
     Summon
-    /// Deletes a note, in the notes window.
-    Delete
+    /// Runs `notes.BINDABLE[n]`, in the notes window.
+    Action { n: u64 }
 }
 
 /// The setting that changes it.
 fn Chord.setting(c: Chord, spelled: str) -> notes.Setting {
     match c {
         .Summon => .Hotkey(spelled.clone())
-        .Delete => .DeleteHotkey(spelled.clone())
+        .Action { n } => .Shortcut { action: notes.BINDABLE[n].id.clone(), value: spelled.clone() }
+    }
+}
+
+/// The keys it has until someone changes them.
+fn Chord.usual(c: Chord) -> str {
+    match c {
+        .Summon => notes.DEFAULT_HOTKEY
+        .Action { n } => notes.usual_shortcut(notes.BINDABLE[n].id)
     }
 }
 
@@ -35,6 +43,8 @@ fn Chord.setting(c: Chord, spelled: str) -> notes.Setting {
 pub enum Recorder {
     Idle
     Recording { which: Chord }
+    /// The last one changed: if it couldn't be, its row says why.
+    Changed { which: Chord }
 }
 
 @derive(Copy, Eq, Show)
@@ -51,6 +61,8 @@ pub enum Event {
     Go { page: Page }
     /// A shortcut's field was pressed: listen for its chord.
     Record { which: Chord }
+    /// Its usual keys again.
+    Reset { which: Chord }
     /// A key while the window has the keyboard.
     Key { key: ui.KeyIn, mods: ui.Mods }
     /// The page scrolled to here.
@@ -97,8 +109,12 @@ pub fn step(mut p: Phase, move ev: Event) -> Vec<Effect> {
         }
         (.Open { page, recorder, scroll }, .Record { which }) => {
             // The field pressed again stops it.
-            p = .Open { page, recorder: if recorder is .Idle { .Recording { which } } else { .Idle }, scroll }
+            p = .Open { page, recorder: if recorder == (.Recording { which }) { .Idle } else { .Recording { which } }, scroll }
             []
+        }
+        (.Open { page, scroll, .. }, .Reset { which }) => {
+            p = .Open { page, recorder: .Changed { which }, scroll }
+            [.Set { setting: which.setting(which.usual()) }]
         }
         (.Open { page, recorder: .Recording { which }, scroll }, .Key { key, mods }) => {
             let chord = look.Chord { key, mods }
@@ -106,10 +122,14 @@ pub fn step(mut p: Phase, move ev: Event) -> Vec<Effect> {
                 p = .Open { page, recorder: .Idle, scroll }
                 return []
             }
+            if key is .Backspace && !chord.is_modified() && !mods.shift && which is .Action { .. } {
+                p = .Open { page, recorder: .Changed { which }, scroll }
+                return [.Set { setting: which.setting("none") }]
+            }
             // A bare key, or one without ⌘, ⌃ or ⌥, can't be a shortcut: keep listening.
             if !chord.is_modified() { return [] }
             let .Some(spelled) = chord.spell() else { return [] }
-            p = .Open { page, recorder: .Idle, scroll }
+            p = .Open { page, recorder: .Changed { which }, scroll }
             [.Set { setting: which.setting(spelled) }]
         }
         (_, .Key { key, mods }) => {

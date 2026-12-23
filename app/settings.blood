@@ -3,7 +3,7 @@
 namespace app
 
 pub fn App.send_settings(mut a: App, move ev: settings.Event) needs { Ground } {
-    if ev is .Open { .. } | .Go { .. } { a.trouble = .None }
+    if ev is .Open { .. } | .Go { .. } | .Record { .. } { a.trouble = .None }
     for f in settings.step(mut a.settings, move ev) {
         match f {
             .Raise => a.raise = true
@@ -22,7 +22,7 @@ fn App.change_here(mut a: App, setting: notes.Setting) needs { Ground } {
 
 /// The palette's Change … Hotkey: Settings, already listening for the new chord.
 fn App.record(mut a: App, which: settings.Chord) needs { Ground } {
-    a.send_settings(.Open { page: .Some(.General) })
+    a.send_settings(.Open { page: .Some(.Shortcuts) })
     a.send_settings(.Record { which })
 }
 

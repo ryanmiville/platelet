@@ -79,8 +79,8 @@ pub fn TextSize.scale(t: TextSize) -> f64 {
 pub enum Setting {
     /// The global hotkey (`cmd+alt+b`).
     Hotkey { value: str }
-    /// The shortcut that deletes a note, in the window: same spelling.
-    DeleteHotkey { value: str }
+    /// An action's shortcut in the window: same spelling, or `default`, or `none`.
+    Shortcut { action: str, value: str }
     Theme { value: Appearance }
     Accent { value: Accent }
     TextSize { value: TextSize }
@@ -93,7 +93,7 @@ pub enum Setting {
 }
 
 /// Every setting's name, for `set`'s help and errors.
-pub const SETTING_KEYS: [str; 8] = ["hotkey", "delete-hotkey", "theme", "accent", "text-size", "counts", "vim", "notes-folder"]
+pub const SETTING_KEYS: [str; 8] = ["hotkey", "shortcut", "theme", "accent", "text-size", "counts", "vim", "notes-folder"]
 
 /// The settings' names, for a sentence.
 pub fn setting_keys() -> str {
@@ -106,13 +106,6 @@ pub fn setting_keys() -> str {
 pub const DEFAULT_HOTKEY: str = "cmd+alt+b"
 /// How many outside Markdown files ⌘P remembers.
 const RECENT_FILES: u64 = 12
-/// The window's built-in chords, which another shortcut can't take.
-const BUILT_IN: [str; 14] = ["n", "p", "k", "w", ",", "a", "c", "x", "v", "z", "shift+z", "f", "g", "shift+g"]
-
-/// ⇧⌘⌫: ⌘⌫ alone clears typed text. Off macOS the window's ⌘ is Ctrl.
-pub fn default_delete_hotkey() -> str {
-    if std.os.target() is .MacOs { "cmd+shift+backspace" } else { "ctrl+shift+backspace" }
-}
 
 @derive(Eq, std.Json)
 pub struct Prefs {
@@ -122,8 +115,8 @@ pub struct Prefs {
     pub accent: Accent = .Garnet
     /// The global hotkey that shows and hides the window.
     pub hotkey: str = "cmd+alt+b"
-    /// The shortcut that deletes the open note (or the one picked in the switcher), after asking.
-    pub delete_hotkey: str
+    /// The window's shortcuts that aren't the usual ones.
+    pub shortcuts: Vec<Shortcut> = []
     pub text_size: TextSize = .Default
     /// Whether the status line shows line:column and the word count beside the Vim mode.
     pub counts: bool = true
@@ -135,15 +128,7 @@ pub struct Prefs {
     pub recent_files: Vec<str> = []
 }
 
-pub fn Prefs.new() -> Prefs { Prefs { delete_hotkey: default_delete_hotkey() } }
-
-/// A chord as prefs keep it. Only its shape is checked: modifiers and a key.
-priv fn chord(typed: str) -> str fails { Error } {
-    let c = std.text.lower(typed.trim()).replace(" ", "")
-    let parts = c.split("+")
-    if parts.len() < 2 || parts.contains("") { fail .Invalid("“$c” isn't a hotkey: modifiers and a key, like cmd+alt+n") }
-    c
-}
+pub fn Prefs.new() -> Prefs { Prefs {} }
 
 /// Shows `id`; a Markdown file outside the notes folder goes to the top of the recent files.
 pub fn Prefs.show(mut p: Prefs, id: str) {
@@ -162,15 +147,12 @@ pub fn Prefs.show(mut p: Prefs, id: str) {
 pub fn Prefs.apply(mut p: Prefs, setting: Setting) -> str needs { std.sys.Fs } fails { Error } {
     match setting {
         .Hotkey(typed) => {
-            p.hotkey = chord(typed)?
+            let c = chord(typed)?
+            if p.holder(c, "") is .Some(other) { fail .Invalid("${spoken(c)} is already $other") }
+            p.hotkey = c
             "hotkey: ${p.hotkey}"
         }
-        .DeleteHotkey(typed) => {
-            let c = chord(typed)?
-            if is_built_in(c) { fail .Invalid("$c already does something else in Platelet") }
-            p.delete_hotkey = c
-            "delete hotkey: ${p.delete_hotkey}"
-        }
+        .Shortcut { action, value } => p.bind(action, value)?
         .Theme(a) => {
             p.appearance = a
             "theme: ${a.word()}"
@@ -205,18 +187,6 @@ pub fn Prefs.apply(mut p: Prefs, setting: Setting) -> str needs { std.sys.Fs } f
             "notes folder: $dir"
         }
     }
-}
-
-priv fn is_built_in(c: str) -> bool {
-    let main: [str; 2] = if std.os.target() is .MacOs { ["cmd+", "super+"] } else { ["ctrl+", "control+"] }
-    for m in main {
-        if !c.starts_with(m) { continue }
-        let key = c[m.len()..].clone().replace("comma", ",")
-        for b in BUILT_IN {
-            if key == b { return true }
-        }
-    }
-    false
 }
 
 priv fn prefs_path(data: str) -> str { std.path.join(data, "prefs.json") }

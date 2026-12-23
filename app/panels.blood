@@ -54,6 +54,10 @@ pub fn App.send_palette(mut a: App, move ev: palette.Event) needs { Ground } {
     for f in fx {
         match f {
             .Run { action } => a.run(action)
+            .Bind { action, keys } => {
+                let reply = a.set(.Shortcut { action: action.id(), value: keys.clone() })
+                a.send_palette(if reply is .Error { message, .. } { .Refused { why: message.clone() } } else { .Bound { items: palette.actions(a.showing()) } })
+            }
             .Rename { id, title } => {
                 let reply = a.exec(.Rename { note: .Some(id.clone()), title: title.clone() }, .None)
                 a.send_palette(if reply is .Error { message, .. } { .Refused { why: message.clone() } } else { .Close })
@@ -61,6 +65,18 @@ pub fn App.send_palette(mut a: App, move ev: palette.Event) needs { Ground } {
             .Clip { copy } => if copy is .Some(text) { vim.Clipboard.write(text) } else if vim.Clipboard.read() is .Some(text) { a.send_palette(.Pasted { text }) }
         }
     }
+}
+
+/// Runs what `id` names among [[notes.BINDABLE]], as its row in the palette would. False: there is no
+/// such row for what's showing.
+fn App.run_named(mut a: App, id: str) -> bool needs { Ground } {
+    for it in palette.actions(a.showing()) {
+        if it.action.id() != id { continue }
+        a.palette = .Closed
+        a.run(it.action)
+        return true
+    }
+    false
 }
 
 /// The picked action, with the function its key or command calls.
@@ -89,7 +105,7 @@ priv fn App.run(mut a: App, action: palette.Action) needs { Ground } {
         .Settings => a.send_settings(.Open { page: .None })
         .ChangeFolder => a.pick_folder()
         .ChangeHotkey => a.record(.Summon)
-        .ChangeDeleteHotkey => a.record(.Delete)
+        .Shortcuts => a.send_settings(.Open { page: .Some(.Shortcuts) })
         .Attach => a.pick_images()
     }
 }

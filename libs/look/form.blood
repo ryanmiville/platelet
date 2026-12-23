@@ -38,7 +38,7 @@ pub enum Block<Msg> {
     Preview { scale: f32 }
 }
 
-/// A row: `note` is a line under the subtitle in its own colour (why the hotkey isn't working).
+/// A row; its subtitle may be empty. `note` is a line under the subtitle in its own colour (why the hotkey isn't working).
 pub struct Setting<Msg> {
     pub title: str
     pub subtitle: str
@@ -49,7 +49,8 @@ pub struct Setting<Msg> {
 pub enum Control<Msg> {
     Push { label: str, press: Msg }
     /// A shortcut: its chord as keycaps, or a ringed "Press keys…" while it listens.
-    Shortcut { chord: str, recording: bool, press: Msg }
+    /// `clears`: ⌫ takes its keys away.
+    Shortcut { chord: str, recording: bool, clears: bool, press: Msg }
     /// One of a few, side by side.
     Segments { items: Vec<Segment<Msg>> }
 }
@@ -57,6 +58,7 @@ pub enum Control<Msg> {
 pub struct Segment<Msg> { pub label: str, pub on: bool, pub press: Msg }
 
 const RECORD: str = "Press keys…"
+const NO_KEYS: str = "None"
 
 priv fn Control.w<Msg>(c: Control<Msg>) -> f32 needs { page.Type } {
     match c {
@@ -93,10 +95,12 @@ priv fn Setting.fit<Msg>(s: Setting<Msg>, w: f32) -> Fit needs { page.Type } {
         words.push((l.clone(), BODY, h + LINE / 2.0))
         h += LINE
     }
-    h += 2.0
-    for l in wrap(s.subtitle, ww, CAPTION) {
-        words.push((l.clone(), CAPTION, h + SMALL_LINE / 2.0))
-        h += SMALL_LINE
+    if !s.subtitle.is_empty() {
+        h += 2.0
+        for l in wrap(s.subtitle, ww, CAPTION) {
+            words.push((l.clone(), CAPTION, h + SMALL_LINE / 2.0))
+            h += SMALL_LINE
+        }
     }
     if s.note is .Some(n) {
         h += 2.0
@@ -242,20 +246,20 @@ priv fn Control.draw<Msg: std.Clone + Hears>(c: Control<Msg>, mut v: ui.View<Msg
             v.row_at("push", n, ui.Box { style: s, ..size }) { mut v => { let _ = words(mut v, 12.0, CONTROL_H / 2.0, label, LABEL_TEXT, p.text) } }
             v.on_click(press.clone())
         }
-        .Shortcut { chord: spelled, recording, press } => {
+        .Shortcut { chord: spelled, recording, clears, press } => {
             let s = v.style(if recording {
                 ui.Style { bg: .Some(p.tint(p.accent, 0.14)), radius: CONTROL_H / 2.0, border_w: 1.5, border: .Some(p.focus) }
             } else {
                 ui.Style { bg: .Some(p.film(0.5)), hover_bg: .Some(p.control), radius: CONTROL_H / 2.0, border_w: 1.0, border: .Some(p.border) }
             })
             v.row_at("shortcut", n, ui.Box { style: s, ..size }) { mut v =>
-                if recording { let _ = words(mut v, (w - page.Type.width(RECORD, LABEL_TEXT)) / 2.0, CONTROL_H / 2.0, RECORD, LABEL_TEXT, p.text) } else {
+                if recording { let _ = words(mut v, (w - page.Type.width(RECORD, LABEL_TEXT)) / 2.0, CONTROL_H / 2.0, RECORD, LABEL_TEXT, p.text) } else if spelled.is_empty() { let _ = words(mut v, (w - page.Type.width(NO_KEYS, LABEL_TEXT)) / 2.0, CONTROL_H / 2.0, NO_KEYS, LABEL_TEXT, p.tertiary) } else {
                     let labels = chord(spelled)
                     caps(mut v, labels, (w - caps_w(labels)) / 2.0, CONTROL_H / 2.0, p.on(p.solid(p.film(0.5))))
                 }
             }
             v.on_click(press.clone())
-            let help = if recording { "Press the shortcut, or Esc to stop" } else { "Click to record a shortcut" }
+            let help = if recording { if clears { "Press the shortcut, ${std.text.join(chord("backspace"), "")} for none, or Esc to stop" } else { "Press the shortcut, or Esc to stop" } } else { "Click to record a shortcut" }
             v.on_input { move e => if resting(help, e) is .Some(r) { .Send(Hears<Msg>.heard(move r)) } else { .Pass } }
         }
         .Segments { items } => {

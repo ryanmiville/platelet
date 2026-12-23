@@ -59,7 +59,7 @@ pub fn App.answer(mut a: App, r: control.Request) -> control.Reply needs { Groun
         }
         .Settings { tab } => {
             let page: Option<settings.Page> = .None
-            if tab is .Some(t) { page = .Some(match t { .General => .General, .Appearance => .Appearance }) }
+            if tab is .Some(t) { page = .Some(match t { .General => .General, .Shortcuts => .Shortcuts, .Appearance => .Appearance }) }
             a.send_settings(.Open { page })
             said("settings open")
         }
@@ -105,7 +105,7 @@ pub fn App.exec(mut a: App, c: control.Command, by: Option<str>) -> control.Repl
 /// folder opens, the text is set at its new size.
 pub fn App.set(mut a: App, setting: notes.Setting) -> control.Reply needs { Ground } {
     // Only the app can check that a key exists.
-    if setting is .DeleteHotkey(typed) && !(look.Chord.parse(typed) is .Some(c) && c.is_modified()) {
+    if setting is .Shortcut { value: typed, .. } && !(typed == "default" || typed == "none") && look.Chord.parse(typed).is_none() {
         return .Error { code: .Invalid, message: "“$typed” isn't a hotkey: modifiers and a key, like cmd+alt+n" }
     }
     let prefs = a.prefs.clone()

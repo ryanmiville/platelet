@@ -68,6 +68,17 @@ pub fn field_bar<Msg>(mut v: ui.View<Msg>, i: Icon, f: ui.TextField, hint: str, 
     }
 }
 
+/// The same bar with a title in the field's place, and a shortcut's caps at its right.
+pub fn title_bar<Msg>(mut v: ui.View<Msg>, i: Icon, title: str, chord: [str], w: f32, p: Palette) needs { page.Type } {
+    v.row("title", ui.Box { w: .Fill, h: .Fixed { pt: FIELD_BAR } }) { mut v =>
+        let mid = FIELD_BAR / 2.0
+        let room = w - 14.0 - caps_w(chord)
+        icon(mut v, i, 14.0, mid, 18.0, p.secondary)
+        let _ = words(mut v, 42.0, mid, cut(title, room - 54.0, SEARCH), SEARCH, p.text)
+        caps(mut v, chord, room, mid, p)
+    }
+}
+
 /// A row to press: `icon`, a title in `ink`, and what `trailing` draws at its right (from its x and
 /// middle). The picked one is filled.
 pub fn row<Msg>(mut v: ui.View<Msg>, n: u64, i: Icon, title: str, ink: Option<ui.Color>, picked: bool, w: f32, end: Trailing, p: Palette, move press: Msg) needs { page.Type } {
