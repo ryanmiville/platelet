@@ -63,7 +63,7 @@ pub fn Ruler.new() -> Ruler { Ruler {} }
 
 struct Known { font: Font, widths: std.Map<str, f32> }
 
-priv fn Ruler.font(mut r: Ruler, font: Font) -> u64 needs { Type } {
+priv fn Ruler.font(mut r: Ruler, font: Font) -> u64 {
     for i in 0..r.known.len() {
         if r.known[i].font == font { return i }
     }

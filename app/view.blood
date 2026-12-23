@@ -25,8 +25,7 @@ pub fn view(w: Win, a: App, now_ms: u64, mut v: ui.View<Msg>) needs { page.Type,
     let caret: look.Caret = if a.window.focused { a.blink.caret() } else { .Away }
     v.col("base", ui.Box { w: .Fill, h: .Fill }) { mut v =>
         a.header(p, v.hover_within(root()), mut v)
-        let clip = v.style(ui.Style { clip_children: true })
-        v.stack("page", ui.Box { w: .Fill, h: .Fill, style: clip }) { mut v => a.editor.paint(p, if a.covered() { .Away } else { caret }, a.half, mut v) }
+        v.stack("page", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { clip_children: true }) }) { mut v => a.editor.paint(p, if a.covered() { .Away } else { caret }, a.half, mut v) }
         v.col("status", ui.Box { w: .Fill, h: .Fixed { pt: look.STATUS } }) { mut v => a.editor.status(p, a.prefs.counts, mut v) }
     }
     let over = p.on(p.raised)

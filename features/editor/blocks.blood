@@ -86,8 +86,7 @@ fn Sheet.shapes<Msg>(s: Sheet, b: Brush, ix: u64, y: f32, text: str, mut v: ui.V
 fn Sheet.boxes<Msg>(s: Sheet, b: Brush, ix: u64, y: f32, mut v: ui.View<Msg>) needs { page.Type } {
     match s.drawn[ix] {
         .Picture { image, w, h } => b.place(mut v, ix, ui.Rect.new(0.0, y + look.PICTURE_GAP, w, h)) { mut v =>
-            let round = v.style(ui.Style { radius: look.PICTURE_RADIUS, clip_children: true })
-            v.col("frame", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: round }) { mut v => v.image("picture", ui.Size { w, h }, image) }
+            v.col("frame", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: v.style(ui.Style { radius: look.PICTURE_RADIUS, clip_children: true }) }) { mut v => v.image("picture", ui.Size { w, h }, image) }
         }
         .Diagram { plate } => b.place(mut v, ix, ui.Rect.new(0.0, look.snap(y + PLATE_GAP), s.page.w, plate.drawing.h)) { mut v => plate.paint(b.p, s.page.w, mut v) }
         _ => {}

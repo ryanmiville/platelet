@@ -33,7 +33,7 @@ fn App.keep_frame(mut a: App) needs { Desk, std.sys.Fs } {
     if now == a.kept { return }
     a.kept = now
     // Not worth a word if it can't be written.
-    let _ = try std.sys.Fs.write(frame_file(a.paths.data), std.bytes.of_str(std.json.format_pretty(std.json.encode(now)) ?? ""))
+    let _ = try std.sys.Fs.write_atomic(frame_file(a.paths.data), std.bytes.of_str(std.json.format_pretty(std.json.encode(now)) ?? ""))
 }
 
 /// How near an edge a press takes hold of it.
