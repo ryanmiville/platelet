@@ -1,117 +1,215 @@
 # Architecture
 
-`ryanmiville/rymi-notes` (rymi) uses Rycast's **progressive disclosure** layout: engines at the
-bottom, one crate per feature above them, and a thin app on top. Every workspace member is listed
-once below.
+rymi keeps Rycast's **progressive disclosure** layout: engines at the bottom, one package per feature
+above them, and a thin app on top. Every package of the workspace (`workspace.blood`) is listed once
+below. Packages are folders with a `package.blood`, and a package's name is its folder's.
 
 ## 1. Layout
 
 ### `features/`: anything with UI
 
-One crate per user-facing feature (`rymi-feature-*`): its explicit state machine (`Phase`,
-`Event`, `Effect`, `step`), its view, and an object-safe `*Host` trait the app implements. Features
-never depend on each other; the app passes between them.
+One package per user-facing feature: its explicit state machine (`Phase`, `Event`, `step`), what it
+asks of the app (`Effect`), and its view. Features never depend on each other; the app passes
+between them.
 
-| Path | Crate | Scope | Engine | Adapter (`apps/desktop/src/surfaces/`) |
-| --- | --- | --- | --- | --- |
-| `features/editor` | `rymi-feature-editor` | The note: one live-preview editor, its Markdown source in `rune-vim`'s `VimField` drawn rendered (the cursor's line as source) through `rymi-notes` `live`; ↵ checks a task or opens a link; ⌘V with an image (or image files) saves it to `attachments/` and adds its `![](…)` line, and image lines draw as their pictures; fenced code is coloured by its language (Rune Kit's lexers); yanked text flashes (`flash.rs`); the status line (Vim mode, pending keys, and line:column and words unless hidden); saving what changed | `rymi-notes` `edit`, `title`, `live` | `editor.rs` |
-| `features/palette` | `rymi-feature-palette` | The command palette (⌘K): every `Action` with its shortcut, for what's showing (`actions`), fuzzily searched by name, then by the other words it answers to; ↑↓ ↵ Esc. Rename Note… asks for the new name in the same popover (`Phase::Renaming`) | `rymi-notes` `search` | `palette.rs` |
-| `features/confirm` | `rymi-feature-confirm` | The question before a note is deleted, from anywhere in the window; it has the whole keyboard while it asks. `rymi delete` doesn't ask | none | `confirm.rs` |
-| `features/settings` | `rymi-feature-settings` | The Settings window (⌘,), after Rycast's: a floating sidebar (General, Appearance) and inset cards. General: the hotkey and the delete shortcut (recorded by pressing them), the notes and data folders. Appearance: theme, text size, whether line:column and words show, a preview. Every change is a `Setting` applied as `rymi set` applies it | `rymi-notes` `prefs` | `settings.rs` |
-| `features/switcher` | `rymi-feature-switcher` | The note switcher (⌘P): the popover, its search field, rows, ↑↓ ↵ Esc, and the delete shortcut on the picked note | `rymi-notes` `search` | `switcher.rs` |
-
-### `crates/`: engines
-
-| Path | Crate | Scope |
+| Package | Scope | The app's side |
 | --- | --- | --- |
-| `crates/rymi-notes` | `rymi-notes` | Headless: the notes folder (one `.md` file per note, its name the id and title; atomic writes; trash to `.trash/`; a Markdown file elsewhere is a note whose id is its absolute path, `store::is_file_id`: saved in place, unlisted, never renamed or trashed, its pictures beside it), derived titles for unnamed notes, fuzzy search, Markdown edits (tasks, word count), pictures (`attach`: images saved to the folder's `attachments/`, their `![](…)` lines), agents' edits (`merge`: a write from the version an agent read, 3-way merged onto the text now, after grim's `patchFile`; `authors`: who wrote each line; `journal`: the versions agents read, line authors and agents' last edits, in the data folder's `journal/`), and the prefs the app and CLI share (`prefs.json`: the note showing, appearance, hotkey, text size, counts, notes folder; `Prefs::apply` changes one `Setting` for both). No Rune, no clock, no environment. `opt-level = 3` in dev. |
-| `crates/rymi-control` | `rymi-control` | Headless: the control protocol (`Command` / `Reply`, `CONTROL_VERSION`), the one command `table` (usage, docs, `--check`), the owner-only Unix socket in the data folder (`control.sock` plus `control.lock` for single-instance), the `rymi <command>` CLI, and `exec`: the answers to the notes commands, used by the CLI when the app is closed and by the app when it runs (through `exec::Live`, so an agent's change lands in the open buffer), and `mcp`: `rymi mcp`, the MCP server agents use, whose tools are the table's rows tagged for agents. `rymi keymap` lists the user's Vim mappings from the headless half of `rune-vim`, which finds their file (`~/.config/rune-vim/config.toml`, shared by every rune-vim app) itself. |
-| `crates/rymi-platform` | `rymi-platform` | The one place that reads the environment and the wall clock: `Paths` (`RYMI_HOME`, `RYMI_NOTES_DIR`), `wall_ms`. |
-| `crates/rymi-ui` | `rymi-ui` | The design system on Rune: Rycast's default dark and light palettes, type, metrics, the Lucide icons used, widgets (Rycast's keycaps, the header's hover buttons, popover, result rows, panel surface) and the Markdown style. `form` holds Settings' building blocks (sidebar rows, sections, segmented controls, the shortcut field); `text_scale` is the note's text size, set by the app before it draws. The only place colours and sizes are chosen. |
+| `editor` | The note: one live-preview editor. `libs/vim` holds the text and answers keys, `notes.live` decides which syntax hides, `libs/page` lays it out (`sheet.blood`), `paint.blood` draws it. ↵ checks a task or opens a link; image lines draw as their pictures (`album.blood`), Mermaid blocks as diagrams (`plate.blood`), fenced code in its language's colours; yanked text flashes (`flash.blood`); scrolling (`scroll.blood`); the status line (`status.blood`); saving what changed | `app/notes.blood`, `keys.blood` |
+| `palette` | The command palette (⌘K): every `Action` with its shortcut, for what's showing (`actions.blood`), searched by name, then by the other words it answers to. Rename Note… asks for the new name in the same popover | `app/panels.blood` |
+| `switcher` | The note switcher (⌘P): its search field, rows, and the delete shortcut on the picked note | `app/panels.blood` |
+| `confirm` | The question before a note is deleted; it has the whole keyboard while it asks. `rymi-blood delete` doesn't ask | `app/panels.blood` |
+| `settings` | The Settings window (⌘,), after Rycast's: a floating sidebar and inset cards. General: the hotkey and the delete shortcut (recorded by pressing them), the folders. Appearance: theme, text size, counts, a preview. Every change is a `notes.Setting`, applied as `rymi-blood set` applies it | `app/settings.blood` |
 
-### `apps/desktop` (`rymi-desktop`)
+### `libs/`: engines, and the look
 
-The `rymi_desktop` library and the thin `rymi` binary (`main.rs`: a CLI command, or the app).
-Root files are wiring only (`app.rs`: `struct App`, `lib.rs`, `main.rs`). Domains:
+None but `look` reaches the UI toolkit.
 
-- `control/`: the control server's lifecycle (an explicit state machine) and `answer`, which runs
-  each command on the UI thread with the functions keys and buttons call.
-- `shell/`: `Core` (store, prefs, inbox) and `Shell` (the window's `Window` state machine), the
-  frame clock (`setup`, `poll`), `window.rs` (the window spec, global hotkey, scenes), `view.rs`
-  (header, body, status line, then the switcher, palette and delete question over them), `keys.rs`, `hotkey.rs` (the global hotkey's registration), `config.rs` (applying a setting), `disk.rs` (watching the open note's file), `notes.rs` (shared note operations, merging outside changes, the welcome
-  note) and `opens.rs` (links; recorded in headless runs).
-- `surfaces/`: one adapter per feature: its `*Host` impl and running its effects.
+| Package | Scope |
+| --- | --- |
+| `notes` | The notes folder (`store.blood`: one `.md` file per note, its name the id and title; atomic writes; trash to `.trash/`; a Markdown file elsewhere is a note whose id is its absolute path), derived titles, fuzzy search, Markdown edits (`edit.blood`), what the live preview hides and styles (`live.blood`), pictures beside notes (`attach.blood`), agents' edits (`merge.blood`: 3-way merges; `authors.blood`: who wrote each line; `journal.blood`: the versions agents read), and the prefs the app and the command line share (`prefs.json`). `paths.blood` is the one place that decides where rymi keeps things |
+| `vim` | The Vim engine, a port of [rune-vim](https://github.com/ryanmiville/rune-vim)'s, to become a library of its own: it depends on nothing of rymi's. [Its README](libs/vim/README.md) has the key list |
+| `page` | A note laid out: every visual row, where each piece of text sits, which bytes it shows, tables included; and the way back, from a point to a byte. Draws nothing |
+| `code` | Fenced code's colours: Blood's lexers (`pkg/syntax`), and a plain one for the languages it hasn't |
+| `diagram` | Mermaid diagrams as plain shapes, lines and labels, after Rune's `rune-mermaid`. Boxes and arrows share one layout in ranks (`graph/`). A diagram that doesn't read shows as code |
+| `pictures` | Image files decoded, turned upright and made small enough to draw |
+| `control` | The control protocol (`Command`, `Reply`, `VERSION`), the one command table (usage, docs, MCP tools), the owner-only Unix socket (`transport.blood`), the command line (`cli.blood`), the answers to commands about notes (`exec.blood`), and the MCP server (`mcp.blood`) |
+| `look` | The design system on the toolkit: Rycast's palettes, type, sizes, icons and widgets (keycaps, popover, rows, fields, tooltips, the caret's blink, Settings' cards). The only place colours and sizes are chosen |
+
+### `app/`
+
+The `rymi-blood` binary: a command, or the app. Wiring only.
+
+- `main.blood`: which of the two, the real layers, the windows, and the event loop (`turn`).
+- `app.blood`: `App`, everything the window is made of, and `App.update`, where every message arrives.
+- `commands.blood` answers the command line with the functions keys and buttons call; `keys.blood` is
+  the window's keys; `panels.blood` and `settings.blood` run the features' effects; `notes.blood` holds
+  what every surface does to a note.
+- `disk.blood` watches the open note's file and the Vim mappings; `pictures.blood` hands images to a
+  worker; `hotkey.blood` registers the hotkey; `frame.blood` remembers where the window was.
+- `desk.blood` is what the app asks of the desktop, as a service; `ground.blood` names all it stands on.
+- `scenes.blood` (with `samples.blood`): ways to look at it with no screen.
+
+`tools/docs` writes `docs/cli.md` from the command table. `packaging/` is the Homebrew cask's
+template, and `assets/` the fonts and the welcome note, which ship with the app.
 
 ## 2. Where new code goes
 
 | Adding… | Where |
 | --- | --- |
-| A user-facing feature | a new `features/<id>` crate (`rymi-feature-<id>`) with a state machine and a `*Host` trait, plus `apps/desktop/src/surfaces/<id>.rs` |
-| An engine (parsing, search, I/O) | `crates/`; headless unless it draws |
-| An action | a `Command` (proto.rs), a table row and parse arm, an answer (`exec.rs` for notes, `control/mod.rs` for the window); see `AGENTS.md` |
-| Colours, type, sizes, icons | `crates/rymi-ui` |
-| A key | `apps/desktop/src/shell/keys.rs` (window chords, the delete shortcut, ↵ on a task or link); the switcher's and the palette's own keys are in their views, and a new action also gets a row in `features/palette` `actions` |
+| A user-facing feature | a new `features/<id>` with a state machine, its effects and a view, plus the code that runs them in `app/` |
+| An engine (parsing, search, I/O) | `libs/`, off the toolkit, with checks beside it |
+| An action | a `Command` (`proto.blood`), a table row and parse arm, an answer (`exec.blood` for notes, `app/commands.blood` for the window); see `AGENTS.md` |
+| Colours, type, sizes, icons | `libs/look` (an icon: `assets/icons.txt`, then `scripts/icons.py`) |
+| A key | `app/keys.blood` (the window's chords, the delete shortcut, ↵ on a task or link), `libs/vim` for Vim's; a new action also gets a row in `features/palette/actions.blood` |
+| Something asked of the system | a method of `Desk` (`app/desk.blood`), with its answer when there is no screen |
+| A diagram kind | `libs/diagram/<kind>.blood`, and its arm in `diagram.blood` |
 
 ## 3. How it flows
 
-- **Typing:** the Vim editor (`VimField`) owns the buffer. After any input Rune runs `poll`
-  (`shell::poll`), which sends the editor `Event::Typed`; the editor compares its buffer with the
-  saved text and returns `Effect::Save`, which the adapter writes through `rymi-notes`.
-- **The CLI with the app running:** `rymi <command>` sends one JSON line over `<data>/control.sock`;
-  the socket thread queues it in the shell's `Inbox` and wakes the window; `control::answer` runs
-  it on the UI thread. Notes commands go through `shell::notes::exec`, which saves what's typed,
-  runs `rymi_control::exec::answer` (the CLI's own code), then refreshes the window from disk.
-- **Agents:** an agent runs `rymi mcp` (stdio) with the name it gives in `initialize`. Each tool
-  call is a command sent with `by: <name>`. `read` hands back a version; `write` with that `base`
-  is merged (`merge::merge`) onto the note as it is now, the open buffer included, and refused
-  with `Conflict` when both touched the same lines. A change to the open note reaches the editor as
-  `Event::Outside` and is applied with `VimField::apply_outside`: one undo step, the cursor mapped
-  through it, an insert in progress kept. Agents never switch the note or drive the window (MCP
-  `create_note` is `new --hidden`). The same merge takes in edits any other program makes to the
-  open note's file (`shell::disk`); on a clash the disk's text is kept in `.trash/`.
-- **Opening a Markdown file:** `rymi ~/code/app/README.md` (or `rymi open <path>`) is
-  `Command::Open` with the file's absolute path, made so by the CLI (`cli::absolute_files`, for
-  every command's note). It starts the app if needed and makes the file if it doesn't exist.
-  `Prefs::show` keeps it in `recent_files`, which ⌘P lists under Recent Files.
-- **The CLI with the app closed:** notes commands run `exec::answer` in the CLI's process against
-  the same folder and `prefs.json`; window commands say rymi isn't running (`show` and `toggle`
-  start it).
-- **Summoning:** the global hotkey (`hotkey` in prefs, default `cmd+alt+n`) and `rymi toggle` both
-  send `WindowEvent::Toggle` through `shell::window`. The hotkey registers on the frame clock
-  (`shell::hotkey`), so Settings and `rymi set hotkey` change it live.
-  On macOS the window starts hidden, elsewhere shown (`Window::default`). Showing it focuses the
-  note, or the switcher if it's open, so the keyboard works at once.
-- **Settings:** the Settings window, `rymi set` and `rymi theme` all go through
-  `shell::config::set` (app running) or `exec::set` (app closed), which call `Prefs::apply`; the
-  app then follows the change (registers the hotkey, opens the new notes folder).
+- **The event loop:** one thread, one `turn`: draw what changed, then hand what happened to
+  `App.update` as a `Msg`. A `step` gives back effects, which the app runs before the next turn.
+- **Typing:** the Vim engine owns the text. After any event the editor compares it with the text last
+  saved and returns `Effect.Save`, which the app writes through `notes.Store`.
+- **Laying out:** an ordinary function (`Editor.lay`) over the whole note, run when its text, the cursor's
+  line or the width changed; so `<C-d>` or `gj`, which depend on it, get their answer at once. It is
+  quick because `page.Ruler` keeps the width of every word it was asked, and a diagram is laid out
+  again only when its source or the page's width changes.
+- **The command line with the app running:** `rymi-blood <command>` sends one JSON line over
+  `<data>/control.sock`. The loop wakes for the socket and answers between two turns
+  (`Server.turn`), so a command never races a key, and there is no lock or queue. A client that sends
+  half a line or stops reading is given up on in half a second.
+- **With the app closed:** commands about notes run the same `control.answer` in the command's own
+  process, on the same folder and `prefs.json`; commands about the window say rymi isn't running
+  (`show`, `toggle` and `open` start it).
+- **One app per data folder:** whoever holds the lock on `<data>/control.lock` is rymi; starting it
+  again shows the window of the one that runs.
+- **Agents:** an agent runs `rymi-blood mcp` (stdio) with the name it gives in `initialize`. Each tool
+  call is a command sent with `by: <name>`. `read` hands back a version; `write` with that `base` is
+  merged onto the note as it is now, unsaved typing included, and refused when both touched the same
+  lines. In the editor it lands as `Event.Outside`: one undo step, the cursor moved with its text,
+  typing not interrupted. The same merge takes in what any other program writes to the open note's
+  file; on a clash the typing wins and the file's text is kept in `.trash/`.
+- **Summoning:** the hotkey and `rymi-blood toggle` both step `Shown`. On macOS the window starts
+  hidden, elsewhere shown. Showing it looks at the folder first.
+- **Settings:** the Settings window, the palette, `rymi-blood set` and `theme` all end in
+  `notes.Prefs.apply`; the app then follows the change (registers the hotkey, opens the new folder).
+- **Pictures:** the editor says which it wants; a worker (`work`, the app's one other thread) reads and
+  decodes them, and wakes the window when one is ready to upload.
 
-## 4. Dependency layers
+## 4. Effects
+
+A Blood function declares in its `needs` row every service it may reach, and the compiler holds it
+to that. rymi leans on it in three ways.
+
+**The row says what a piece can do.** `editor.step` needs `{ page.Type, vim.Clipboard }`: it measures
+text and may use the clipboard, and it can't touch a file. `notes.edit` and `notes.merge` need nothing.
+The libs ask for `std.sys.Fs`, `Env` or `Clock`, not for the whole host.
+
+**What differs between runs is a layer, not a flag.** These are rymi's own services:
+
+| Service | Asks | Layers |
+| --- | --- | --- |
+| `page.Type` (default `Even`) | how wide text is, and where its baseline sits | `Even`: every character as wide, for tests and before there is a window. `Window` (`libs/look/type.blood`): the window's fonts |
+| `vim.Clipboard` (default `None`) | the system's clipboard | `None`: the registers keep their own text. `Holding`: a test's own. `Window` (`app/main.blood`): the real one |
+| `Desk` | raise or leave the window, drag it, open a link, pick a file, read pictures off the clipboard | `Quiet`: nothing. `Headless`: writes down what would have opened, so a picture run never opens a browser. `Window`: the real one |
+
+`Ground` (`app/ground.blood`) bundles these with the standard library's, so the app's functions name
+one thing. `main` provides the machine (`std.sys.Host`), a log that writes warnings to stderr, and the
+window; `live` and `snap` then provide the layers for a window or for a picture. The app is the same
+code in both and never asks which it is.
+
+**Tests run on made-up ground.** The notes' folder is tested on `std.sys.MemFs`, layout on
+`page.Type.Even`.
+
+Failures are typed too: `fails { … }` names what can go wrong, and the app decides once, where it
+runs the effect, whether to say so on the page, in the reply or on stderr.
+
+## 5. State machines
+
+Each is an `enum` and a `step`. States that can't be together can't be written.
+
+| Machine | Where | States |
+| --- | --- | --- |
+| The editor | `features/editor/editor.blood` | `Empty`, `Open` |
+| What was yanked, flashing | `features/editor/flash.blood` | `Off`, or lit since a time |
+| The switcher, the palette, the question, Settings | each `Phase` in `features/` | `Closed`, `Open` (and `Renaming`, `Asking`; Settings' `Recorder` for a shortcut being pressed) |
+| The window | `Shown` in `app/app.blood` | `Shown`, `Hidden` |
+| The global hotkey | `app/hotkey.blood` | `Pending`, `Live`, `Refused` with why |
+| The open note's file | `Watch` in `app/disk.blood` | `Idle`, `Following` |
+| Tooltips, the caret's blink | `libs/look/tip.blood`, `caret.blood` | waiting for a time, or showing |
+| Vim | `libs/vim` | the mode, and the keys not yet a command |
+
+Where time matters it is part of the state and arrives with the event: no `step` reads a clock.
+
+## 6. Contracts and checks
+
+A **contract** says on the function what a comment would ask for, and is checked as it runs. They
+sit where a wrong number would show up far away: every position in the Vim engine is on a character's
+boundary (`libs/vim/text.blood`), merges give splices that are in order and fit their text
+(`notes.merge.fits`), a page is laid out with a height for every block, a pixel is read inside its
+picture.
+
+A **property** (`verify.property`) draws any input from a seed, and shrinks what fails:
+
+| | Holds for any… |
+| --- | --- |
+| `libs/vim` | keys, text, clicks, mappings and outside edits: nothing traps, the cursor and the selection stay on characters, undo walks back to the first text and redo through the same ones, one command is one undo |
+| `libs/notes` | note: the preview's ranges are in order and never cut a character; a task ticked twice is as it was; merging keeps both sides' changes when a line lies between them |
+| `libs/page` | text and width: every byte is on the row that says so |
+| `libs/code`, `libs/pictures` | code, however broken; bytes, however wrong |
+| `libs/diagram` | diagram source: it is drawn, all of it finite and in its place, or left as code; and any graph: nodes never overlap, and every line runs from its own node to its own node |
+
+Beside them are answers from the originals: about 700 cases recorded from Neovim
+(`libs/vim/cases/golden.txt`), and in `libs/notes` versions and titles as the Rust app makes them.
+Why there are any, when the Rust repository has none, is in [`AGENTS.md`](AGENTS.md#checks-engines-yes-ui-no).
+
+## 7. Patches to Blood
+
+rymi is pinned to Blood 0.0.19. `scripts/deps.sh` copies the packages it uses from that release into
+`pkg/`, without the platforms and programs it has no use for, and applies `patches/*.patch` in order.
+Each patch is one concern and starts with why; all could go upstream, and each should be dropped when a
+release makes it needless.
+
+| Patch | Why |
+| --- | --- |
+| `1-x11-no-frame` | X11 window managers put a title bar round a floating panel |
+| `2-mac-clear-panel` | A Mac's panel had an opaque square behind its rounded corners |
+| `3-mac-agent-app` | An app with no Dock icon got one as it opened its first window |
+| `4-mac-panel-space` | A panel was on every Space at once, not the one it is summoned on |
+| `5-resizable-panel` | A panel without a frame couldn't be sized by its edges |
+| `6-drag-window` | A window that draws its own title bar couldn't be moved by it |
+| `7-system-appearance` | An app couldn't ask whether the system is light or dark |
+| `8-quit-app` | ⌘Q asked each window to close, which hides ours, and held up a logout |
+
+To change one: commit `pkg/` to a scratch repository, edit, and save the diff over the patch.
+To move to another release: change `tag` in `scripts/deps.sh`, run it, and mend what doesn't apply.
+
+## 8. Dependency layers
 
 ```mermaid
 flowchart TB
-  DESKTOP["apps/desktop (rymi-desktop: lib + rymi bin)"]
+  APP["app (rymi-blood)"]
   EDITOR["features/editor"]
-  PALETTE["features/palette"]
-  CONFIRM["features/confirm"]
-  SETTINGS["features/settings"]
-  SWITCHER["features/switcher"]
-  UI["rymi-ui"]
-  CONTROL["rymi-control"]
-  NOTES["rymi-notes"]
-  PLATFORM["rymi-platform"]
-  RUNE["anomalyco/rune (+ rune-kit)"]
-  VIM["ryanmiville/rune-vim"]
-  DESKTOP --> EDITOR & PALETTE & CONFIRM & SETTINGS & SWITCHER & UI & CONTROL & NOTES & PLATFORM
-  EDITOR --> UI & NOTES & VIM
-  SWITCHER --> UI & NOTES
-  PALETTE --> UI & NOTES
-  CONFIRM --> UI & NOTES
-  SETTINGS --> UI & NOTES
-  CONTROL --> NOTES & PLATFORM
-  UI --> RUNE
-  VIM --> RUNE
+  OTHERS["features/ palette, switcher, confirm, settings"]
+  LOOK["libs/look"]
+  CONTROL["libs/control"]
+  CODE["libs/code"]
+  DIAGRAM["libs/diagram"]
+  PAGE["libs/page"]
+  NOTES["libs/notes"]
+  VIM["libs/vim"]
+  PICTURES["libs/pictures"]
+  UI["pkg/ui"]
+  APP --> EDITOR & OTHERS & CONTROL & PICTURES
+  EDITOR --> LOOK & CODE & DIAGRAM & VIM
+  OTHERS --> LOOK & NOTES
+  LOOK --> UI & DIAGRAM & PAGE
+  CODE --> PAGE
+  DIAGRAM --> PAGE
+  PAGE --> NOTES
+  CONTROL --> NOTES & VIM
 ```
 
-Nothing enforces these layers; keep them by hand: features never depend on each other, and
-`rymi-notes`, `rymi-control` and `rymi-platform` never reach Rune. One `anomalyco/rune` rev in the
-whole graph, rune-vim's included.
+(Edges that follow from others are left out.) The compiler refuses a package that uses another it
+doesn't declare, so a `package.blood` is where a layer is kept or broken: features never depend on
+each other, only `look`, the features and `app` depend on `ui`, and `libs/vim` depends on nothing here.

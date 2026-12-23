@@ -81,13 +81,13 @@ Connect Claude Code, OpenCode or any MCP client with **Copy Agent Setup** in `âŒ
 
 ## From the terminal
 
-> Everything here is also a command: `rymi help` lists them.
+> Everything here is also a command: `rymi-blood help` lists them.
 
 ```sh
-rymi new --title Groceries "- [ ] eggs"
-rymi task --note Groceries 1
-rymi attach --note Groceries receipt.png
-rymi ~/code/app/README.md   # any Markdown file, edited where it is
+rymi-blood new --title Groceries "- [ ] eggs"
+rymi-blood task --note Groceries 1
+rymi-blood attach --note Groceries receipt.png
+rymi-blood ~/code/app/README.md   # any Markdown file, edited where it is
 ```
 
-Made with [Rune](https://github.com/anomalyco/rune) and ~~a lot of~~ some coffee.
+Made with [Blood](https://github.com/anomalyco/blood) and ~~a lot of~~ some coffee.
