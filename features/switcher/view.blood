@@ -33,7 +33,7 @@ pub fn view(p: Phase, now_ms: u64, delete: str, caret: look.Caret, half: str, c:
         if o.results.is_empty() {
             let q = o.query.value.trim()
             let (title, detail) = if q.is_empty() { ("No Notes", "${std.text.join(look.keys("⌘N"), "")} starts one.") } else { ("No Results", "Nothing matches “$q”") }
-            look.empty(mut v, .Search, title, detail, w, c)
+            look.empty(mut v, .Search, title, detail, w, look.entries_view(entries), c)
         } else {
             look.list(mut v, entries, o.scroll, w, c) { mut v, n =>
                 let s = o.results[n]

@@ -32,7 +32,7 @@ priv fn Search.view(s: Search, caret: look.Caret, half: str, c: look.Palette, mu
     look.over_window(mut v, w, look.FIELD_BAR + 1.0 + look.entries_view(entries), false, c, .Close) { mut v =>
         look.field_bar(mut v, .Search, s.query, "Search commands…", w, caret, half, c)
         look.rule(mut v, "rule", c)
-        if s.found.is_empty() { look.empty(mut v, .Search, "No Commands", "Nothing matches “${s.query.value.trim()}”", w, c) } else {
+        if s.found.is_empty() { look.empty(mut v, .Search, "No Commands", "Nothing matches “${s.query.value.trim()}”", w, look.entries_view(entries), c) } else {
             look.list(mut v, entries, s.scroll, w, c) { mut v, n =>
                 let it = s.items[s.found[n]]
                 let end: look.Trailing = match it.keys {
