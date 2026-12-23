@@ -9,8 +9,6 @@ pub const NOTES_ENV: str = "PLATELET_NOTES_DIR"
 
 /// The data folder's name.
 const FOLDER: str = "platelet"
-/// Its name before the app was called Platelet: [[Paths.move_from_old]] moves it.
-const OLD_FOLDER: str = "rymi-blood"
 
 @derive(Eq)
 pub struct Paths {
@@ -22,8 +20,8 @@ pub struct Paths {
     pub notes_from_env: bool
 }
 
-pub fn Paths.resolve() -> Paths needs { std.sys.Env, std.sys.Fs } {
-    let data = std.sys.Env.var_non_empty(HOME_ENV) ?? default_data()
+pub fn Paths.resolve() -> Paths needs { std.sys.Env } {
+    let data = std.sys.Env.var_non_empty(HOME_ENV) ?? std.path.join(shared_data(), FOLDER)
     match std.sys.Env.var_non_empty(NOTES_ENV) {
         .Some(dir) => Paths { notes: dir, data, notes_from_env: true },
         .None => Paths { notes: std.path.join(data, "notes"), data, notes_from_env: false },
@@ -42,26 +40,6 @@ pub fn home_dir() -> str needs { std.sys.Env } { std.sys.Env.var_non_empty("HOME
 priv fn shared_data() -> str needs { std.sys.Env } {
     if std.os.target() is .MacOs { return std.path.join(home_dir(), "Library/Application Support") }
     std.sys.Env.var_non_empty("XDG_DATA_HOME") ?? std.path.join(home_dir(), ".local/share")
-}
-
-/// Platelet's own folder; until the app has moved it, the one from under its old name.
-priv fn default_data() -> str needs { std.sys.Env, std.sys.Fs } {
-    let (now, old) = (std.path.join(shared_data(), FOLDER), std.path.join(shared_data(), OLD_FOLDER))
-    let (moved, waiting) = (std.sys.Fs.exists(now) ?? true, std.sys.Fs.exists(old) ?? false)
-    if waiting && !moved { old } else { now }
-}
-
-/// Whether the data is still in the folder of the old name.
-pub fn Paths.is_old(p: Paths) -> bool needs { std.sys.Env } {
-    p.data == std.path.join(shared_data(), OLD_FOLDER) && std.sys.Env.var_non_empty(HOME_ENV).is_none()
-}
-
-/// Gives the old data folder its new name, and leaves a link at the old one, so that what still
-/// goes by that path (an old app left installed, an agent's server, a notes folder chosen
-/// inside it) finds the same notes. Never replaces a folder: one that is there makes it fail.
-pub fn Paths.move_from_old(p: Paths) needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
-    std.sys.Fs.rename(p.data, std.path.join(shared_data(), FOLDER))?
-    std.sys.Fs.symlink(FOLDER, p.data)?
 }
 
 /// `path` as shown: `~/…` under the home folder.

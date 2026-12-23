@@ -1,6 +1,6 @@
 /// A node of any shape, drawn with its label.
 ///
-/// After Rune's `rune-mermaid/src/canvas/shape.rs`. What is a round box or a circle is a card, whose
+/// What is a round box or a circle is a card, whose
 /// edge is one smooth line; the rest are filled outlines.
 namespace diagram.shape
 

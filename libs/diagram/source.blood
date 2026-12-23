@@ -1,5 +1,5 @@
 /// Reading Mermaid's lines: what is left of a source without its comments and front matter, and
-/// the small pieces every kind's parser shares (after `rune-mermaid`'s `header.rs` and `syntax.rs`).
+/// the small pieces every kind's parser shares.
 namespace diagram.source
 
 /// One line with something on it, trimmed; mindmaps nest by its `indent`.

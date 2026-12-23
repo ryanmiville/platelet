@@ -1,5 +1,5 @@
 /// The colours an author gives nodes and lines: `style`, `classDef`, `class`, `:::class` and
-/// `linkStyle` (after Rune's `rune-mermaid/src/sheet.rs`).
+/// `linkStyle`.
 namespace diagram.sheet
 
 /// What was asked for: colours as `0xrrggbbaa`, and an outline's width.

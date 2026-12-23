@@ -1,6 +1,5 @@
 /// Sequence diagrams (`sequenceDiagram`): who takes part, and what happens between them, in order.
-///
-/// After Rune's `rune-mermaid/src/sequence/mod.rs`. A line that doesn't read is skipped.
+/// A line that doesn't read is skipped.
 namespace diagram.sequence
 
 /// How a participant's head is drawn: `actor`, or `participant A@{ "type": "…" }`.

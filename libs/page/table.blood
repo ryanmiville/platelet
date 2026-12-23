@@ -1,6 +1,5 @@
 /// A table laid out: columns as wide as their content asks, shared out to fill the page, and each
-/// cell's text set in its column. Sized as Rune Kit sizes its Markdown tables
-/// (`anomalyco/rune` `rune-kit-core/src/markdown/table`), which is a browser's own way.
+/// cell's text set in its column. Sized as a browser sizes one.
 namespace page
 
 /// A cell's padding, and the hairline between rows.

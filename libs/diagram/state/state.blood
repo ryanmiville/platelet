@@ -1,6 +1,5 @@
 /// State diagrams (`stateDiagram`, `stateDiagram-v2`).
-///
-/// After Rune's `rune-mermaid/src/graph/state.rs`. A statement that doesn't read is skipped.
+/// A statement that doesn't read is skipped.
 namespace diagram.state
 
 @derive(Copy, Eq, Show)

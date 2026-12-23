@@ -1,6 +1,5 @@
-/// Class diagrams (`classDiagram`): UML's classes, and Rust's structs and traits.
-///
-/// After Rune's `rune-mermaid/src/graph/class.rs`. A statement that doesn't read is skipped.
+/// Class diagrams (`classDiagram`): UML's classes, and structs and traits.
+/// A statement that doesn't read is skipped.
 namespace diagram.class
 
 struct Class {
@@ -191,7 +190,7 @@ priv fn relation_at(s: str) -> Option<(u64, u64)> {
             let mark = RELATIONS[k].0
             if !s.matches_at(i, mark) { continue }
             let after = i + mark.len()
-            // Two dashes inside a name (`rune--kit`) are not a relation.
+            // Two dashes inside a name (`left--right`) are not a relation.
             if mark == "--" && i > 0 && after < s.len() && std.text.is_ascii_alnum(s.byte(i - 1)) && std.text.is_ascii_alnum(s.byte(after)) { continue }
             return .Some((i, k))
         }

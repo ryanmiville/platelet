@@ -1,5 +1,5 @@
 /// The words of a flowchart's lines: nodes with their label in a shape's brackets, and links with
-/// their heads, length and label (after Rune's `rune-mermaid/src/graph/flowchart/lex.rs`).
+/// their heads, length and label.
 namespace diagram.flow
 
 /// A place in a line.

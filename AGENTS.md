@@ -3,9 +3,7 @@
 Platelet is quick Markdown notes in a floating window you toggle with a hotkey. Notes are edited with
 Vim motions in a live preview (rendered Markdown, the cursor's line as source, like Obsidian).
 
-It is written in [Blood](https://github.com/anomalyco/blood). `libs/control/adopt.blood` and the end of
-`scripts/build-app.sh` carry over an install from under the app's old name, notes included: keep them
-working. They, and what they rest on, are the only places that name belongs.
+It is written in [Blood](https://github.com/anomalyco/blood).
 
 ## Layout (Progressive Disclosure)
 
@@ -67,10 +65,6 @@ UI calls:
 `libs/look` is the whole design: neutral translucent surfaces and macOS's greys (`palette.blood`), one
 accent, and a few widgets (keycaps, the popover, rows). The accent is garnet by default, with orange for
 what is dangerous, or iris (`look.Accent`). Features draw with `look`, never literal colours or sizes.
-
-Platelet should look like a sibling of Blood Type, the launcher, also written in Blood: its default dark
-and light colours (`blood/libs/kit/palette.blood` in its repository) are ours but for the accent. Keep
-the two in step by hand.
 
 The notes window is minimal, after Raycast Notes: at rest only the note, a dim title and the status
 line. Buttons are icons with tooltips that show while the pointer is over the window; a new action

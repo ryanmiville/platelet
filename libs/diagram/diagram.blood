@@ -1,8 +1,8 @@
 /// Mermaid diagrams, laid out as plain shapes, lines and labels in points. Nothing here draws: the
 /// editor paints a [[Drawing]] in the palette of the moment, so a theme change lays nothing out.
 ///
-/// After Rune's `rune-mermaid`, in Platelet's "quiet cards" look: no frame, nodes as faint cards with a
-/// hairline, edges and their labels in secondary grey, at the note's text size.
+/// They look like quiet cards: no frame, nodes as faint cards with a hairline,
+/// edges and their labels in secondary grey, at the note's text size.
 namespace diagram
 
 /// What a mark is coloured by. The editor turns it into a colour of the palette.

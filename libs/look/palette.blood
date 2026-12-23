@@ -1,5 +1,5 @@
 /// Platelet's look: the only place colours, type and sizes are chosen. Neutral translucent
-/// surfaces and macOS's greys, the same as Blood Type's defaults (kept in step by hand), with garnet
+/// surfaces and macOS's greys, with garnet
 /// as the accent unless the person picks iris ([[Accent]]).
 namespace look
 
@@ -130,7 +130,7 @@ priv fn veil(alpha: f32, page: ui.Color, text: ui.Color) -> ui.Color {
 pub enum Accent {
     /// Iris turned red: the same lightness and chroma (OKLCH), so it sits on the page as gently.
     Garnet
-    /// A soft purple, Blood Type's default.
+    /// A soft purple.
     Iris
 }
 

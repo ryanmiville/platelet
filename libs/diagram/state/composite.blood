@@ -1,7 +1,5 @@
 /// Composite states: where lines enter and leave them, their concurrent regions (`--`), and states
 /// named before their composite was declared.
-///
-/// After Rune's `rune-mermaid/src/graph/state/composite.rs`.
 namespace diagram.state
 
 fn Chart.composite(c: Chart, id: str) -> Option<u64> {

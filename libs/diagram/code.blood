@@ -1,6 +1,6 @@
 /// Which parts of a label are code, set in the monospace face: `backtick` spans, labels that read as
-/// code as a whole (`past = tokens.slice(0, i + 1)`), and file names and identifiers inside prose
-/// (after rune-mermaid `canvas/code.rs`). A label is code as a whole only when it has a mark only
+/// code as a whole (`past = tokens.slice(0, i + 1)`), and file names and identifiers inside prose.
+/// A label is code as a whole only when it has a mark only
 /// code has and most of its words are code.
 namespace diagram
 

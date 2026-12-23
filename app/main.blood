@@ -135,7 +135,6 @@ priv fn open_window(mut r: ui.app.Runner<Win, Msg>, mut a: App, assets: str) nee
 /// The app itself: this run is the one Platelet of its data folder, or it asks the one that is to show
 /// its window and leaves.
 priv fn serve(l: Launch) -> u8 needs { std.sys.Host, std.Log, std.tasks.Tasks, ui.WindowHost, ui.desktop.Host, Wake } {
-    control.adopt_old_data()
     let a = App.load()
     match control.bind(a.paths.data) {
         .Running => {

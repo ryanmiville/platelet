@@ -1,7 +1,5 @@
 /// Requirement diagrams (`requirementDiagram`): requirements and elements as boxes of their
 /// fields, joined by `contains`, `satisfies` and the other relationships.
-///
-/// After Rune's `rune-mermaid/src/graph/requirement.rs`.
 namespace diagram.requirement
 
 struct Item {

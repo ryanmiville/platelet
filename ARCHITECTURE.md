@@ -30,7 +30,7 @@ None but `look` reaches the UI toolkit.
 | `blood-vim` | The Vim engine (namespace `vim`), to become a library of its own: it depends on nothing of Platelet's. [Its README](libs/blood-vim/README.md) has the key list |
 | `page` | A note laid out: every visual row, where each piece of text sits, which bytes it shows, tables included; and the way back, from a point to a byte. Draws nothing |
 | `code` | Fenced code's colours: Blood's lexers (`pkg/syntax`), and a plain one for the languages it hasn't |
-| `diagram` | Mermaid diagrams as plain shapes, lines and labels, after Rune's `rune-mermaid`. Boxes and arrows share one layout in ranks (`graph/`). A diagram that doesn't read shows as code |
+| `diagram` | Mermaid diagrams as plain shapes, lines and labels. Boxes and arrows share one layout in ranks (`graph/`). A diagram that doesn't read shows as code |
 | `pictures` | Image files decoded, turned upright and made small enough to draw |
 | `control` | The control protocol (`Command`, `Reply`, `VERSION`), the one command table (usage, docs, MCP tools), the owner-only Unix socket (`transport.blood`), the command line (`cli.blood`), the answers to commands about notes (`exec.blood`), and the MCP server (`mcp.blood`) |
 | `look` | The design system on the toolkit: palettes, type, sizes, icons and widgets (keycaps, popover, rows, fields, tooltips, the caret's blink, Settings' cards). The only place colours and sizes are chosen |
@@ -82,8 +82,7 @@ template, and `assets/` the fonts and the welcome note, which ship with the app.
   process, on the same folder and `prefs.json`; commands about the window say Platelet isn't running
   (`show`, `toggle` and `open` start it).
 - **One app per data folder:** whoever holds the lock on `<data>/control.lock` is Platelet; starting it
-  again shows the window of the one that runs. The first start also moves a data folder
-  from under the app's old name (`adopt.blood`).
+  again shows the window of the one that runs.
 - **Agents:** an agent runs `platelet mcp` (stdio) with the name it gives in `initialize`. Each tool
   call is a command sent with `by: <name>`. `read` hands back a version; `write` with that `base` is
   merged onto the note as it is now, unsaved typing included, and refused when both touched the same

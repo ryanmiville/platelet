@@ -1,6 +1,4 @@
 /// A box of a name over sections of rows: a class and its members, a requirement and its fields.
-///
-/// After Rune's `rune-mermaid/src/layout/draw.rs` (`class_box`).
 namespace diagram.boxes
 
 pub struct Box {

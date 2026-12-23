@@ -1,6 +1,4 @@
 /// A sequence diagram drawn: participants across the top, what happens down the page.
-///
-/// After Rune's `rune-mermaid/src/sequence/draw.rs`.
 namespace diagram.sequence
 
 /// How wide a bar on a participant's line is, and how far each further one is to its right.
