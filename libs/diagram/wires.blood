@@ -101,14 +101,11 @@ pub fn draw(mut c: diagram.Canvas, web: Web, set: diagram.Setting, mut ruler: pa
     for i in 0..web.wires.len() {
         c.wire(web.wires[i], placed.edges[i])
         if placed.edges[i].label is .Some(at) {
-            // A chip a shade off what is behind it, so that it reads as the line's tag. The colours
-            // behind it come first, to hide the line. A loop's label stands beside its line.
+            // A chip a shade off what is behind it, so that it reads as the line's tag. The line stops
+            // on both sides of it. A loop's label stands beside its line.
             if web.wires[i].from != web.wires[i].to {
                 let r = diagram.Rect.around(at, labels[i].w + 10.0, labels[i].h + 4.0)
-                let coats: Vec<diagram.Ink> = [.Page]
-                for _ in 0..shared(web, web.wires[i]) { coats.push(.Cluster) }
-                coats.push(.Faint { alpha: 0.05 })
-                for ink in coats { c.card(r.x0, r.y0, r.w(), r.h(), 4.0, .Some(ink), .None) }
+                c.card(r.x0, r.y0, r.w(), r.h(), 4.0, .Some(.Faint { alpha: 0.05 }), .None)
             }
             c.words_at(labels[i], at.x, at.y, diagram.small(set.size), .Faint { alpha: 0.86 })
         }
@@ -123,23 +120,6 @@ priv fn depth(web: Web, i: u64) -> u64 {
     while up is .Some(k) && n <= web.groups.len() {
         n += 1
         up = web.groups[k].parent
-    }
-    n
-}
-
-/// How many groups have both ends of `w` in them.
-priv fn shared(web: Web, w: Wire) -> u64 {
-    let n: u64 = 0
-    let a = web.nodes[w.from].home
-    for _ in 0..web.groups.len() {
-        let .Some(i) = a else { break }
-        let b = web.nodes[w.to].home
-        for _ in 0..web.groups.len() {
-            let .Some(j) = b else { break }
-            if i == j { n += 1 }
-            b = web.groups[j].parent
-        }
-        a = web.groups[i].parent
     }
     n
 }
@@ -162,13 +142,18 @@ pub fn diagram.Canvas.wire(mut c: diagram.Canvas, w: Wire, r: diagram.graph.Rout
     let ink: diagram.Ink = if w.colour is .Some(rgba) { .Stroke { rgba } } else { .Muted }
     let pen = diagram.pen(ink, w.width ?? (if w.line is .Thick { 2.75 } else { 1.5 }))
     if w.line is .Dotted {
-        // As one path, so that its dashes run on from piece to piece.
+        // As one path up to where a label breaks it, so that its dashes run on from piece to piece.
+        let dots = diagram.Pen { dash: 3.0, gap: 3.0, ..pen }
         let points: Vec<diagram.Pt> = []
         for q in r.line {
+            if !points.is_empty() && points[points.len() - 1].far(q.from) > 0.01 {
+                c.path(points, false, dots)
+                points = []
+            }
             let n: u64 = if q.straight() { 1 } else { q.steps() }
             for i in 0..=n { points.push(q.at(i.to_f32() / n.to_f32())) }
         }
-        c.path(points, false, .{ dash: 3.0, gap: 3.0, ..pen })
+        c.path(points, false, dots)
     } else {
         for q in r.line {
             if q.straight() { c.line(q.from, q.to, pen) } else { c.curve(q.from, q.a, q.b, q.to, pen) }

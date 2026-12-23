@@ -176,7 +176,7 @@ priv fn diagram.Canvas.lid(mut c: diagram.Canvas, at: diagram.Pt, rx: f32, ry: f
     let around = diagram.ellipse(at, rx, ry)
     for ink in [coat.fill, diagram.Ink.Faint { alpha: 0.06 }] { c.fan(at, around, true, ink) }
     c.arc_line(at, rx, ry, 0.0, 4, diagram.pen(coat.edge, coat.width))
-    if coat.edge is .Border { c.arc_line(at, rx, ry, 0.0, 4, .{ ink: .Faint { alpha: 0.12 }, width: coat.width, cut: true }) }
+    if coat.edge is .Border { c.arc_line(at, rx, ry, 0.0, 4, .{ ink: .Faint { alpha: 0.05 }, width: coat.width, cut: true }) }
 }
 
 /// The copy `back` places behind the front one of a stack.

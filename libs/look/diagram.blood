@@ -9,7 +9,10 @@ pub fn Palette.shade(p: Palette, ink: diagram.Ink) -> ui.Color {
         .Accent => p.accent
         .Node => if p.dark { p.tint(p.text, 0.06) } else { p.raised }
         // As it is on a card, and solid, so that the pieces of an outline don't show where they meet.
-        .Border => p.on(p.solid(p.shade(.Node))).solid_border()
+        .Border => {
+            let card = p.on(p.solid(p.shade(.Node)))
+            card.solid(card.border)
+        }
         .Cluster => p.tint(p.text, if p.dark { 0.03 } else { 0.025 })
         .Note => p.control
         .Page => p.background.with_alpha(1.0)
@@ -26,8 +29,6 @@ pub fn Palette.shade(p: Palette, ink: diagram.Ink) -> ui.Color {
         .Stroke { rgba } => p.stroked(given(rgba))
     }
 }
-
-priv fn Palette.solid_border(p: Palette) -> ui.Color { p.solid(p.border) }
 
 /// The ink of words: an author's colour only where it can be read on this theme's page.
 pub fn Palette.written(p: Palette, ink: diagram.Ink) -> ui.Color {
