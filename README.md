@@ -68,8 +68,8 @@ Setup** in `⌘K`). It works with the window closed too.
 | `↵` | On a task: check or uncheck it. On a link: open it (Normal mode; `⌘↵` with Vim off, or click the box) |
 | `⌘A` `⌘C` `⌘X` `⌘V` `⌘Z` `⇧⌘Z` | Select all, copy, cut, paste, undo, redo |
 | `⌘F` `⌘G` `⇧⌘G` | Find in the note, then the next or previous match |
-| `⌘K` | Command palette: every action (rename, copy, add an image, themes, settings, quit…), by fuzzy search, with its shortcut |
-| `⌘P` | Find a note (↑↓ ↵) |
+| `⌘K` | Command palette: every action (rename, copy, add an image, themes, settings, quit…), by fuzzy search, with its shortcut (↑↓ or `⌃P` `⌃N`, ↵) |
+| `⌘P` | Find a note (↑↓ or `⌃P` `⌃N`, ↵) |
 | `⌘N` | New note |
 | `⇧⌘⌫` | Delete the open note, or the one picked in `⌘P` (asks first; it goes to the notes folder's `.trash/`). Change it in Settings, or with `platelet set delete-hotkey` |
 | `⌘,` | Settings |
