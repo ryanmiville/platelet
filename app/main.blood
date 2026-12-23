@@ -67,6 +67,9 @@ priv layer vim.Clipboard.Window(host: u64): vim.Clipboard needs { ui.WindowHost 
     fn write(text: str) { let _ = ui.WindowHost.clipboard_write(host, std.bytes.of_str(text)) }
 }
 
+/// How long something moving waits between frames: a 120 Hz display's.
+const FRAME_MS: i64 = 8
+
 priv fn shell(a: App, mut sh: ui.app.Shell<Win, Msg>) {
     sh.window_with(.Notes, "rymi", .{
         // A Mac's panel takes the keyboard without making rymi the active app, so hiding it leaves
@@ -99,7 +102,7 @@ priv fn shell(a: App, mut sh: ui.app.Shell<Win, Msg>) {
     for fd in a.sockets { sh.fd(fd, .Socket) }
     // A command that stops halfway is given up on in time.
     if a.reading { sh.every("command", std.time.millis(100), .Socket) }
-    if a.editor.flash.is_lit() { sh.frame() }
+    if a.editor.flash.is_due(a.editor.vim.engine.yanked) { sh.every("flash", std.time.millis(FRAME_MS), .Tick) }
     if a.is_typing() { sh.at("blink", a.blink.due(), .Blink { now: a.blink.due() }) }
     if a.tip.due() is .Some(at) { sh.at("tip", at, .Tip { win: a.tip_in, ev: .Due { now: at } }) }
 }

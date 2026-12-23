@@ -168,7 +168,7 @@ fn Brush.run<Msg>(b: Brush, mut v: ui.View<Msg>, text: str, r: page.Run, y: f32)
         b.write(mut v, text[r.at.from..r.at.to].clone(), r.x, y, r.w, r.font, ink)
     }
     if r.ink is .Link { b.fill(mut v, ui.Rect.new(r.x, y + r.font.size * 0.17, r.w, 1.0), b.p.tint(ink, 0.65), 0.0) }
-    if r.strike { b.fill(mut v, ui.Rect.new(r.x, y - r.font.size * 0.31, r.w, 1.0), b.p.text, 0.0) }
+    if r.strike { b.fill(mut v, ui.Rect.new(r.x, y - r.font.size * 0.31, r.w, 1.0), ink, 0.0) }
 }
 
 /// Where the thin caret stands while typing, from the page's top left corner in the window.

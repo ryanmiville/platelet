@@ -39,7 +39,13 @@ pub fn Flash.step(mut f: Flash, yanked: Option<vim.Yank>, now: u64) {
     }
 }
 
-pub fn Flash.is_lit(f: Flash) -> bool { f is .Lit { .. } }
+/// Whether a frame would move it on: it shows, or there is a yank it hasn't flashed.
+pub fn Flash.is_due(f: Flash, yanked: Option<vim.Yank>) -> bool {
+    match f {
+        .Lit { .. } => true
+        .Off { seen } => if yanked is .Some(y) { y.id != seen } else { false }
+    }
+}
 
 /// How strong the flash is, from 1 to 0, and how many points too big.
 pub fn Flash.look(age: f32) -> (f32, f32) {
