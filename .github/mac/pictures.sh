@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Prints the pictures under $1 as text (JPEGs of quality $2, else 70), for .github/mac/pictures.py to take out of a run's log.
+# Prints the pictures under $1 as text, as JPEGs of quality $2 (70), for .github/mac/pictures.py to
+# take out of a run's log.
 set -euo pipefail
 cd "$1"
 find . -name '*.png' | sort | while read -r png; do
