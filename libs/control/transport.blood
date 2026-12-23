@@ -11,6 +11,8 @@ const MAX_REQUEST: u64 = 64 * 1024
 const READ_NS: u64 = 500_000_000
 /// How long the app may take to answer, and a little more for the client to hear it.
 const REPLY_NS: u64 = 6_000_000_000
+/// How long a client that stops reading may hold up the app, which waits for it.
+const WRITE_NS: u64 = 500_000_000
 const MAX_CLIENTS: u64 = 4
 
 /// The socket's path inside the data folder.
@@ -67,7 +69,7 @@ pub fn bind(data: str) -> Bind needs { std.sys.Fs, std.sys.Unix, std.sys.Net } {
 
 /// The folder is the person's alone, so what is in it is too.
 priv fn keep_private(dir: str) needs { std.sys.Fs } {
-    let fd = try { std.sys.Fs.open(dir, .Read)? } catch { _ => return }
+    let fd = std.sys.Fs.open(dir, .Read) ?? { return }
     let _ = try std.sys.set_file_mode(fd, 0o700)
     std.sys.Fs.close_quiet(move fd)
 }
@@ -105,12 +107,12 @@ pub fn Server.turn(mut s: Server, answer: |Request| -> Reply) -> bool needs { st
             .More => c.close_with(.Error { code: .Invalid, message: "the command didn't come in time" })
             .TooLarge => c.close_with(.Error { code: .Invalid, message: "the command is too large" })
             .Whole => {
-                let reply: Reply = try {
-                    let r = decode_request(c.line.view_of())?
-                    if r.envelope.protocol == VERSION { answer(r) } else {
+                let reply: Reply = match (try decode_request(c.line.view_of())) {
+                    .Ok(r) => if r.envelope.protocol == VERSION { answer(r) } else {
                         .Error { code: .Outdated, message: "this rymi speaks control protocol $VERSION, the command sent ${r.envelope.protocol}" }
                     }
-                } catch { _ => .Error { code: .Invalid, message: "not a control request" } }
+                    .Err(_) => .Error { code: .Invalid, message: "not a control request" }
+                }
                 answered = true
                 c.close_with(reply)
             }
@@ -136,20 +138,32 @@ fn Client.read(mut c: Client) -> Read needs { std.sys.Net } {
     }
 }
 
-fn Client.close_with(move c: Client, reply: Reply) needs { std.sys.Net } {
+fn Client.close_with(move c: Client, reply: Reply) needs { std.sys.Net, std.sys.Clock } {
     let Client { fd, .. } = move c
     reply_and_close(move fd, reply)
 }
 
-fn reply_and_close(move fd: std.os.Fd, reply: Reply) needs { std.sys.Net } {
-    // The other end only waits for this: a blocking write is a short one.
-    let _ = try std.sys.Net.set_nonblocking(fd, false)
-    let _ = try std.sys.Net.send(fd, std.bytes.of_str("${std.json.encode(reply)}\n"))
+/// The other end only waits for this, so it takes no time, unless the client is stuck.
+fn reply_and_close(move fd: std.os.Fd, reply: Reply) needs { std.sys.Net, std.sys.Clock } {
+    let line = std.bytes.Bytes.new()
+    line.push_str(std.json.encode(reply))
+    line.push_byte('\n')
+    let give_up = std.sys.Clock.now() + WRITE_NS
+    let sent: u64 = 0
+    while sent < line.len() {
+        match (try std.sys.Net.send_from(fd, line, sent)) {
+            .Ok(n) => sent += n
+            .Err(e) => {
+                if !(e.kind is .WouldBlock) || std.sys.Clock.now() >= give_up { break }
+                std.sys.Clock.sleep(std.time.millis(1))
+            }
+        }
+    }
     std.sys.Net.close_quiet(move fd)
 }
 
 /// Lets the socket and the lock go as the app leaves.
-pub fn Server.close(move s: Server) needs { std.sys.Fs, std.sys.Net } {
+pub fn Server.close(move s: Server) needs { std.sys.Fs, std.sys.Net, std.sys.Clock } {
     let Server { listener, lock, path, clients } = move s
     clients.drain_with { move c => c.close_with(.Error { code: .NotRunning, message: "rymi is quitting" }) }
     std.sys.Net.close_quiet(move listener)
@@ -170,7 +184,7 @@ pub fn send(socket: str, c: Command, by: Option<str>) -> Reply needs { std.sys.U
     }
     let line = std.bytes.Bytes.new()
     if !read_all(fd, mut line) { return .Error { code: .Timeout, message: "no answer from rymi" } }
-    try { std.json.decode_bytes<Reply>(line.view_of())? } catch { _ => .Error { code: .Outdated, message: "can't read rymi's answer" } }
+    std.json.decode_bytes<Reply>(line.view_of()) ?? .Error { code: .Outdated, message: "can't read rymi's answer" }
 }
 
 /// Reads until the other end closes. False when it takes too long.
@@ -192,5 +206,5 @@ priv fn read_all(fd: std.os.Fd, mut into: std.bytes.Bytes) -> bool needs { std.s
             let ready: Vec<std.sys.PollEvent> = []
             let _ = std.sys.Poll.wait(mut poller, mut ready, .Some(deadline - now))?
         }
-    } catch { _ => false }
+    } catch { std.sys.IoError { .. } => false }
 }

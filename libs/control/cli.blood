@@ -27,7 +27,7 @@ pub fn help(version: str) -> str {
 pub fn docs() -> str needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } {
     let rows: Vec<str> = []
     for r in COMMANDS {
-        let app = try { parse(split_example(r.example))? is .Some(p) && p.command.needs_app() } catch { _ => false }
+        let app = (parse(split_example(r.example)) ?? .None) is .Some(p) && p.command.needs_app()
         let agents = match r.agents { .Read => "reads", .Act => "edits", .No => "" }
         rows.push("| `${cell(r.usage)}` | ${cell(r.summary)} | `${cell(r.example)}` | ${if app { "yes" } else { "no" }} | $agents |")
     }
@@ -78,10 +78,10 @@ priv fn out(text: str) needs { std.sys.Stdio } { let _ = try std.sys.Stdio.write
 /// `wait_ms` runs out.
 pub fn watch(note: Option<str>, since: Option<str>, wait_ms: u64, by: Option<str>, paths: notes.Paths) -> Reply needs { std.sys.Host, std.Log } {
     let deadline = std.sys.Clock.now() + wait_ms * 1_000_000
-    let since = since.clone()
+    let seen = since.clone()
     loop {
-        match dispatch(.Watch { note: note.clone(), version: since.clone() }, by, paths) {
-            .Note { version, .. } if since.is_none() => since = .Some(version.clone())
+        match dispatch(.Watch { note: note.clone(), version: seen.clone() }, by, paths) {
+            .Note { version, .. } if seen.is_none() => seen = .Some(version.clone())
             .Unchanged { id, version } => {
                 if std.sys.Clock.now() >= deadline { return .Error { code: .Timeout, message: "$id is still version $version" } }
                 std.sys.Clock.sleep(std.time.millis(250))

@@ -81,7 +81,7 @@ fn Words.need(w: Words, or: str) -> str fails { Usage } { w.rest() ?? fail Usage
 fn Words.text(w: Words, allow_empty: bool) -> str needs { std.sys.Stdio } fails { Usage } {
     let joined = w.rest() ?? ""
     if joined == "-" || (w.left.is_empty() && !allow_empty && !std.sys.Stdio.is_tty(0)) {
-        let all = try { std.sys.Stdio.read_all_bytes(64 * 1024 * 1024)? } catch { _ => fail Usage { why: "can't read stdin" } }
+        let all = std.sys.Stdio.read_all_bytes(64 * 1024 * 1024) ?? fail Usage { why: "can't read stdin" }
         return std.text.from_utf8_lossy(all.view_of())
     }
     if w.left.is_empty() && !allow_empty { fail Usage { why: "give the text, or `-` to read it from stdin" } }

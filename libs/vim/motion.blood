@@ -284,7 +284,7 @@ priv fn paragraph(s: str, cur: u64, n: u64, fwd: bool, cx: Context) -> Option<La
     at_col(s, cx, if !past { r.from } else if cx.for_op { s.len() } else { vim.text.last_char(s, r.from) }, .Exclusive)
 }
 
-priv fn is_char(c: Option<std.text.Char>, want: u32) -> bool { if c is .Some(c) { c == want } else { false } }
+priv fn is_char(c: Option<std.text.Char>, want: u32) -> bool { if c is .Some(x) { x == want } else { false } }
 
 priv fn find(s: str, cur: u64, f: LastFind, n: u64, again: bool) -> Option<Landing> {
     let start = vim.text.line_start(s, cur)

@@ -27,12 +27,12 @@ fn Turn.from(t: Turn, x: u64, y: u64, w: u64, h: u64) -> (u64, u64)
     ensures { r => r.0 < w && r.1 < h }
 {
     let across = if t.swaps() { h } else { w }
-    let x = if t.mirrored { across - 1 - x } else { x }
+    let column = if t.mirrored { across - 1 - x } else { x }
     match t.quarters % 4 {
-        0 => (x, y)
-        1 => (y, h - 1 - x)
-        2 => (w - 1 - x, h - 1 - y)
-        _ => (w - 1 - y, x)
+        0 => (column, y)
+        1 => (y, h - 1 - column)
+        2 => (w - 1 - column, h - 1 - y)
+        _ => (w - 1 - y, column)
     }
 }
 

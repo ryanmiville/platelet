@@ -129,7 +129,7 @@ pub fn is_file(path: str) -> bool needs { std.sys.Fs } {
 }
 
 pub fn Store.exists(s: Store, id: str) -> bool needs { std.sys.Fs } {
-    try { is_file(s.path(id)?) } catch { _ => false }
+    is_file(s.path(id) ?? { return false })
 }
 
 pub fn Store.read(s: Store, id: str) -> str needs { std.sys.Fs } fails { Error } {

@@ -186,7 +186,7 @@ priv fn prefs_path(data: str) -> str { std.path.join(data, "prefs.json") }
 
 /// The saved prefs, or the defaults when there are none (or they don't parse).
 pub fn Prefs.load(data: str) -> Prefs needs { std.sys.Fs } {
-    try { std.json.decode<Prefs>(std.sys.Fs.read_text(prefs_path(data))?)? } catch { _ => Prefs.new() }
+    std.json.decode<Prefs>(std.sys.Fs.read_text(prefs_path(data)) ?? "") ?? Prefs.new()
 }
 
 pub fn Prefs.save(p: Prefs, data: str) needs { std.sys.Fs } fails { Error } {

@@ -31,7 +31,7 @@ pub fn display(stem: str, text: str) -> str {
 /// (`rycast/README.md`), since many folders hold a README.
 pub fn of_file(path: str) -> str {
     let name = std.path.file_name(path) ?? path.clone()
-    let dir = try { std.path.file_name(std.path.parent(path)?)? } catch { NotFound {} => "" }
+    let dir = std.path.file_name(std.path.parent(path) ?? "") ?? ""
     if dir.is_empty() || dir == "/" { name } else { "$dir/$name" }
 }
 

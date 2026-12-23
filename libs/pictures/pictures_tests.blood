@@ -20,8 +20,8 @@ test "turning visits every pixel once" {
 
 test "a picture is made no wider than asked, and keeps its shape" {
     let pixels = Vec.filled<u8>(40 * 20 * 4, 200)
-    let png = try { image.png_encode(image.Image { w: 40, h: 20, pixels })? } catch { _ => [] }
-    let p = try { pictures.develop(png, 10)? } catch { _ => { assert false; return } }
+    let png = image.png_encode(image.Image { w: 40, h: 20, pixels })?
+    let p = pictures.develop(png, 10)?
     assert p.w == 10 && p.h == 5 && p.own_w == 40 && p.own_h == 20 && p.pixels.len() == 200
 }
 
@@ -30,7 +30,6 @@ test "damaged pictures are refused, never trapped on" {
         let b: Vec<u8> = [0xff, 0xd8, 0xff, 0xe1, 0, 30, 'E', 'x', 'i', 'f', 0, 0]
         for _i in 0..t.pick(60) { b.push(t.pick(256).to_u8()) }
         if t.bool() { b.push('I') }
-        let refused = try { let _ = pictures.develop(b, 10)?; false } catch { _ => true }
-        refused
+        (try pictures.develop(b, 10)).is_err()
     }
 }

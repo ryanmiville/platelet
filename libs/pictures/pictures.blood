@@ -28,7 +28,7 @@ pub fn develop(bytes: [u8], widest: u32) -> Photo fails { Error }
     if own_w == 0 || own_h == 0 { fail .Unreadable }
     let small = if own_w > widest {
         let h = std.num.max((own_h.to_u64() * widest.to_u64() / own_w.to_u64()).to_u32(), 1)
-        try { image.resize(full, widest, h)? } catch { _ => fail .Unreadable }
+        image.resize(full, widest, h) ?? fail .Unreadable
     } else { move full }
     let turn = turned(bytes)
     let (own_w, own_h) = if turn.swaps() { (own_h, own_w) } else { (own_w, own_h) }
@@ -37,7 +37,7 @@ pub fn develop(bytes: [u8], widest: u32) -> Photo fails { Error }
 }
 
 priv fn decoded(bytes: [u8]) -> Option<image.Image> {
-    try { .Some(image.decode(bytes, image.Caps { max_pixels: MOST })?) } catch { _ => .None }
+    (try image.decode(bytes, image.Caps { max_pixels: MOST })).ok()
 }
 
 priv fn is_svg(bytes: [u8]) -> bool {
@@ -50,8 +50,8 @@ priv fn is_svg(bytes: [u8]) -> bool {
 
 /// A drawing twice its own size, so it stays sharp on a Retina screen.
 priv fn drawn(bytes: [u8], widest: u32) -> Option<image.Image> {
-    let own = try { svg.render(bytes, 0, 0)? } catch { _ => return .None }
+    let own = svg.render(bytes, 0, 0) ?? { return .None }
     let w = std.num.min(own.width * 2, widest.to_u64())
-    let big = try { svg.render(bytes, w, 0)? } catch { _ => return .None }
+    let big = svg.render(bytes, w, 0) ?? { return .None }
     .Some(image.Image { w: big.width.to_u32(), h: big.height.to_u32(), pixels: move big.pixels })
 }

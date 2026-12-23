@@ -14,9 +14,9 @@ pub fn main() -> u8 needs { std.sys.Host } {
         std.sys.Stdio.eprintln("docs: $FILE is out of date: run scripts/docs.sh")
         return 1
     }
-    try { std.sys.Fs.write(FILE, std.bytes.of_str(text))? } catch { _ => {
+    if (try std.sys.Fs.write(FILE, std.bytes.of_str(text))).is_err() {
         std.sys.Stdio.eprintln("docs: can't write $FILE")
         return 1
-    } }
+    }
     0
 }

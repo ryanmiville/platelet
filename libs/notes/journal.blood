@@ -104,7 +104,8 @@ pub fn Journal.set_authors(j: Journal, id: str, text: str, authors: Authors) nee
 
 priv fn Journal.decoded<T: std.Json>(j: Journal, kind: str, id: str) -> Option<T> needs { std.sys.Fs } {
     let .Some(path) = j.file(kind, id, "json") else { return .None }
-    try { .Some(std.json.decode<T>(std.sys.Fs.read_text(path)?)?) } catch { _ => .None }
+    let text = std.sys.Fs.read_text(path) ?? { return .None }
+    (try std.json.decode<T>(text)).ok()
 }
 
 pub fn Journal.agent_edit(j: Journal, id: str) -> Option<AgentEdit> needs { std.sys.Fs } {
@@ -117,7 +118,7 @@ pub fn Journal.agent_edits(j: Journal) -> Vec<NoteEdit> needs { std.sys.Fs } {
     let out: Vec<NoteEdit> = []
     for e in std.sys.Fs.list(dir) ?? [] {
         if !e.name.ends_with(".json") { continue }
-        let edit = try { std.json.decode<AgentEdit>(std.sys.Fs.read_text(std.path.join(dir, e.name))?)? } catch { _ => continue }
+        let edit = std.json.decode<AgentEdit>(std.sys.Fs.read_text(std.path.join(dir, e.name)) ?? "") ?? { continue }
         let id = edit.id.clone() ?? e.name[..e.name.len() - 5].clone()
         out.push(NoteEdit { id, edit })
     }

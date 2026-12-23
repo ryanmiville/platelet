@@ -14,8 +14,7 @@ test "notes live in a folder of files" {
         assert s.rename(a, "plans 2027")? == "plans 2027 2"
         s.trash(b)?
         assert !s.exists(b) && std.sys.Fs.exists("/notes/.trash/Untitled 2.md")?
-        let bad = try { s.write("../x", "no")?; false } catch { _ => true }
-        assert bad
+        assert (try s.write("../x", "no")).is_err()
         assert s.attach(c, "a b.png", b"123")? == "attachments/a b.png"
         assert s.attach(c, "a b.png", b"123")? == "attachments/a b 2.png"
         assert image_line("attachments/a b.png") == "![](<attachments/a b.png>)"
@@ -28,8 +27,7 @@ test "prefs survive a save, and each setting checks its value" {
         assert p == Prefs.new()
         assert p.apply(.TextSize(.XLarge))? == "text size: x-large"
         assert p.apply(.NotesFolder(.Some("/synced")))? == "notes folder: /synced"
-        let bad = try { let _ = p.apply(.Hotkey("n"))?; false } catch { _ => true }
-        assert bad
+        assert (try p.apply(.Hotkey("n"))).is_err()
         p.show("/code/app/README.md")
         p.save("/data")?
         assert Prefs.load("/data") == p && p.recent_files.len() == 1

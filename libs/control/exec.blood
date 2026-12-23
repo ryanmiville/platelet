@@ -105,7 +105,7 @@ priv fn Ctx.answered(mut cx: Ctx, c: Command) -> Reply needs { std.sys.Fs, std.s
             let .Some(v) = base else { return cx.change(id, now, notes.merge.diff(now, text), "wrote")? }
             let .Some(then) = cx.journal.recall(v) else { fail .Invalid("no text has version $v: read the note again") }
             let splices = try { notes.merge.merge(then, now, text)? } catch {
-                _ => return .Error { code: .Conflict, message: "the note changed at the same place since you read it: read it again and redo the edit" }
+                notes.merge.Clash {} => return .Error { code: .Conflict, message: "the note changed at the same place since you read it: read it again and redo the edit" }
             }
             cx.change(id, now, splices, "wrote")?
         }
@@ -180,7 +180,7 @@ priv fn Ctx.changes(cx: Ctx, query: Option<str>) -> Reply needs { std.sys.Fs } f
     } else { cx.journal.agent_edits() }
     let changes: Vec<NoteChanges> = []
     for e in edits {
-        let now = try { cx.text(e.id)? } catch { _ => continue }
+        let now = cx.text(e.id) ?? { continue }
         let diff = match cx.journal.recall(e.edit.version) {
             .Some(then) => if then == now { "" } else { unified(then, now, "${e.id} (after ${e.edit.agent})", "${e.id} (now)") }
             .None => "(the text the agent left is no longer kept)"
