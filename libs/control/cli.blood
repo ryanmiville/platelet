@@ -179,15 +179,16 @@ priv fn print(r: Reply) -> u8 needs { std.sys.Stdio } {
             for c in changes { if c.diff.is_empty() { lines.push("${c.id}: nothing written since ${c.agent}'s last edit") } else { lines.push(c.diff.trim_end().clone()) } }
         }
         .Tasks { tasks, .. } => for i in 0..tasks.len() { lines.push("${i + 1}. [${if tasks[i].done { "x" } else { " " }}] ${tasks[i].text}") }
-        .Config { hotkey, hotkey_refused, delete_hotkey, theme, accent, text_size, counts, vim, notes_folder, notes_folder_default } => {
+        .Config { hotkey, hotkey_refused, shortcuts, theme, accent, text_size, counts, vim, notes_folder, notes_folder_default } => {
             lines.push("hotkey:        $hotkey${if hotkey_refused is .Some(why) { " (not working: $why)" } else { "" }}")
-            lines.push("delete-hotkey: $delete_hotkey")
             lines.push("theme:         ${theme.word()}")
             lines.push("accent:        ${accent.word()}")
             lines.push("text-size:     ${text_size.word()}")
             lines.push("counts:        ${if counts { "on" } else { "off" }}")
             lines.push("vim:           ${if vim { "on" } else { "off" }}")
             lines.push("notes-folder:  $notes_folder${if notes_folder_default { " (default)" } else { "" }}")
+            lines.push("shortcuts:")
+            for s in shortcuts { lines.push("  ${s.action}${" ".repeat(16 - std.num.min(s.action.len(), 15))}${if s.keys.is_empty() { "none" } else { s.keys }}") }
         }
         .Keymap { file, exists, mappings, problems } => {
             lines.push("$file${if exists { "" } else { " (not there yet: put `[keys]` in it, then lines like `gl = \"$$\"`)" }}")

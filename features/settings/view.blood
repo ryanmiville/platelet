@@ -25,6 +25,7 @@ pub fn view(s: Phase, f: Facts, w: f32, h: f32, p: look.Palette, mut v: ui.View<
         v.row("side", ui.Box { w: .Fixed { pt: SIDE }, h: .Fill, pad: ui.Insets.all(look.SIDEBAR_INSET) }) { mut v =>
             let tabs: Vec<look.Tab<Event>> = [
                 .{ title: "General", icon: .Gear, tint: p.secondary, on: at is .General, press: .Go { page: .General } }
+                .{ title: "Shortcuts", icon: .Keyboard, tint: p.orange, on: at is .Shortcuts, press: .Go { page: .Shortcuts } }
                 .{ title: "Appearance", icon: .Appearance, tint: p.purple, on: at is .Appearance, press: .Go { page: .Appearance } }
             ]
             look.sidebar(mut v, "Platelet", tabs, h - 2.0 * look.SIDEBAR_INSET, p)
@@ -49,9 +50,10 @@ pub fn scrolled(s: Phase, f: Facts, w: f32, h: f32, dy: f32, p: look.Palette) ->
 priv fn blocks(s: Phase, f: Facts, p: look.Palette) -> Vec<look.Block<Event>> {
     let .Open { page: at, recorder, .. } = s else { return [] }
     let out: Vec<look.Block<Event>> = []
-    if f.trouble is .Some(why) { out.push(.Trouble { text: why.clone() }) }
+    if f.trouble is .Some(why) && !(recorder is .Changed { .. }) { out.push(.Trouble { text: why.clone() }) }
     match at {
-        .General => general(mut out, f, recorder, p)
+        .General => general(mut out, f, p)
+        .Shortcuts => shortcuts(mut out, f, recorder, p)
         .Appearance => appearance(mut out, f.prefs)
     }
     out
@@ -60,29 +62,32 @@ priv fn blocks(s: Phase, f: Facts, p: look.Palette) -> Vec<look.Block<Event>> {
 /// What a folder button says: the file manager's name.
 priv fn show_folder() -> str { if std.os.target() is .MacOs { "Show in Finder" } else { "Open Folder" } }
 
-/// A shortcut's field (press it to record a new chord), and Reset once it isn't the default.
-priv fn shortcut(which: Chord, chord: str, usual: str, recorder: Recorder) -> Vec<look.Control<Event>> {
-    let field: look.Control<Event> = .Shortcut { chord: chord.clone(), recording: recorder == .Recording { which }, press: .Record { which } }
-    if chord == usual { return [field] }
-    [field, .Push { label: "Reset", press: .Change { setting: which.setting(usual) } }]
+/// A shortcut's row: its field (press it to record new keys), and Reset once they aren't the usual ones.
+priv fn shortcut(which: Chord, title: str, subtitle: str, chord: str, f: Facts, recorder: Recorder, p: look.Palette) -> look.Setting<Event> {
+    let controls: Vec<look.Control<Event>> = []
+    if chord != which.usual() { controls.push(.Push { label: "Reset", press: .Reset { which } }) }
+    controls.push(.Shortcut { chord: chord.clone(), recording: recorder == .Recording { which }, clears: which is .Action { .. }, press: .Record { which } })
+    let note: Option<(str, ui.Color)> = .None
+    if which is .Summon && f.refused is .Some(why) { note = .Some(("Not working: $why", p.danger)) }
+    if recorder == (.Changed { which }) && f.trouble is .Some(why) { note = .Some((why.clone(), p.danger)) }
+    .{ title: title.clone(), subtitle: subtitle.clone(), note, controls }
 }
 
-priv fn general(mut out: Vec<look.Block<Event>>, f: Facts, recorder: Recorder, p: look.Palette) {
+/// The global hotkey, then every action of the command palette.
+priv fn shortcuts(mut out: Vec<look.Block<Event>>, f: Facts, recorder: Recorder, p: look.Palette) {
+    out.push(.Caption { text: "Click a shortcut, then press the new keys. ${std.text.join(look.chord("backspace"), "")} leaves it with none. In the command palette, Tab does the same for the picked command." })
+    out.push(.Section { title: .Some("From Any App"), rows: [shortcut(.Summon, "Show or hide Platelet", "", f.prefs.hotkey, f, recorder, p)] })
+    let rows: Vec<look.Setting<Event>> = []
+    for n in 0..notes.BINDABLE.len {
+        let b = notes.BINDABLE[n]
+        let always = if !(std.os.target() is .MacOs) { "" } else if b.id == "hide" { "⌘W always works too." } else if b.id == "quit" { "⌘Q always works too." } else { "" }
+        rows.push(shortcut(.Action { n }, b.title, always, f.prefs.shortcut(b.id), f, recorder, p))
+        if n + 1 == notes.BINDABLE.len || notes.BINDABLE[n + 1].section != b.section { out.push(.Section { title: .Some(b.section.clone()), rows: std.mem.take(mut rows) }) }
+    }
+}
+
+priv fn general(mut out: Vec<look.Block<Event>>, f: Facts, p: look.Palette) {
     let usual = notes.Prefs.new()
-    let not_working: Option<(str, ui.Color)> = if f.refused is .Some(why) { .Some(("Not working: $why", p.danger)) } else { .None }
-    out.push(.Section { title: .Some("Shortcuts"), rows: [
-        .{
-            title: "Show Platelet"
-            subtitle: "The hotkey that shows and hides the notes window from any app."
-            note: not_working
-            controls: shortcut(.Summon, f.prefs.hotkey, usual.hotkey, recorder)
-        }
-        .{
-            title: "Delete note"
-            subtitle: "Deletes the open note, or the one picked in the notes list. It asks first."
-            controls: shortcut(.Delete, f.prefs.delete_hotkey, usual.delete_hotkey, recorder)
-        }
-    ] })
     let vim: Vec<look.Segment<Event>> = []
     for (to, label) in [(true, "On"), (false, "Off")] { vim.push(.{ label: label.clone(), on: f.prefs.vim == to, press: .Change { setting: .Vim(to) } }) }
     out.push(.Section { title: .Some("Editing"), rows: [

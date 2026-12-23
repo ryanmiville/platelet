@@ -68,12 +68,16 @@ Setup** in `⌘K`). It works with the window closed too.
 | `↵` | On a task: check or uncheck it. On a link: open it (Normal mode; `⌘↵` with Vim off, or click the box) |
 | `⌘A` `⌘C` `⌘X` `⌘V` `⌘Z` `⇧⌘Z` | Select all, copy, cut, paste, undo, redo |
 | `⌘F` `⌘G` `⇧⌘G` | Find in the note, then the next or previous match |
-| `⌘K` | Command palette: every action (rename, copy, add an image, themes, settings, quit…), by fuzzy search, with its shortcut (↑↓ or `⌃P` `⌃N`, ↵) |
+| `⌘K` | Command palette: every action (rename, copy, add an image, themes, settings, quit…), by fuzzy search, with its shortcut (↑↓ or `⌃P` `⌃N`, ↵). `⇥` sets the picked action's shortcut |
 | `⌘P` | Find a note (↑↓ or `⌃P` `⌃N`, ↵) |
 | `⌘N` | New note |
-| `⇧⌘⌫` | Delete the open note, or the one picked in `⌘P` (asks first; it goes to the notes folder's `.trash/`). Change it in Settings, or with `platelet set delete-hotkey` |
+| `⌃X` | Delete the open note, or the one picked in `⌘P` (asks first; it goes to the notes folder's `.trash/`). `⇧Ctrl⌫` off macOS. It wins over Vim's `⌃X`; `"g-" = "<C-x>"` in [your Vim keys](libs/blood-vim#your-own-keys) gives that another key |
 | `⌘,` | Settings |
 | `⌘W` | Hide the window |
+
+Every action in the command palette can have a shortcut, or another one than it has: press `⇥` on it in
+`⌘K`, or open Settings, Shortcuts. From a script, `platelet set shortcut copy cmd+shift+c` (`default`
+and `none` work too), and `platelet config` lists them all. A shortcut needs `⌘` or `⌃`.
 
 Off macOS `⌘` is `Ctrl`, and there is no global hotkey: bind `platelet toggle` in your desktop's
 settings.

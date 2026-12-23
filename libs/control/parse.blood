@@ -169,7 +169,7 @@ pub fn parse(args: [str]) -> Option<Parsed> needs { std.sys.Stdio, std.sys.Env, 
         }
         "settings" | "preferences" => {
             let tab: Option<SettingsTab> = .None
-            if w.rest() is .Some(t) { tab = .Some(SettingsTab.parse(t.trim()) ?? fail Usage { why: "“$t” isn't a settings page: general or appearance" }) }
+            if w.rest() is .Some(t) { tab = .Some(SettingsTab.parse(t.trim()) ?? fail Usage { why: "“$t” isn't a settings page: general, shortcuts or appearance" }) }
             .Settings { tab }
         }
         "config" => .Config
@@ -217,7 +217,10 @@ priv fn Words.setting(mut w: Words) -> notes.Setting needs { std.sys.Env, std.sy
     let value = w.need("set $key to what?")?.trim().clone()
     match key {
         "hotkey" => .Hotkey { value }
-        "delete-hotkey" => .DeleteHotkey { value }
+        "shortcut" => {
+            let at = value.find(" ") ?? fail Usage { why: "set the shortcut of $value to what? keys like cmd+shift+c, default or none" }
+            .Shortcut { action: value[..at].clone(), value: value[at..].trim().clone() }
+        }
         "theme" | "appearance" => .Theme { value: notes.Appearance.parse(value) ?? fail Usage { why: "“$value” isn't system, light or dark" } }
         "accent" => .Accent { value: notes.Accent.parse(value) ?? fail Usage { why: "“$value” isn't garnet or iris" } }
         "text-size" => .TextSize { value: notes.TextSize.parse(value) ?? fail Usage { why: "“$value” isn't small, default, large or x-large" } }

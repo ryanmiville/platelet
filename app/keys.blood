@@ -1,7 +1,7 @@
-/// The window's keys. While Platelet asks before deleting a note, that question has them all. Else
-/// chords (⌘N, ⌘P, ⌘K, ⌘W, ⌘, and the delete shortcut, which Settings can change) come before
-/// what is open, so Vim never sees them, and so does ↵ on a task or a link in Normal mode (check
-/// it, open it, as a click does in Obsidian; ⌘↵ with Vim off, where ↵ is a new line). Esc hides the
+/// The window's keys. While Platelet asks before deleting a note, or listens for a new shortcut, that has
+/// them all. Else the actions' shortcuts ([[notes.BINDABLE]], which anyone can change) and the text
+/// chords come before what is open, so Vim never sees them, and so does ↵ on a task or a link in
+/// Normal mode (check it, open it, as a click does in Obsidian; ⌘↵ with Vim off, where ↵ is a new line). Esc hides the
 /// window when nothing took it, as nothing does with Vim off. After
 /// Tinycast's note window (⌘N, ⌘P, ⌘W) and Raycast Notes.
 namespace app
@@ -47,16 +47,16 @@ priv fn App.key(mut a: App, key: ui.KeyIn, repeat: bool, ev: ui.InputEvent) need
         if confirm.key(key, repeat) is .Some(e) { a.send_confirm(move e) }
         return
     }
-    if look.Chord.parse(a.prefs.delete_hotkey) is .Some(c) && c.matches(key, ev.mods) {
-        a.ask_delete()
+    if a.palette.is_recording() {
+        if !repeat { a.send_palette(.Key { key, mods: ev.mods }) }
         return
     }
-    // Before the chords: off a Mac, Ctrl-N and Ctrl-P are ⌘N and ⌘P too.
+    // Before the shortcuts: off a Mac, Ctrl-N and Ctrl-P are ⌘N and ⌘P too.
     if (a.switcher.is_open() || a.palette.is_open()) && row_step(key, ev.mods) is .Some(by) {
         if a.switcher.is_open() { a.send_switcher(.Move { by }) } else { a.send_palette(.Move { by }) }
         return
     }
-    if a.chord(key, ev.mods) { return }
+    if a.shortcut(key, repeat, ev.mods) || a.chord(key, ev.mods) { return }
     if a.switcher.is_open() {
         a.send_switcher(match key {
             .Enter => .Submit
@@ -69,12 +69,13 @@ priv fn App.key(mut a: App, key: ui.KeyIn, repeat: bool, ev: ui.InputEvent) need
         a.send_palette(match key {
             .Enter => .Submit
             .Escape => .Close
+            .Tab => .Record
             _ => .Typed { ev: ev.clone() }
         })
         return
     }
     let vim_on = a.editor.has_vim()
-    if key is .Enter && (if vim_on { bare(ev.mods) } else { ev.mods.cmd }) && a.editor.target().is_some() {
+    if key is .Enter && vim_on && bare(ev.mods) && a.editor.target().is_some() {
         a.send(.Activate)
         return
     }
@@ -102,7 +103,44 @@ priv fn row_step(key: ui.KeyIn, m: ui.Mods) -> Option<i64> {
     }
 }
 
-/// The window's own chords. True takes the key.
+/// The actions' shortcuts. True takes the key.
+priv fn App.shortcut(mut a: App, key: ui.KeyIn, repeat: bool, m: ui.Mods) -> bool needs { Ground } {
+    if !m.cmd && !m.ctrl { return false }
+    let .Some(keys) = look.Chord { key, mods: m }.spell() else { return false }
+    let id = ""
+    for b in notes.BINDABLE { if a.prefs.shortcut(b.id) == keys { id = b.id.clone(); break } }
+    if id.is_empty() || !a.prefs.is_changed(id) && a.is_vims(id) { return false }
+    // A field undoes its own typing, and over the note list the note isn't what one means.
+    let covered = a.switcher.is_open() || a.palette.is_open()
+    if covered && id is "activate" | "undo" | "redo" { return false }
+    if a.switcher.is_open() && id is "rename" | "find-in-note" | "copy" | "add-image" { return false }
+    if repeat && !(id is "undo" | "redo") { return true }
+    match id {
+        "commands" => if a.palette.is_open() { a.send_palette(.Close) } else { a.open_palette("") }
+        "find" => if a.switcher.is_open() { a.send_switcher(.Close) } else { a.open_switcher("") }
+        // The note picked in the switcher, while it's open.
+        "delete" => a.ask_delete()
+        // With nothing to check or open, the key is the editor's.
+        _ => return a.run_named(id) || id != "activate"
+    }
+    true
+}
+
+/// Off a Mac ⌘ is Ctrl, and some of the usual shortcuts are Vim's keys: they stay Vim's until someone
+/// gives them to an action.
+priv fn App.is_vims(a: App, id: str) -> bool {
+    if std.os.target() is .MacOs { return false }
+    let mode = a.editor.vim.engine.mode
+    match id {
+        "undo" | "redo" | "find-in-note" => !(mode is .Plain)
+        // Ctrl-W deletes a word in Vim's Insert mode.
+        "hide" => mode is .Insert | .Replace
+        _ => false
+    }
+}
+
+/// The chords nothing can change: a Mac's for text, for closing a window and for quitting. True takes
+/// the key.
 priv fn App.chord(mut a: App, key: ui.KeyIn, m: ui.Mods) -> bool needs { Ground } {
     if !m.cmd || m.opt { return false }
     let .Char { ch } = key else { return false }
@@ -113,12 +151,7 @@ priv fn App.chord(mut a: App, key: ui.KeyIn, m: ui.Mods) -> bool needs { Ground 
     let mine = note && (mac || mode is .Plain)
     let typing = note && (mac || mode.is_typing())
     match ch {
-        'n' => a.new_note()
-        'p' => if a.switcher.is_open() { a.send_switcher(.Close) } else { a.open_switcher("") }
-        'k' => if a.palette.is_open() { a.send_palette(.Close) } else { a.open_palette("") }
-        ',' => a.send_settings(.Open { page: .None })
-        // Ctrl-W deletes a word in Vim's Insert mode.
-        'w' if mac || !(mode is .Insert | .Replace) => a.summon(.Hide)
+        'w' if mac => a.summon(.Hide)
         // A Mac's text chords, in the note.
         'a' if typing => a.send(.Run { command: .SelectAll })
         'v' if typing => a.paste()
@@ -127,8 +160,6 @@ priv fn App.chord(mut a: App, key: ui.KeyIn, m: ui.Mods) -> bool needs { Ground 
             a.copy_selection()
             if !(mode is .Normal) { a.send(.Paste { text: "" }) }
         }
-        'z' if mine => a.send(.Run { command: if m.shift { .Redo } else { .Undo } })
-        'f' if mine => a.send(.Run { command: .Find })
         'g' if mine => a.send(.Run { command: if m.shift { .FindPrevious } else { .FindNext } })
         'q' if mac => a.life = .Leaving
         _ => return false

@@ -2,7 +2,8 @@
 /// each with its shortcut. Typing filters fuzzily by the action's name, then by the words it also
 /// answers to ("trash" finds Delete Note). After Raycast's ⌘K actions, drawn as the switcher.
 ///
-/// Rename Note… keeps the popover open on a field for the new name ([[Phase.Renaming]]).
+/// Rename Note… keeps the popover open on a field for the new name ([[Phase.Renaming]]). ⇥ records a
+/// shortcut for the picked action ([[Phase.Recording]]), then the list is back as it was.
 namespace palette
 
 pub struct Search {
@@ -21,7 +22,16 @@ pub struct Name {
     pub refused: Option<(str, str)> = .None
 }
 
-pub enum Phase { Closed, Open { on: Search }, Renaming { name: Name } }
+/// Listening for the keys of one action.
+pub struct Recording {
+    /// The list it came from, and goes back to.
+    pub list: Search
+    pub item: Item
+    /// Why the last keys couldn't be used.
+    pub refused: Option<str> = .None
+}
+
+pub enum Phase { Closed, Open { on: Search }, Renaming { name: Name }, Recording { of: Recording } }
 
 pub enum Event {
     /// Open on these actions, searching `query`.
@@ -34,7 +44,17 @@ pub enum Event {
     Wheel { dy: f32 }
     /// Ask for the note's new name, starting from `title`.
     Rename { id: str, title: str }
-    /// The name couldn't be used.
+    /// Listen for a new shortcut for the picked action.
+    Record
+    /// A key pressed while listening.
+    Key { key: ui.KeyIn, mods: ui.Mods }
+    /// Take the action's shortcut away.
+    Unbind
+    /// The shortcut is set: the actions as they are now.
+    Bound { items: Vec<Item> }
+    /// Back to the list, its shortcut as it was.
+    Back
+    /// The name or the shortcut couldn't be used.
     Refused { why: str }
     /// Run the picked action, or give the note its new name.
     Submit
@@ -47,17 +67,22 @@ pub enum Effect {
     Run { action: Action }
     /// Rename the note, then send [[Event.Close]] or [[Event.Refused]].
     Rename { id: str, title: str }
+    /// Give the action this shortcut (`none` for none), then send [[Event.Bound]] or
+    /// [[Event.Refused]].
+    Bind { action: Action, keys: str }
     /// Copy or paste, in the field.
     Clip { copy: Option<str> }
 }
 
 pub fn Phase.is_open(p: Phase) -> bool { !(p is .Closed) }
+pub fn Phase.is_recording(p: Phase) -> bool { p is .Recording { .. } }
 
 /// What its field holds while open.
 pub fn Phase.query(p: Phase) -> Option<str> {
     match p {
         .Open(s) => .Some(s.query.value.clone())
         .Renaming(n) => .Some(n.title.value.clone())
+        .Recording(r) => .Some(r.list.query.value.clone())
         .Closed => .None
     }
 }
@@ -95,6 +120,10 @@ pub fn step(mut p: Phase, move ev: Event) -> Vec<Effect> {
         .Closed => []
         .Open { on } => {
             let s = on
+            if ev is .Record {
+                p = if s.picked < s.found.len() { .Recording { of: Recording { item: s.items[s.found[s.picked]].clone(), list: s } } } else { .Open { on: s } }
+                return []
+            }
             let fx = s.step(ev)
             // Running an action closes it.
             if fx.is_empty() || !(fx[0] is .Run { .. }) { p = .Open { on: s } }
@@ -105,6 +134,37 @@ pub fn step(mut p: Phase, move ev: Event) -> Vec<Effect> {
             let fx = n.step(ev)
             p = .Renaming { name: n }
             fx
+        }
+        .Recording { of } => {
+            let r = of
+            let action = r.item.action
+            match ev {
+                .Back | .Key { key: .Escape, mods: ui.Mods { cmd: false, shift: false, opt: false, ctrl: false } } => {
+                    p = .Open { on: r.list }
+                    return []
+                }
+                .Bound { items } => {
+                    r.list.items = items.clone()
+                    r.list.found = find(items, r.list.query.value)
+                    p = .Open { on: r.list }
+                    return []
+                }
+                .Refused { why } => r.refused = .Some(why.clone())
+                _ => {}
+            }
+            p = .Recording { of: r }
+            match ev {
+                .Unbind => [.Bind { action, keys: "none" }]
+                .Key { key, mods } => {
+                    let chord = look.Chord { key, mods }
+                    if key is .Backspace && !chord.is_modified() && !mods.shift { return [.Bind { action, keys: "none" }] }
+                    // A bare key can't be a shortcut: keep listening.
+                    if !chord.is_modified() { return [] }
+                    let .Some(keys) = chord.spell() else { return [] }
+                    [.Bind { action, keys }]
+                }
+                _ => []
+            }
         }
     }
 }

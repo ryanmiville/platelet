@@ -1,0 +1,173 @@
+/// The window's shortcuts: every action of the command palette by the name `platelet set shortcut`
+/// gives it, with the keys it has until someone changes them. [[Prefs]] keeps only what was changed.
+namespace notes
+
+/// An action a shortcut can run.
+pub struct Bindable {
+    /// Its name in prefs and on the command line (`copy`).
+    pub id: str
+    pub section: str
+    pub title: str
+    /// Its keys at first, `cmd` standing for Ctrl off a Mac. Empty: none.
+    pub usual: str
+}
+
+/// All of them, in the palette's order.
+pub const BINDABLE: [Bindable; 32] = [
+    .{ id: "activate", section: "Notes", title: "Check Task or Open Link", usual: "cmd+enter" }
+    .{ id: "new", section: "Notes", title: "New Note", usual: "cmd+n" }
+    .{ id: "find", section: "Notes", title: "Find Note", usual: "cmd+p" }
+    .{ id: "rename", section: "Notes", title: "Rename Note", usual: "" }
+    .{ id: "find-in-note", section: "Notes", title: "Find in Note", usual: "cmd+f" }
+    .{ id: "copy", section: "Notes", title: "Copy Note as Markdown", usual: "" }
+    .{ id: "add-image", section: "Notes", title: "Add Image", usual: "" }
+    .{ id: "undo", section: "Notes", title: "Undo", usual: "cmd+z" }
+    .{ id: "redo", section: "Notes", title: "Redo", usual: "cmd+shift+z" }
+    .{ id: "delete", section: "Notes", title: "Delete Note", usual: DELETE }
+    .{ id: "show-folder", section: "Notes Folder", title: "Show Notes Folder", usual: "" }
+    .{ id: "change-folder", section: "Notes Folder", title: "Change Notes Folder", usual: "" }
+    .{ id: "default-folder", section: "Notes Folder", title: "Use Default Notes Folder", usual: "" }
+    .{ id: "theme-system", section: "Appearance", title: "Theme: System", usual: "" }
+    .{ id: "theme-light", section: "Appearance", title: "Theme: Light", usual: "" }
+    .{ id: "theme-dark", section: "Appearance", title: "Theme: Dark", usual: "" }
+    .{ id: "accent-garnet", section: "Appearance", title: "Accent: Garnet", usual: "" }
+    .{ id: "accent-iris", section: "Appearance", title: "Accent: Iris", usual: "" }
+    .{ id: "text-small", section: "Appearance", title: "Text Size: Small", usual: "" }
+    .{ id: "text-default", section: "Appearance", title: "Text Size: Default", usual: "" }
+    .{ id: "text-large", section: "Appearance", title: "Text Size: Large", usual: "" }
+    .{ id: "text-x-large", section: "Appearance", title: "Text Size: Extra Large", usual: "" }
+    .{ id: "counts", section: "Appearance", title: "Show or Hide Position and Word Count", usual: "" }
+    .{ id: "commands", section: "Platelet", title: "Command Palette", usual: "cmd+k" }
+    .{ id: "settings", section: "Platelet", title: "Settings", usual: "cmd+," }
+    .{ id: "shortcuts", section: "Platelet", title: "Change Shortcuts", usual: "" }
+    .{ id: "change-hotkey", section: "Platelet", title: "Change Show/Hide Hotkey", usual: "" }
+    .{ id: "vim", section: "Platelet", title: "Turn Vim Mode On or Off", usual: "" }
+    .{ id: "vim-keys", section: "Platelet", title: "Edit Vim Keys", usual: "" }
+    .{ id: "agent-setup", section: "Platelet", title: "Copy Agent Setup", usual: "" }
+    .{ id: "hide", section: "Platelet", title: "Hide Window", usual: "cmd+w" }
+    .{ id: "quit", section: "Platelet", title: "Quit Platelet", usual: QUIT }
+]
+
+/// ⌃X. Off a Mac that is Cut.
+const DELETE: str = if std.os.target() is .MacOs { "ctrl+x" } else { "cmd+shift+backspace" }
+/// Off a Mac Ctrl-Q is Vim's.
+const QUIT: str = if std.os.target() is .MacOs { "cmd+q" } else { "" }
+
+/// Keys no shortcut can take, `cmd` standing for Ctrl off a Mac: the text chords, and on a Mac those
+/// the menu bar answers.
+const TAKEN: [str; 6] = ["cmd+a", "cmd+c", "cmd+x", "cmd+v", "cmd+g", "cmd+shift+g"]
+const TAKEN_MAC: [str; 6] = ["cmd+q", "cmd+w", "cmd+h", "cmd+alt+h", "cmd+m", "cmd+ctrl+f"]
+
+/// A shortcut someone changed: its keys now (`cmd+shift+c`), empty for none.
+@derive(Eq, std.Json)
+pub struct Shortcut { pub action: str, pub keys: str }
+
+fn bindable(id: str) -> Option<Bindable> {
+    for b in BINDABLE { if b.id == id { return .Some(b.clone()) } }
+    .None
+}
+
+priv fn here(keys: str) -> str {
+    if std.os.target() is .MacOs { keys.clone() } else { keys.replace("cmd+", "ctrl+") }
+}
+
+/// The keys `id` has until someone changes them; empty for none.
+pub fn usual_shortcut(id: str) -> str { if bindable(id) is .Some(b) { here(b.usual) } else { "" } }
+
+/// The keys `id` has; empty for none.
+pub fn Prefs.shortcut(p: Prefs, id: str) -> str {
+    for s in p.shortcuts { if s.action == id { return s.keys.clone() } }
+    usual_shortcut(id)
+}
+
+/// Whether someone gave `id` other keys than it had.
+pub fn Prefs.is_changed(p: Prefs, id: str) -> bool {
+    for s in p.shortcuts { if s.action == id { return true } }
+    false
+}
+
+/// What else has `keys`: an action's title.
+fn Prefs.holder(p: Prefs, keys: str, id: str) -> Option<str> {
+    for b in BINDABLE { if b.id != id && p.shortcut(b.id) == keys { return .Some(b.title.clone()) } }
+    .None
+}
+
+/// Gives `id` the keys `typed`, its usual ones (`default`) or none (`none`). Keys something else
+/// has stay its own.
+fn Prefs.bind(mut p: Prefs, id: str, typed: str) -> str fails { Error } {
+    let .Some(b) = bindable(id) else { fail .Invalid("“$id” isn't an action: ${bindable_ids()}") }
+    let usual = usual_shortcut(id)
+    let keys = match typed.trim() {
+        "none" => ""
+        "default" => usual.clone()
+        t => chord(t)?
+    }
+    if !keys.is_empty() {
+        // ⌥ alone types characters on a Mac.
+        if !keys.starts_with("cmd+") && !keys.starts_with("ctrl+") { fail .Invalid("A shortcut needs ${if std.os.target() is .MacOs { "⌘ or ⌃" } else { "Ctrl or Super" }}") }
+        if keys != usual && is_taken(keys) { fail .Invalid("${spoken(keys)} already does something else in Platelet") }
+        if p.hotkey == keys { fail .Invalid("${spoken(keys)} already shows and hides Platelet") }
+        if p.holder(keys, id) is .Some(other) { fail .Invalid("${spoken(keys)} is already $other") }
+    }
+    let kept: Vec<Shortcut> = []
+    for s in p.shortcuts { if s.action != id { kept.push(s.clone()) } }
+    if keys != usual { kept.push(.{ action: id.clone(), keys: keys.clone() }) }
+    p.shortcuts = kept
+    "${b.title}: ${if keys.is_empty() { "no shortcut" } else { keys }}"
+}
+
+pub fn bindable_ids() -> str {
+    let all: Vec<str> = []
+    for b in BINDABLE { all.push(b.id.clone()) }
+    std.text.join(all, ", ")
+}
+
+priv fn is_taken(keys: str) -> bool {
+    for t in TAKEN { if here(t) == keys { return true } }
+    if std.os.target() is .MacOs { for t in TAKEN_MAC { if t == keys { return true } } }
+    false
+}
+
+/// A chord for a sentence: a Mac's signs, or `Ctrl+N`.
+fn spoken(keys: str) -> str {
+    let mac = std.os.target() is .MacOs
+    let out: Vec<str> = []
+    for part in keys.split("+") {
+        out.push(match part {
+            "cmd" => if mac { "⌘" } else { "Super" }
+            "ctrl" => if mac { "⌃" } else { "Ctrl" }
+            "alt" => if mac { "⌥" } else { "Alt" }
+            "shift" => if mac { "⇧" } else { "Shift" }
+            k => "${std.text.upper(k[..std.text.next_grapheme(k, 0)])}${k[std.text.next_grapheme(k, 0)..]}"
+        })
+    }
+    std.text.join(out, if mac { "" } else { "+" })
+}
+
+/// A chord as prefs keep it, however it was typed: modifiers in one order, then a key by one name. Only
+/// its shape is checked: the app knows which keys there are.
+fn chord(typed: str) -> str fails { Error } {
+    let c = std.text.lower(typed.trim()).replace(" ", "")
+    let (cmd, ctrl, alt, shift) = (false, false, false, false)
+    let key = ""
+    for part in c.split("+") {
+        // Something after the key, or nothing between two pluses.
+        if !key.is_empty() || part.is_empty() {
+            key = ""
+            break
+        }
+        match part {
+            "cmd" | "command" | "super" | "meta" => cmd = true
+            "ctrl" | "control" => ctrl = true
+            "alt" | "option" | "opt" => alt = true
+            "shift" => shift = true
+            "return" => key = "enter"
+            "esc" => key = "escape"
+            "del" => key = "delete"
+            "comma" => key = ","
+            k => key = k.clone()
+        }
+    }
+    if key.is_empty() || !(cmd || ctrl || alt) { fail .Invalid("“$c” isn't a hotkey: modifiers and a key, like cmd+alt+n") }
+    "${if cmd { "cmd+" } else { "" }}${if ctrl { "ctrl+" } else { "" }}${if alt { "alt+" } else { "" }}${if shift { "shift+" } else { "" }}$key"
+}

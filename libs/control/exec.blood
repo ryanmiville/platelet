@@ -215,10 +215,12 @@ priv fn keymap() -> Reply needs { std.sys.Env, std.sys.Fs } {
 
 /// Every setting's value; `hotkey_refused` is the running app's word on the hotkey.
 pub fn config(store: notes.Store, p: notes.Prefs, hotkey_refused: Option<str>) -> Reply {
+    let shortcuts: Vec<notes.Shortcut> = []
+    for b in notes.BINDABLE { shortcuts.push(.{ action: b.id.clone(), keys: p.shortcut(b.id) }) }
     .Config {
         hotkey: p.hotkey.clone()
         hotkey_refused: hotkey_refused.clone()
-        delete_hotkey: p.delete_hotkey.clone()
+        shortcuts
         theme: p.appearance
         accent: p.accent
         text_size: p.text_size

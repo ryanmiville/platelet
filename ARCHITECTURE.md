@@ -15,10 +15,10 @@ between them.
 | Package | Scope | The app's side |
 | --- | --- | --- |
 | `editor` | The note: one live-preview editor. `libs/blood-vim` holds the text and answers keys, `notes.live` decides which syntax hides, `libs/page` lays it out (`sheet.blood`), `paint.blood` draws it. ↵ checks a task or opens a link; image lines draw as their pictures (`album.blood`), Mermaid blocks as diagrams (`plate.blood`), fenced code in its language's colours; yanked text flashes (`flash.blood`); an agent's change comes in around the line you are on (`landing.blood`, `landing_paint.blood`), and the agent shows as a guest: a badge and a caret (`guest.blood`); scrolling (`scroll.blood`); the status line (`status.blood`); saving what changed | `app/notes.blood`, `keys.blood` |
-| `palette` | The command palette (⌘K): every `Action` with its shortcut, for what's showing (`actions.blood`), searched by name, then by the other words it answers to. Rename Note… asks for the new name in the same popover | `app/panels.blood` |
+| `palette` | The command palette (⌘K): every `Action` with its shortcut, for what's showing (`actions.blood`), searched by name, then by the other words it answers to. Rename Note… asks for the new name in the same popover, and ⇥ records the picked action's shortcut there | `app/panels.blood` |
 | `switcher` | The note switcher (⌘P): its search field, rows, and the delete shortcut on the picked note | `app/panels.blood` |
 | `confirm` | The question before a note is deleted; it has the whole keyboard while it asks. `platelet delete` doesn't ask | `app/panels.blood` |
-| `settings` | The Settings window (⌘,): a floating sidebar and inset cards. General: the hotkey and the delete shortcut (recorded by pressing them), Vim mode, the folders. Appearance: theme, accent, text size, counts, a preview. Every change is a `notes.Setting`, applied as `platelet set` applies it | `app/settings.blood` |
+| `settings` | The Settings window (⌘,): a floating sidebar and inset cards. General: Vim mode, the folders. Shortcuts: the hotkey and every action's keys, recorded by pressing them. Appearance: theme, accent, text size, counts, a preview. Every change is a `notes.Setting`, applied as `platelet set` applies it | `app/settings.blood` |
 
 ### `libs/`: engines, and the look
 
@@ -26,7 +26,7 @@ None but `look` reaches the UI toolkit.
 
 | Package | Scope |
 | --- | --- |
-| `notes` | The notes folder (`store.blood`: one `.md` file per note, its name the id and title; atomic writes; trash to `.trash/`; a Markdown file elsewhere is a note whose id is its absolute path), derived titles, fuzzy search, Markdown edits (`edit.blood`), what the live preview hides and styles (`live.blood`), pictures beside notes (`attach.blood`), agents' edits (`merge.blood`: 3-way merges; `authors.blood`: who wrote each line; `journal.blood`: the versions agents read), and the prefs the app and the command line share (`prefs.json`). `paths.blood` is the one place that decides where Platelet keeps things |
+| `notes` | The notes folder (`store.blood`: one `.md` file per note, its name the id and title; atomic writes; trash to `.trash/`; a Markdown file elsewhere is a note whose id is its absolute path), derived titles, fuzzy search, Markdown edits (`edit.blood`), what the live preview hides and styles (`live.blood`), pictures beside notes (`attach.blood`), agents' edits (`merge.blood`: 3-way merges; `authors.blood`: who wrote each line; `journal.blood`: the versions agents read), and the prefs the app and the command line share (`prefs.json`), the actions a shortcut can run (`shortcuts.blood`). `paths.blood` is the one place that decides where Platelet keeps things |
 | `blood-vim` | The Vim engine (namespace `vim`), to become a library of its own: it depends on nothing of Platelet's. [Its README](libs/blood-vim/README.md) has the key list |
 | `page` | A note laid out: every visual row, where each piece of text sits, which bytes it shows, tables included; and the way back, from a point to a byte. Draws nothing |
 | `code` | Fenced code's colours: Blood's lexers (`pkg/syntax`), and a plain one for the languages it hasn't |
@@ -60,7 +60,7 @@ template, and `assets/` the fonts and the welcome note, which ship with the app.
 | An engine (parsing, search, I/O) | `libs/`, off the toolkit, with checks beside it |
 | An action | a `Command` (`proto.blood`), a table row and parse arm, an answer (`exec.blood` for notes, `app/commands.blood` for the window); see `AGENTS.md` |
 | Colours, type, sizes, icons | `libs/look` (an icon: `assets/icons.txt`, then `scripts/icons.py`) |
-| A key | `app/keys.blood` (the window's chords, the delete shortcut, ↵ on a task or link), `libs/blood-vim` for Vim's; a new action also gets a row in `features/palette/actions.blood` |
+| A key | `app/keys.blood` (the text chords, ↵ on a task or link), `libs/blood-vim` for Vim's; a new action also gets a row in `features/palette/actions.blood`, and one in `notes.BINDABLE` (`libs/notes/shortcuts.blood`) so that it can have a shortcut |
 | Something asked of the system | a method of `Desk` (`app/desk.blood`), with its answer when there is no screen |
 | A diagram kind | `libs/diagram/<kind>.blood`, and its arm in `diagram.blood` |
 
@@ -136,7 +136,7 @@ Each is an `enum` and a `step`. States that can't be together can't be written.
 | What was yanked, flashing | `features/editor/flash.blood` | `Off`, or lit since a time |
 | An agent's change, coming in | `Clock`, `Came` in `features/editor/landing.blood` | `Fresh` until a frame shows it, then since a time; whole `Lines` or `Words` in them |
 | The agent in the note | `Guest` in `features/editor/guest.blood` | `Away`, or `Here` since a time, its caret `Up` or `Down` |
-| The switcher, the palette, the question, Settings | each `Phase` in `features/` | `Closed`, `Open` (and `Renaming`, `Asking`; Settings' `Recorder` for a shortcut being pressed) |
+| The switcher, the palette, the question, Settings | each `Phase` in `features/` | `Closed`, `Open` (and `Renaming`, `Recording`, `Asking`; Settings' `Recorder` for a shortcut being pressed) |
 | The window | `Shown` in `app/app.blood` | `Shown`, `Hidden` |
 | The global hotkey | `app/hotkey.blood` | `Pending`, `Live`, `Refused` with why |
 | The open note's file | `Watch` in `app/disk.blood` | `Idle`, `Following` |

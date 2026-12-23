@@ -32,15 +32,47 @@ pub enum Action {
     /// Edit with Vim's modes and keys, or as any text field.
     VimMode { on: bool }
     Settings
-    /// Record a new hotkey for showing Platelet, or for deleting a note, in Settings.
+    /// Every action's shortcut, in Settings.
+    Shortcuts
+    /// Record a new hotkey for showing Platelet, in Settings.
     ChangeHotkey
-    ChangeDeleteHotkey
     /// Open the file every blood-vim app reads its keys from.
     VimKeys
     /// Copy how to connect an agent (Claude Code, OpenCode…) to Platelet's MCP server.
     AgentSetup
     Hide
     Quit
+}
+
+/// Its name among [[notes.BINDABLE]]: what its shortcut is kept by.
+pub fn Action.id(a: Action) -> str {
+    match a {
+        .Activate => "activate"
+        .New => "new"
+        .Find => "find"
+        .Rename => "rename"
+        .FindInNote => "find-in-note"
+        .Copy => "copy"
+        .Attach => "add-image"
+        .Undo => "undo"
+        .Redo => "redo"
+        .Delete => "delete"
+        .ShowFolder => "show-folder"
+        .ChangeFolder => "change-folder"
+        .DefaultFolder => "default-folder"
+        .Theme { to } => "theme-${to.word()}"
+        .Accent { to } => "accent-${to.word()}"
+        .TextSize { to } => "text-${to.word()}"
+        .Counts { .. } => "counts"
+        .VimMode { .. } => "vim"
+        .Settings => "settings"
+        .Shortcuts => "shortcuts"
+        .ChangeHotkey => "change-hotkey"
+        .VimKeys => "vim-keys"
+        .AgentSetup => "agent-setup"
+        .Hide => "hide"
+        .Quit => "quit"
+    }
 }
 
 /// What ↵ does on the cursor's line.
@@ -91,8 +123,8 @@ pub struct Item {
     pub current: bool = false
 }
 
-/// Keys that are others with Vim off.
-priv fn Showing.either(now: Showing, with_vim: str, without: str) -> Keys { .Fixed { keys: if now.prefs.vim { with_vim.clone() } else { without.clone() } } }
+/// Vim's own key for an action, while Vim is on.
+priv fn Showing.vim_key(now: Showing, keys: str) -> Keys { if now.prefs.vim { .Fixed { keys: keys.clone() } } else { .None } }
 
 /// Every action there is for what's showing, in the order the palette lists them.
 pub fn actions(now: Showing) -> Vec<Item> {
@@ -104,19 +136,18 @@ pub fn actions(now: Showing) -> Vec<Item> {
             .Uncheck => ("Uncheck Task", look.Icon.Check)
             .OpenLink => ("Open Link", look.Icon.Link)
         }
-        out.push(.{ action: .Activate, section: section.clone(), title, icon, keys: now.either("↵", "⌘↵"), words: "todo done toggle url" })
+        out.push(.{ action: .Activate, section: section.clone(), title, icon, keys: now.vim_key("↵"), words: "todo done toggle url" })
     }
-    out.push(.{ action: .New, section: section.clone(), title: "New Note", icon: .Plus, keys: .Fixed { keys: "⌘N" }, words: "create add" })
-    out.push(.{ action: .Find, section: section.clone(), title: "Find Note…", icon: .Search, keys: .Fixed { keys: "⌘P" }, words: "search open switch browse list" })
-    let delete: Keys = .Chord { keys: now.prefs.delete_hotkey.clone() }
+    out.push(.{ action: .New, section: section.clone(), title: "New Note", icon: .Plus, words: "create add" })
+    out.push(.{ action: .Find, section: section.clone(), title: "Find Note…", icon: .Search, words: "search open switch browse list" })
     if now.note {
         if !now.file { out.push(.{ action: .Rename, section: section.clone(), title: "Rename Note…", icon: .Pencil, words: "title name" }) }
-        out.push(.{ action: .FindInNote, section: section.clone(), title: "Find in Note", icon: .FindText, keys: now.either("/", "⌘F"), words: "search text" })
+        out.push(.{ action: .FindInNote, section: section.clone(), title: "Find in Note", icon: .FindText, keys: now.vim_key("/"), words: "search text" })
         out.push(.{ action: .Copy, section: section.clone(), title: "Copy Note as Markdown", icon: .Copy, words: "clipboard export share" })
         out.push(.{ action: .Attach, section: section.clone(), title: "Add Image…", icon: .Image, words: "attach insert picture photo screenshot file" })
-        out.push(.{ action: .Undo, section: section.clone(), title: "Undo", icon: .Undo, keys: now.either("u", "⌘Z"), words: "revert back" })
-        out.push(.{ action: .Redo, section: section.clone(), title: "Redo", icon: .Redo, keys: now.either("⌃r", "⇧⌘Z"), words: "again" })
-        if !now.file { out.push(.{ action: .Delete, section: section.clone(), title: "Delete Note…", icon: .Trash, keys: delete.clone(), words: "remove trash" }) }
+        out.push(.{ action: .Undo, section: section.clone(), title: "Undo", icon: .Undo, keys: now.vim_key("u"), words: "revert back" })
+        out.push(.{ action: .Redo, section: section.clone(), title: "Redo", icon: .Redo, keys: now.vim_key("⌃r"), words: "again" })
+        if !now.file { out.push(.{ action: .Delete, section: section.clone(), title: "Delete Note…", icon: .Trash, words: "remove trash" }) }
     }
     section = "Notes Folder"
     out.push(.{ action: .ShowFolder, section: section.clone(), title: "Show Notes Folder", icon: .Folder, words: "finder files reveal markdown open" })
@@ -135,15 +166,21 @@ pub fn actions(now: Showing) -> Vec<Item> {
     let counts = now.prefs.counts
     out.push(.{ action: .Counts { shown: !counts }, section: section.clone(), title: "${if counts { "Hide" } else { "Show" }} Position and Word Count", icon: if counts { .EyeOff } else { .Eye }, words: "status line column row words minimal" })
     section = "Platelet"
-    out.push(.{ action: .Settings, section: section.clone(), title: "Settings…", icon: .Gear, keys: .Fixed { keys: "⌘," }, words: "preferences options" })
+    out.push(.{ action: .Settings, section: section.clone(), title: "Settings…", icon: .Gear, words: "preferences options" })
+    out.push(.{ action: .Shortcuts, section: section.clone(), title: "Change Shortcuts…", icon: .Keyboard, words: "hotkeys keybindings keys assign customize" })
     out.push(.{ action: .ChangeHotkey, section: section.clone(), title: "Change Show/Hide Hotkey…", icon: .Keyboard, keys: .Chord { keys: now.prefs.hotkey.clone() }, words: "shortcut keybinding global toggle" })
-    out.push(.{ action: .ChangeDeleteHotkey, section: section.clone(), title: "Change Delete Shortcut…", icon: .Keyboard, keys: delete.clone(), words: "hotkey keybinding" })
     let vim = now.prefs.vim
     out.push(.{ action: .VimMode { on: !vim }, section: section.clone(), title: "Turn ${if vim { "Off" } else { "On" }} Vim Mode", icon: .Keyboard, words: "disable enable modal plain keys editing motions" })
     if vim { out.push(.{ action: .VimKeys, section: section.clone(), title: "Edit Vim Keys…", icon: .Keyboard, words: "keymap mappings config toml shortcuts" }) }
     out.push(.{ action: .AgentSetup, section: section.clone(), title: "Copy Agent Setup", icon: .Bot, words: "ai mcp claude opencode connect collaborate" })
-    out.push(.{ action: .Hide, section: section.clone(), title: "Hide Window", icon: .EyeOff, keys: .Fixed { keys: "⌘W" }, words: "close dismiss" })
+    out.push(.{ action: .Hide, section: section.clone(), title: "Hide Window", icon: .EyeOff, words: "close dismiss" })
     out.push(.{ action: .Quit, section: section.clone(), title: "Quit Platelet", icon: .Power, words: "exit close" })
+    // Its shortcut, in place of Vim's key once someone chose one.
+    for it in mut out {
+        let id = it.action.id()
+        let keys = now.prefs.shortcut(id)
+        if !keys.is_empty() && (it.keys is .None || now.prefs.is_changed(id)) { it.keys = .Chord { keys } }
+    }
     out
 }
 

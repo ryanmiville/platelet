@@ -49,7 +49,8 @@ UI calls:
   `App.answer` by calling the same function the key or button calls. Never a second implementation
   for the CLI.
 - **In the palette:** an action a person would look for is also an `Action` in `features/palette`
-  (its row in `actions.blood`), run in `app/panels.blood` with that same function.
+  (its row in `actions.blood`, and one in
+  `notes.BINDABLE` so it can have a shortcut), run in `app/panels.blood` with that same function.
 - **For agents (MCP):** `platelet mcp` is how agents use Platelet; the CLI is how we drive it. Each table
   row says whether agents may run it (`Agents`: `Read`, `Act` or `No`); the tools in `mcp.blood` cover
   exactly the `Read` and `Act` rows (`scripts/docs.sh --check` fails otherwise). Agents edit notes,
