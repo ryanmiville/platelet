@@ -26,7 +26,8 @@ has the package inventory, the dependency graph and "Where new code goes".
 - **`pkg/`** is Blood's own packages, staged and patched by `scripts/deps.sh`. Gitignored: change
   [`patches/`](ARCHITECTURE.md#7-patches-to-blood), never `pkg/`.
 
-`libs/vim` is to become a library of its own (blood-vim): it may depend on nothing of Platelet's.
+`libs/blood-vim` is to become a library of its own (package `blood-vim`, namespace `vim`): it may depend on
+nothing of Platelet's.
 
 ## Checks: engines yes, UI no
 
@@ -40,7 +41,7 @@ written down: what Neovim answers, what the Rust app answers, and what must hold
 - No tests of features or the app, no mocks, no golden pictures. Verify those by looking
   (`scripts/look.sh`), running it live (`scripts/dev.sh`) or driving it with `platelet <command>`.
   Scenes (`app/scenes.blood`) are for looking at the app, not assertions.
-- `blood test` runs them all; `blood test libs/vim -k undo` some.
+- `blood test` runs them all; `blood test libs/blood-vim -k undo` some.
 
 ## 100% agent-drivable
 

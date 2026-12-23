@@ -1,5 +1,5 @@
 Package {
-    name: "vim"
+    name: "blood-vim"
     deps: [Dep { name: "toml" }]
     test_deps: [Dep { name: "verify" }]
 }

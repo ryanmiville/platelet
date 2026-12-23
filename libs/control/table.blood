@@ -49,7 +49,7 @@ pub const COMMANDS: [Row; 32] = [
     Row { name: "tasks", usage: "platelet tasks [note…]", summary: "Lists a note's task items, numbered.", example: "platelet tasks Groceries", agents: .Read },
     Row { name: "task", usage: "platelet task [--note <note>] <number>", summary: "Checks or unchecks a task item.", example: "platelet task --note Groceries 2", agents: .Act },
     Row { name: "keys", usage: "platelet keys <vim keys…>", summary: "Types keys into the Vim editor, in Vim's notation: `ggdd`, `ciwhello<Esc>`, `<C-r>`.", example: "platelet keys \"Goremember the milk<Esc>\"", agents: .No },
-    Row { name: "keymap", usage: "platelet keymap", summary: "Your own Vim mappings, by mode, and the file they're in, shared by every rune-vim app, with any lines that can't be used. Edit the file to change them; no restart.", example: "platelet keymap", agents: .No },
+    Row { name: "keymap", usage: "platelet keymap", summary: "Your own Vim mappings, by mode, and the file they're in, shared by every blood-vim app, with any lines that can't be used. Edit the file to change them; no restart.", example: "platelet keymap", agents: .No },
     Row { name: "browse", usage: "platelet browse [query…]", summary: "Opens the note switcher (⌘P), searching the query.", example: "platelet browse plans", agents: .No },
     Row { name: "close-browser", usage: "platelet browse --close", summary: "Closes the note switcher.", example: "platelet browse --close", agents: .No },
     Row { name: "palette", usage: "platelet palette [query…]", summary: "Opens the command palette (⌘K), searching the query, and prints the commands it finds.", example: "platelet palette delete", agents: .No },

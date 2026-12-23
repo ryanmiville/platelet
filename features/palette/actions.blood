@@ -33,7 +33,7 @@ pub enum Action {
     /// Record a new hotkey for showing Platelet, or for deleting a note, in Settings.
     ChangeHotkey
     ChangeDeleteHotkey
-    /// Open the file every rune-vim app reads its keys from.
+    /// Open the file every blood-vim app reads its keys from.
     VimKeys
     /// Copy how to connect an agent (Claude Code, OpenCode…) to Platelet's MCP server.
     AgentSetup

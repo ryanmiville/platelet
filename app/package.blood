@@ -18,6 +18,6 @@ Package {
         Dep { name: "palette", allow_ffi: true }
         Dep { name: "settings", allow_ffi: true }
         Dep { name: "switcher", allow_ffi: true }
-        Dep { name: "vim" }
+        Dep { name: "blood-vim" }
     ]
 }

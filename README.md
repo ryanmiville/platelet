@@ -11,14 +11,14 @@ began as a Rust app called rymi, whose code ends at
 - **Rendered while you write**, like Obsidian's Live Preview: headings, emphasis, links, bullets,
   task boxes, quotes, tables, pictures, coloured code and Mermaid diagrams draw rendered, and only
   the line under the cursor shows its Markdown. There is no separate preview.
-- **Vim motions** in the editor ([`libs/vim`](libs/vim/README.md)): Normal, Insert, Visual and Visual
+- **Vim motions** in the editor ([`libs/blood-vim`](libs/blood-vim/README.md)): Normal, Insert, Visual and Visual
   Line modes, operators and text objects, counts, `.`, undo and registers. What you yank flashes
   gold and goes on the clipboard.
 - **Getting around:** `<C-d>`/`<C-u>` and the other scrolling keys, `zz`, `/` search (its text shows
   in the status line), marks, and `gj`/`gk` through a wrapped paragraph's rows.
-- **Your own Vim keys:** a line like `gl = "$"` in `~/.config/rune-vim/config.toml` works here,
-  in the Rust app and in every app built on rune-vim, without a restart
-  ([how](https://github.com/ryanmiville/rune-vim#your-own-keys)). `platelet keymap` lists them and
+- **Your own Vim keys:** a line like `gl = "$"` in `~/.config/blood-vim/config.toml` works here,
+  and in every app built on blood-vim, without a restart
+  ([how](libs/blood-vim/README.md#your-own-keys)). `platelet keymap` lists them and
   any line that can't be used.
 - **Quick:** `⌥⌘B` (or `platelet toggle`) shows and hides the window; `⌘P` finds a note; `⌘N`
   starts one; `⌘K` finds any command.
@@ -58,7 +58,7 @@ each merges what the other writes into the note as typed.
 
 What differs on purpose beyond the names: off macOS the hotkey is your desktop's to bind, charts'
 quiet fills are light in the light theme (their text was hard to read), and in two rare corners the
-Vim keys do as Neovim does ([which](libs/vim/README.md#checks)).
+Vim keys do as Neovim does ([which](libs/blood-vim/README.md#checks)).
 
 ## Install
 

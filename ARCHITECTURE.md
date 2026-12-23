@@ -14,7 +14,7 @@ between them.
 
 | Package | Scope | The app's side |
 | --- | --- | --- |
-| `editor` | The note: one live-preview editor. `libs/vim` holds the text and answers keys, `notes.live` decides which syntax hides, `libs/page` lays it out (`sheet.blood`), `paint.blood` draws it. ↵ checks a task or opens a link; image lines draw as their pictures (`album.blood`), Mermaid blocks as diagrams (`plate.blood`), fenced code in its language's colours; yanked text flashes (`flash.blood`); an agent's change comes in around the line you are on (`landing.blood`, `landing_paint.blood`), and the agent shows as a guest: a badge and a caret (`guest.blood`); scrolling (`scroll.blood`); the status line (`status.blood`); saving what changed | `app/notes.blood`, `keys.blood` |
+| `editor` | The note: one live-preview editor. `libs/blood-vim` holds the text and answers keys, `notes.live` decides which syntax hides, `libs/page` lays it out (`sheet.blood`), `paint.blood` draws it. ↵ checks a task or opens a link; image lines draw as their pictures (`album.blood`), Mermaid blocks as diagrams (`plate.blood`), fenced code in its language's colours; yanked text flashes (`flash.blood`); an agent's change comes in around the line you are on (`landing.blood`, `landing_paint.blood`), and the agent shows as a guest: a badge and a caret (`guest.blood`); scrolling (`scroll.blood`); the status line (`status.blood`); saving what changed | `app/notes.blood`, `keys.blood` |
 | `palette` | The command palette (⌘K): every `Action` with its shortcut, for what's showing (`actions.blood`), searched by name, then by the other words it answers to. Rename Note… asks for the new name in the same popover | `app/panels.blood` |
 | `switcher` | The note switcher (⌘P): its search field, rows, and the delete shortcut on the picked note | `app/panels.blood` |
 | `confirm` | The question before a note is deleted; it has the whole keyboard while it asks. `platelet delete` doesn't ask | `app/panels.blood` |
@@ -27,7 +27,7 @@ None but `look` reaches the UI toolkit.
 | Package | Scope |
 | --- | --- |
 | `notes` | The notes folder (`store.blood`: one `.md` file per note, its name the id and title; atomic writes; trash to `.trash/`; a Markdown file elsewhere is a note whose id is its absolute path), derived titles, fuzzy search, Markdown edits (`edit.blood`), what the live preview hides and styles (`live.blood`), pictures beside notes (`attach.blood`), agents' edits (`merge.blood`: 3-way merges; `authors.blood`: who wrote each line; `journal.blood`: the versions agents read), and the prefs the app and the command line share (`prefs.json`). `paths.blood` is the one place that decides where Platelet keeps things |
-| `vim` | The Vim engine, a port of [rune-vim](https://github.com/ryanmiville/rune-vim)'s, to become a library of its own: it depends on nothing of Platelet's. [Its README](libs/vim/README.md) has the key list |
+| `blood-vim` | The Vim engine (namespace `vim`), a port of [rune-vim](https://github.com/ryanmiville/rune-vim)'s, to become a library of its own: it depends on nothing of Platelet's. [Its README](libs/blood-vim/README.md) has the key list |
 | `page` | A note laid out: every visual row, where each piece of text sits, which bytes it shows, tables included; and the way back, from a point to a byte. Draws nothing |
 | `code` | Fenced code's colours: Blood's lexers (`pkg/syntax`), and a plain one for the languages it hasn't |
 | `diagram` | Mermaid diagrams as plain shapes, lines and labels, after Rune's `rune-mermaid`. Boxes and arrows share one layout in ranks (`graph/`). A diagram that doesn't read shows as code |
@@ -60,7 +60,7 @@ template, and `assets/` the fonts and the welcome note, which ship with the app.
 | An engine (parsing, search, I/O) | `libs/`, off the toolkit, with checks beside it |
 | An action | a `Command` (`proto.blood`), a table row and parse arm, an answer (`exec.blood` for notes, `app/commands.blood` for the window); see `AGENTS.md` |
 | Colours, type, sizes, icons | `libs/look` (an icon: `assets/icons.txt`, then `scripts/icons.py`) |
-| A key | `app/keys.blood` (the window's chords, the delete shortcut, ↵ on a task or link), `libs/vim` for Vim's; a new action also gets a row in `features/palette/actions.blood` |
+| A key | `app/keys.blood` (the window's chords, the delete shortcut, ↵ on a task or link), `libs/blood-vim` for Vim's; a new action also gets a row in `features/palette/actions.blood` |
 | Something asked of the system | a method of `Desk` (`app/desk.blood`), with its answer when there is no screen |
 | A diagram kind | `libs/diagram/<kind>.blood`, and its arm in `diagram.blood` |
 
@@ -142,7 +142,7 @@ Each is an `enum` and a `step`. States that can't be together can't be written.
 | The global hotkey | `app/hotkey.blood` | `Pending`, `Live`, `Refused` with why |
 | The open note's file | `Watch` in `app/disk.blood` | `Idle`, `Following` |
 | Tooltips, the caret's blink | `libs/look/tip.blood`, `caret.blood` | waiting for a time, or showing |
-| Vim | `libs/vim` | the mode, and the keys not yet a command |
+| Vim | `libs/blood-vim` | the mode, and the keys not yet a command |
 
 Where time matters it is part of the state and arrives with the event: no `step` reads a clock.
 
@@ -150,7 +150,7 @@ Where time matters it is part of the state and arrives with the event: no `step`
 
 A **contract** says on the function what a comment would ask for, and is checked as it runs. They
 sit where a wrong number would show up far away: every position in the Vim engine is on a character's
-boundary (`libs/vim/text.blood`), merges give splices that are in order and fit their text
+boundary (`libs/blood-vim/text.blood`), merges give splices that are in order and fit their text
 (`notes.merge.fits`), a page is laid out with a height for every block, a pixel is read inside its
 picture.
 
@@ -158,14 +158,14 @@ A **property** (`verify.property`) draws any input from a seed, and shrinks what
 
 | | Holds for any… |
 | --- | --- |
-| `libs/vim` | keys, text, clicks, mappings and outside edits: nothing traps, the cursor and the selection stay on characters, undo walks back to the first text and redo through the same ones, one command is one undo |
+| `libs/blood-vim` | keys, text, clicks, mappings and outside edits: nothing traps, the cursor and the selection stay on characters, undo walks back to the first text and redo through the same ones, one command is one undo |
 | `libs/notes` | note: the preview's ranges are in order and never cut a character; a task ticked twice is as it was; merging keeps both sides' changes when a line lies between them |
 | `libs/page` | text and width: every byte is on the row that says so |
 | `libs/code`, `libs/pictures` | code, however broken; bytes, however wrong |
 | `libs/diagram` | diagram source: it is drawn, all of it finite and in its place, or left as code; and any graph: nodes never overlap, and every line runs from its own node to its own node |
 
 Beside them are answers from the originals: about 700 cases recorded from Neovim
-(`libs/vim/cases/golden.txt`), and in `libs/notes` versions and titles as the Rust app makes them.
+(`libs/blood-vim/cases/golden.txt`), and in `libs/notes` versions and titles as the Rust app makes them.
 Why there are any, when the Rust repository has none, is in [`AGENTS.md`](AGENTS.md#checks-engines-yes-ui-no).
 
 ## 7. Patches to Blood
@@ -202,7 +202,7 @@ flowchart TB
   DIAGRAM["libs/diagram"]
   PAGE["libs/page"]
   NOTES["libs/notes"]
-  VIM["libs/vim"]
+  VIM["libs/blood-vim"]
   PICTURES["libs/pictures"]
   UI["pkg/ui"]
   APP --> EDITOR & OTHERS & CONTROL & PICTURES
@@ -217,4 +217,4 @@ flowchart TB
 
 (Edges that follow from others are left out.) The compiler refuses a package that uses another it
 doesn't declare, so a `package.blood` is where a layer is kept or broken: features never depend on
-each other, only `look`, the features and `app` depend on `ui`, and `libs/vim` depends on nothing here.
+each other, only `look`, the features and `app` depend on `ui`, and `libs/blood-vim` depends on nothing here.

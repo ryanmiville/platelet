@@ -4,7 +4,7 @@
 #   .github/mac/beside.sh <the Rust app's binary> <this app's binary> <pictures>
 set -uo pipefail
 rust=$1 blood=$2 out=$3
-export RUNE_VIM_CONFIG=/dev/null
+export BLOOD_VIM_CONFIG=/dev/null
 mkdir -p "$out/rust" "$out/blood"
 for scene in note code table-off diagram switcher palette settings light insert; do
   RYMI_HOME=$(mktemp -d) "$rust" --snap "$out/rust/$scene.png" --scene "$scene" --settle 1 || echo "::warning::Rust: no $scene"

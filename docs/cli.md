@@ -31,7 +31,7 @@ Agents work with Platelet through its MCP server (`platelet mcp`, set up with `p
 | `platelet tasks [note…]` | Lists a note's task items, numbered. | `platelet tasks Groceries` | no | reads |
 | `platelet task [--note <note>] <number>` | Checks or unchecks a task item. | `platelet task --note Groceries 2` | no | edits |
 | `platelet keys <vim keys…>` | Types keys into the Vim editor, in Vim's notation: `ggdd`, `ciwhello<Esc>`, `<C-r>`. | `platelet keys "Goremember the milk<Esc>"` | yes |  |
-| `platelet keymap` | Your own Vim mappings, by mode, and the file they're in, shared by every rune-vim app, with any lines that can't be used. Edit the file to change them; no restart. | `platelet keymap` | no |  |
+| `platelet keymap` | Your own Vim mappings, by mode, and the file they're in, shared by every blood-vim app, with any lines that can't be used. Edit the file to change them; no restart. | `platelet keymap` | no |  |
 | `platelet browse [query…]` | Opens the note switcher (⌘P), searching the query. | `platelet browse plans` | yes |  |
 | `platelet browse --close` | Closes the note switcher. | `platelet browse --close` | yes |  |
 | `platelet palette [query…]` | Opens the command palette (⌘K), searching the query, and prints the commands it finds. | `platelet palette delete` | yes |  |

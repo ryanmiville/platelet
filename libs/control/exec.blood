@@ -196,7 +196,7 @@ priv fn unified(then: str, now: str, from: str, to: str) -> str {
     std.text.from_utf8_lossy(out.view_of())
 }
 
-/// The user's Vim mappings, read from the file rune-vim shares between apps.
+/// The user's Vim mappings, read from the file blood-vim shares between apps.
 priv fn keymap() -> Reply needs { std.sys.Env, std.sys.Fs } {
     let shared = vim.read_shared()
     let mappings: Vec<Mapping> = []
