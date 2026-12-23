@@ -6,7 +6,7 @@ name: Mac
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [rymi-blood]
     paths:
       # What a Mac does differently; for the rest, run it by hand.
       - "app/desk.blood"

@@ -1,10 +1,9 @@
 # rymi, in Blood
 
 Quick Markdown notes in a floating window you summon with a hotkey, with Vim motions when you
-write, written in [Blood](https://github.com/anomalyco/blood), in the same look
-as [Rycast](https://github.com/ryanmiville/rycast) (Raycast's notes, for the Rycast family). It
-began as a Rust app, whose code ends at
-[`0bb9126`](https://github.com/ryanmiville/rymi-notes/tree/0bb9126); both can be installed at once.
+write. This branch is rymi written in [Blood](https://github.com/anomalyco/blood), in the same look
+as [Rycast](https://github.com/ryanmiville/rycast) (Raycast's notes, for the Rycast family). The
+Rust app it follows is on [`main`](https://github.com/ryanmiville/rymi-notes/tree/main).
 
 - **Notes are files:** one `.md` file per note in a folder you can open in anything. A note you
   haven't named shows its first line as its title.
