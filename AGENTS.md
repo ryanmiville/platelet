@@ -51,10 +51,12 @@ UI calls:
 - **In the palette:** an action a person would look for is also an `Action` in `features/palette`
   (its row in `actions.blood`, and one in
   `notes.BINDABLE` so it can have a shortcut), run in `app/panels.blood` with that same function.
-- **For agents (MCP):** `platelet mcp` is how agents use Platelet; the CLI is how we drive it. Each table
+- **For agents (the CLI):** `skills/platelet/SKILL.md` teaches agents the command line. A change to a
+  command it names, or a new one agents would want, changes the skill too.
+- **For agents (MCP):** `platelet mcp` is the same notes as tools. Each table
   row says whether agents may run it (`Agents`: `Read`, `Act` or `No`); the tools in `mcp.blood` cover
-  exactly the `Read` and `Act` rows (`scripts/docs.sh --check` fails otherwise). Agents edit notes,
-  never the window: no tool may switch the note, move the cursor or show anything.
+  exactly the `Read` and `Act` rows (`scripts/docs.sh --check` fails otherwise). Its tools edit
+  notes, never the window: no tool may switch the note, move the cursor or show anything.
 - People's scripts and agents rely on the protocol and the words. Breaking a `Command` or `Reply` bumps
   `control.VERSION`.
 - Drive the live app: `platelet toggle`, `platelet new --title Ideas "# Ideas"`,

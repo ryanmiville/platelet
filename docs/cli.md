@@ -4,7 +4,7 @@ Generated from `libs/control/table.blood` by `scripts/docs.sh`. Don't edit by ha
 
 Every action in the app is also a command, so anything a person can do an agent can do from a shell. Commands about the window need the app running; commands about the notes run without it, on the same `libs/notes` functions (`libs/control/exec.blood`). `--json` prints the reply as the protocol writes it.
 
-Agents work with Platelet through its MCP server (`platelet mcp`, set up with `platelet agent`): the commands marked for agents are its tools, and nothing that drives the window is. `--as <name>` sends a command as an agent, so its edits are marked as that agent's.
+Agents can use these commands from a shell ([`skills/platelet`](../skills/platelet/SKILL.md) teaches them how) or connect to the MCP server (`platelet mcp`, set up with `platelet agent`): the commands marked for agents are its tools, and nothing that drives the window is. `--as <name>` sends a command as an agent, so its edits are marked as that agent's.
 
 | Command | Does | Example | Needs the app | Agents (MCP) |
 | --- | --- | --- | --- | --- |
