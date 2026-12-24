@@ -25,7 +25,7 @@ write, and room for your AI agent to work in the same note as you. Written in
 - **Or no Vim:** turn Vim mode off in Settings, with `⌘K`, or with `platelet set vim off`, and notes
   edit like any Mac text field. `⌘A`, `⇧` with the arrows and dragging select in Insert mode too.
 - **Getting around:** `<C-d>`/`<C-u>` and the other scrolling keys, `zz`, `/` search (its text shows
-  in the status line), marks, and `gj`/`gk` through a wrapped paragraph's rows.
+  in the status line), marks, and `j`/`k` through a wrapped paragraph's rows.
 - **Your own Vim keys:** a line like `gl = "$"` in `~/.config/blood-vim/config.toml` works here,
   and in every app built on blood-vim, without a restart
   ([how](libs/blood-vim/README.md#your-own-keys)). `platelet keymap` lists them and

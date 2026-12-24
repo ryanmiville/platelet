@@ -25,7 +25,7 @@ provide { vim.Clipboard.None } {
 | `v.set_plain(on)` | No Vim: every key types, as in any text field, until it is turned on again |
 | `v.set_text(text)`, `v.open(text)` | Another version of the text (undoable), or another text altogether (its own history; registers, the last search and `.` stay) |
 | `v.apply_outside(edits)` | Someone else's edits, as one undo step of their own. The cursor, the selection, marks and typing in progress keep their place in the text around them |
-| `v.engine.options` | `tabstop`, `shiftwidth`, `expandtab`, `autoindent`, `startofline`, `ignorecase`, `smartcase`, as in Vim |
+| `v.engine.options` | `tabstop`, `shiftwidth`, `expandtab`, `autoindent`, `startofline`, `ignorecase`, `smartcase`, as in Vim; `yank_to_clipboard`; and `by_row`, with which `j` and `k` go by rows on screen as `gj` and `gk` do (by lines still after an operator and in Visual Line mode) |
 
 **The clipboard** is an effect: `service Clipboard` with `read` and `write`, behind the registers
 `"+` and `"*`. With the option `yank_to_clipboard`, a yank to no register goes there too. Every

@@ -66,7 +66,7 @@ console.log(`${notes.length} notes`);
 | :--- | :--- | ---: |
 | `i` `a` `o` | insert before, after, on a new line | insert |
 | `w` `b` `e` | move by **words** | move |
-| `gj` `gk` | move through a wrapped line | move |
+| `j` `k` | move by the row, through wrapped lines too | move |
 | `<C-d>` `<C-u>` `zz` | scroll, and centre the cursor | scroll |
 | `/` `n` `N` | search this note | search |
 | `v` `V` | select text, or whole lines | select |

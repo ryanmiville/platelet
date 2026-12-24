@@ -81,6 +81,24 @@ priv fn Engine.request_for(v: Engine, ready: Ready) -> Option<ViewRequest> {
     }
 }
 
+/// `j` and `k` as the option `by_row` has them.
+fn Engine.over_rows(v: Engine, ready: Ready) -> Ready {
+    if !v.options.by_row { return ready }
+    match ready {
+        .Normal(cmd) => if cmd.action is .Move(m) { .Normal(.{ action: .Move(row_motion(m)), ..cmd }) } else { ready }
+        .Visual(cmd) => if v.mode is .Visual && cmd.action is .Move(m) { .Visual(.{ action: .Move(row_motion(m)), ..cmd }) } else { ready }
+        .Step { .. } => ready
+    }
+}
+
+priv fn row_motion(m: vim.parse.Motion) -> vim.parse.Motion {
+    match m {
+        .Down => .RowDown
+        .Up => .RowUp
+        _ => m
+    }
+}
+
 priv fn motion_request(m: vim.parse.Motion, count: Option<u64>) -> Option<ViewRequest> {
     let count = vim.parse.count1(count)
     match m {

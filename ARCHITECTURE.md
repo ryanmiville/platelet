@@ -74,7 +74,7 @@ template, and `assets/` the fonts and the welcome note, which ship with the app.
 - **Typing:** the Vim engine owns the text. After any event the editor compares it with the text last
   saved and returns `Effect.Save`, which the app writes through `notes.Store`.
 - **Laying out:** an ordinary function (`Editor.lay`) over the whole note, run when its text, the cursor's
-  line or the width changed; so `<C-d>` or `gj`, which depend on it, get their answer at once. It is
+  line or the width changed; so `<C-d>` or `j`, which depend on it, get their answer at once. It is
   quick because `page.Ruler` keeps the width of every word it was asked, and a diagram is laid out
   again only when its source or the page's width changes.
 - **The command line with the app running:** `platelet <command>` sends one JSON line over
