@@ -47,11 +47,14 @@ priv fn App.menu_rows(a: App) -> Vec<MenuRow> {
     ]
 }
 
+const MENU_BAR_WORKS: bool = false
+
 /// Puts the item in the menu bar, takes it out, or gives it the menu as it is now. `host` is the
 /// window told of a choice, and `assets` has the picture.
 fn App.keep_menu_bar(mut a: App, host: u64, assets: str) needs { Kit } {
     if !(std.os.target() is .MacOs) { return }
-    if !a.prefs.menu_bar {
+    // Off whatever the setting says: with it, the app stops as it launches.
+    if !MENU_BAR_WORKS || !a.prefs.menu_bar {
         if a.menu_bar is .On { item, .. } { mac_menu_remove(item) }
         a.menu_bar = .Off
         return
