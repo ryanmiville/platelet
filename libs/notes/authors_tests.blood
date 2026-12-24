@@ -1,0 +1,35 @@
+namespace notes
+
+priv fn draw_lines(mut t: std.Tape) -> str {
+    let out = ""
+    for _ in 0..t.pick(8) { out.push(match t.pick(5) { 0 => "a\n", 1 => "bé\n", 2 => "\n", 3 => "c", _ => "d\n" }) }
+    out
+}
+
+test "every line keeps an author and only an agent's are unread, through any edits" {
+    verify.property(seed: 31, trials: 400) { mut t =>
+        let text = draw_lines(mut t)
+        let a = Authors.all(text, if t.pick(2) == 0 { .Some("claude") } else { .None })
+        for _ in 0..t.pick(6) {
+            let next = draw_lines(mut t)
+            a.follow(text, next, match t.pick(3) { 0 => .None, 1 => .Some("claude"), _ => .Some("codex") })
+            text = next
+            let from = t.pick(9)
+            let _ = a.see(from, from + t.pick(9), t.pick(2) * READING)
+            if a.is_empty() { continue }
+            if a.lines.len() != line_count(text) || a.unread.len() != a.lines.len() { return false }
+            for i in 0..a.lines.len() { if a.lines[i] == 0 && a.unread[i] > 0 { return false } }
+        }
+        true
+    }
+}
+
+test "what was read stays read when an agent edits elsewhere" {
+    let a = Authors.all("one\ntwo", .Some("claude"))
+    assert !a.see(0, 2, READING - 1)
+    assert a.see(0, 9, 1)
+    assert !a.is_unread()
+    a.follow("one\ntwo", "one\ntwo\nthree", .Some("claude"))
+    assert a.unread_runs("one\ntwo\nthree", 600) == [UnreadRun { left: 600, from: 2, to: 3 }]
+    assert a.runs("one\ntwo\nthree") == [AuthorRun { name: "claude", from: 0, to: 3 }]
+}

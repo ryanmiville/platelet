@@ -13,13 +13,14 @@ pub struct Bindable {
 }
 
 /// All of them, in the palette's order.
-pub const BINDABLE: [Bindable; 33] = [
+pub const BINDABLE: [Bindable; 34] = [
     .{ id: "activate", section: "Notes", title: "Check Task or Open Link", usual: "cmd+enter" }
     .{ id: "new", section: "Notes", title: "New Note", usual: "cmd+n" }
     .{ id: "find", section: "Notes", title: "Find Note", usual: "cmd+p" }
     .{ id: "rename", section: "Notes", title: "Rename Note", usual: "" }
     .{ id: "find-in-note", section: "Notes", title: "Find in Note", usual: "cmd+f" }
     .{ id: "comment", section: "Notes", title: "Comment for Agent", usual: "cmd+/" }
+    .{ id: "authors", section: "Notes", title: "Show or Hide Who Wrote This", usual: "" }
     .{ id: "copy", section: "Notes", title: "Copy Note as Markdown", usual: "" }
     .{ id: "add-image", section: "Notes", title: "Add Image", usual: "" }
     .{ id: "undo", section: "Notes", title: "Undo", usual: "cmd+z" }

@@ -172,6 +172,7 @@ pub fn parse(args: [str]) -> Option<Parsed> needs { std.sys.Stdio, std.sys.Env, 
         "keymap" => .Keymap
         "browse" => if w.switch("--close") { .CloseBrowser } else { .Browse { query: w.rest() } }
         "palette" => if w.switch("--close") { .ClosePalette } else { .Palette { query: w.rest() } }
+        "authors" => if w.switch("--close") { .CloseAuthors } else { .Authors }
         "theme" => {
             let t = w.need("system, light or dark?")?
             .Theme { appearance: notes.Appearance.parse(t.trim()) ?? fail Usage { why: "“$t” isn't system, light or dark" } }

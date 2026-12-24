@@ -1,8 +1,8 @@
 /// The window's keys. While Platelet asks before deleting a note, or listens for a new shortcut, that has
 /// them all. Else the actions' shortcuts ([[notes.BINDABLE]], which anyone can change) and the text
 /// chords come before what is open, so Vim never sees them, and so does ↵ on a task or a link in
-/// Normal mode (check it, open it, as a click does in Obsidian; ⌘↵ with Vim off, where ↵ is a new line). Esc hides the
-/// window when nothing took it, as nothing does with Vim off. After
+/// Normal mode (check it, open it, as a click does in Obsidian; ⌘↵ with Vim off, where ↵ is a new line). Esc hides who
+/// wrote the note, then the window when nothing took it, as nothing does with Vim off. After
 /// Tinycast's note window (⌘N, ⌘P, ⌘W) and Raycast Notes.
 namespace app
 
@@ -105,6 +105,10 @@ priv fn App.key(mut a: App, key: ui.KeyIn, repeat: bool, ev: ui.InputEvent) need
     }
     if !a.editor.is_open() {
         if key is .Escape { a.summon(.Hide) }
+        return
+    }
+    if key is .Escape && a.editor.credits is .On && (!vim_on || a.editor.vim.engine.mode is .Normal) && a.editor.vim.engine.pending.is_empty() {
+        a.show_authors(.Off)
         return
     }
     if key is .Escape && !vim_on && a.editor.vim.engine.pending.is_empty() {

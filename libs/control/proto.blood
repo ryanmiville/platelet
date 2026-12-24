@@ -101,6 +101,9 @@ pub enum Command {
     /// Opens the command palette (⌘K), searching `query`.
     Palette { query: Option<str> }
     ClosePalette
+    /// Shows which lines of the open note agents wrote, and says so.
+    Authors
+    CloseAuthors
     Theme { appearance: notes.Appearance }
     /// Opens the Settings window (⌘,) on a page.
     Settings { tab: Option<SettingsTab> }
@@ -113,7 +116,7 @@ pub enum Command {
 /// Whether only the running app can answer (it is about the window).
 pub fn Command.needs_app(c: Command) -> bool {
     match c {
-        .Status | .Show | .Hide | .Quit | .Toggle | .CloseBrowser | .ClosePalette => true
+        .Status | .Show | .Hide | .Quit | .Toggle | .CloseBrowser | .ClosePalette | .Authors | .CloseAuthors => true
         .Open { .. } | .Keys { .. } | .Browse { .. } | .Palette { .. } | .Settings { .. } => true
         _ => false
     }

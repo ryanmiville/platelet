@@ -53,6 +53,18 @@ pub fn App.answer(mut a: App, r: control.Request) -> control.Reply needs { Groun
             a.send_palette(.Close)
             said("closed")
         }
+        .Authors => {
+            if !a.editor.is_open() { return .Error { code: .NotFound, message: "no note is open" } }
+            a.summon(.Show)
+            a.show_authors(.On)
+            let lines: Vec<str> = []
+            for r in a.editor.authors.runs(a.editor.vim.engine.text) { lines.push("${r.from + 1}-${r.to}: ${r.name}") }
+            said(if lines.is_empty() { "no agent wrote any of it" } else { std.text.join(lines, "\n") })
+        }
+        .CloseAuthors => {
+            a.show_authors(.Off)
+            said("closed")
+        }
         .Quit => {
             a.life = .Leaving
             said("quitting")

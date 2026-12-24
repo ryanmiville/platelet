@@ -1,0 +1,126 @@
+/// The rails in the margin, in the agent's gold: beside what an agent wrote that the person hasn't
+/// read yet, or, when they ask who wrote the note, beside every line an agent did, with its name.
+///
+/// Lines are read once they have been in sight for a few seconds with the person there
+/// ([[notes.READING]]). A change that comes in before their eyes is tinted, which is harder to miss,
+/// so that counts double: they have read it before a rail would take over from the tint.
+namespace editor
+
+/// Whether the note shows who wrote it.
+@derive(Copy, Eq, Show)
+pub enum Credits { Off, On }
+
+/// Milliseconds a rail fades for, the last of [[notes.READING]].
+const RAIL_FADE: u64 = 600
+/// The most one look counts for, and the time between two, while nothing fades.
+const LOOK: u64 = 250_000_000
+const LOOK_EVERY: u64 = 200_000_000
+
+/// The lines row `i` stands for, up to the last one's end: a table's are all its own.
+priv fn Editor.lines_of(e: Editor, i: u64) -> (u64, u64) {
+    let rows = e.sheet.page.rows
+    let line = rows[i].line
+    if i + 1 >= rows.len() { return (line, e.authors.lines.len()) }
+    (line, std.num.max(rows[i + 1].line, line + 1))
+}
+
+/// The rows in sight, a row half out of it included: the first, and the one after the last.
+priv fn Editor.in_sight(e: Editor) -> (u64, u64) {
+    let rows = e.sheet.page.rows
+    let top = e.sheet.scroll - look.PAGE_TOP
+    let bottom = top + e.sheet.h
+    let from = rows.view_of().partition_point({ r => r.y + r.h - half(r, e.sheet.h) < top })
+    let to = rows.view_of().partition_point({ r => r.y + half(r, e.sheet.h) <= bottom })
+    (from, std.num.max(from, to))
+}
+
+/// Half of a row, or half the view for one that is taller.
+priv fn half(r: page.Row, view_h: f32) -> f32 { std.f32.min(r.h, view_h) / 2.0 }
+
+/// The person had the page before them until `now`. True: they have read some of it.
+fn Editor.read(mut e: Editor, now: u64) -> bool {
+    let ms = std.num.min(now - std.num.min(e.looked, now), LOOK) / 1_000_000
+    // What is left of a millisecond counts next time.
+    if ms == 0 { return false }
+    e.looked = now
+    if !e.authors.is_unread() { return false }
+    let done = false
+    let (from, to) = e.in_sight()
+    for i in from..to {
+        let row = e.sheet.page.rows[i]
+        let tinted = false
+        for l in e.landed { tinted = tinted || l.holds(row.at.from) || l.is_in(row) }
+        let (a, b) = e.lines_of(i)
+        done = e.authors.see(a, b, if tinted { 2 * ms } else { ms }) || done
+    }
+    done
+}
+
+/// When the person, who is there, will next have read more.
+fn Editor.read_due(e: Editor) -> Due {
+    if !e.authors.is_unread() { return .Never }
+    let due: Due = .Never
+    let (from, to) = e.in_sight()
+    for i in from..to {
+        let (a, b) = e.lines_of(i)
+        if !e.authors.is_unread_in(a, b) { continue }
+        due = .At { at: e.looked + LOOK_EVERY }
+        for k in a..std.num.min(b, e.authors.unread.len()) { if e.authors.unread[k] > 0 && e.authors.unread[k] <= RAIL_FADE { return .Now } }
+    }
+    due
+}
+
+fn Editor.rails<Msg>(e: Editor, b: Brush, mut v: ui.View<Msg>) needs { page.Type } {
+    let text = e.vim.engine.text
+    if e.credits is .On {
+        for run in e.authors.runs(text) {
+            if e.rows_of(run.from, run.to) is .Some((from, to)) {
+                e.rail(b, from, to, mut v)
+                e.credit(b, from, to, called(run.name), mut v)
+            }
+        }
+        return
+    }
+    for run in e.authors.unread_runs(text, RAIL_FADE) {
+        let .Some((from, to)) = e.rows_of(run.from, run.to) else { continue }
+        let rows = e.sheet.page.rows
+        let light = smooth(run.left.to_f32() / RAIL_FADE.to_f32())
+        // It takes over from the tint as that fades.
+        for l in e.landed {
+            if rows[from].at.from >= l.to || rows[to - 1].at.to < l.from { continue }
+            light = std.f32.min(light, if l.clock.age() < 1.0 { 0.0 } else { 1.0 - mark(l.clock.age()) })
+        }
+        e.rail(b.at(light), from, to, mut v)
+    }
+}
+
+/// The rows of the lines `from` to `to`, if they have any.
+priv fn Editor.rows_of(e: Editor, from: u64, to: u64) -> Option<(u64, u64)> {
+    let rows = e.sheet.page.rows
+    let a = rows.view_of().partition_point({ r => r.line < from })
+    let z = rows.view_of().partition_point({ r => r.line < to })
+    if a < z { .Some((a, z)) } else { .None }
+}
+
+priv fn Editor.rail<Msg>(e: Editor, b: Brush, from: u64, to: u64, mut v: ui.View<Msg>) {
+    let rows = e.sheet.page.rows
+    let (y, end) = (rows[from].y, rows[to - 1].y + rows[to - 1].h)
+    b.fill(mut v, ui.Rect.new(-13.0, y, 3.0, end - y), b.p.flash, 1.5)
+}
+
+/// Who wrote the rows `from` to `to`: past the end of the first words that leave room for the name,
+/// or, with none (a table), on the first row's top edge at the right.
+priv fn Editor.credit<Msg>(e: Editor, b: Brush, from: u64, to: u64, name: str, mut v: ui.View<Msg>) needs { page.Type } {
+    let rows = e.sheet.page.rows
+    let most = b.w + 8.0 - look.tag_w(name)
+    let (x, y) = (most, rows[from].y - 2.0)
+    for i in from..to {
+        let row = rows[i]
+        if !(row.holds is .Text(_)) || row.at.is_empty() || line_end(row) + 8.0 > most { continue }
+        x = line_end(row) + 8.0
+        y = row.y + row.h / 2.0
+        break
+    }
+    let mid = b.y + y
+    if mid > -20.0 && mid < b.h + 20.0 { look.tag(mut v, b.x + x, mid, name, 1.0, b.p) }
+}

@@ -48,6 +48,7 @@ priv fn App.showing(a: App) -> palette.Showing {
             .None => .None
             .Some(c) => .Some(if c.id > 0 { .Change } else { .New })
         }
+        authors: if a.editor.authors.is_empty() { .None } else { .Some(a.editor.credits is .On) }
         file: if a.editor.doc() is .Some(d) { notes.is_file_id(d.id) } else { false }
         on_line
         folder: if a.paths.notes_from_env { .Fixed } else if a.prefs.notes_folder.is_some() { .Chosen } else { .Default }
@@ -73,6 +74,9 @@ pub fn App.send_palette(mut a: App, move ev: palette.Event) needs { Ground } {
     }
 }
 
+/// Show Who Wrote This, Esc and `platelet authors`.
+pub fn App.show_authors(mut a: App, to: editor.Credits) needs { Ground } { a.send(.Credits { to }) }
+
 /// Runs what `id` names among [[notes.BINDABLE]], as its row in the palette would. False: there is no
 /// such row for what's showing.
 fn App.run_named(mut a: App, id: str) -> bool needs { Ground } {
@@ -94,6 +98,7 @@ priv fn App.run(mut a: App, action: palette.Action) needs { Ground } {
         .Rename => if a.editor.doc() is .Some(d) { a.send_palette(.Rename { id: d.id, title: d.title }) }
         .FindInNote => a.send(.Run { command: .Find })
         .Comment => a.open_comment()
+        .Authors { shown } => a.show_authors(if shown { .On } else { .Off })
         .Undo => a.send(.Run { command: .Undo })
         .Redo => a.send(.Run { command: .Redo })
         .Copy => vim.Clipboard.write(a.editor.vim.engine.text)

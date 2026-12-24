@@ -39,6 +39,8 @@ Agents can use these commands from a shell ([`skills/platelet`](../skills/platel
 | `platelet browse --close` | Closes the note switcher. | `platelet browse --close` | yes |  |
 | `platelet palette [query…]` | Opens the command palette (⌘K), searching the query, and prints the commands it finds. | `platelet palette delete` | yes |  |
 | `platelet palette --close` | Closes the command palette. | `platelet palette --close` | yes |  |
+| `platelet authors` | Shows who wrote the open note, in the window (Show Who Wrote This, in the palette), and prints the lines each agent wrote. | `platelet authors` | yes |  |
+| `platelet authors --close` | Stops showing who wrote the note. | `platelet authors --close` | yes |  |
 | `platelet theme system\|light\|dark` | The appearance: follow the system, or always light or dark (same as `platelet set theme`). | `platelet theme dark` | no |  |
 | `platelet settings [general\|shortcuts\|appearance]` | Opens the Settings window (⌘,) on a page. | `platelet settings appearance` | yes |  |
 | `platelet config` | Every setting: the hotkey, every action's shortcut, theme, accent, text size, counts, Vim mode, notes folder. | `platelet config` | no |  |
