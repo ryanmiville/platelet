@@ -27,10 +27,30 @@ pub fn Palette.shade(p: Palette, ink: diagram.Ink) -> ui.Color {
         .Block { n } => block(n)
         .BlockEdge { n } => oklch(std.f32.max(block_light(n) - 0.1, 0.2), 0.06, 252.0)
         .OnBlock { n } => if block_light(n) > 0.6 { oklch(0.22, 0.01, 260.0) } else { oklch(0.97, 0.005, 260.0) }
-        .Given { rgba } => given(rgba)
-        .Tint { rgba } => p.tinted(given(rgba))
-        .Stroke { rgba } => p.stroked(given(rgba))
+        .Given { colour } => match colour { .Named { hue } => p.hue(hue), .Exact { rgba } => given(rgba) }
+        .Tint { colour } => match colour { .Named { hue } => p.filled(p.hue(hue)), .Exact { rgba } => p.tinted(given(rgba)) }
+        .Stroke { colour } => match colour { .Named { hue } => p.hue(hue), .Exact { rgba } => p.stroked(given(rgba)) }
+        .Band { colour } => p.shade(.Tint { colour }).with_alpha(0.55)
     }
+}
+
+/// The theme's own colour of that name.
+pub fn Palette.hue(p: Palette, hue: diagram.Hue) -> ui.Color {
+    match hue {
+        .Red => p.hues.red
+        .Orange => p.hues.orange
+        .Yellow => p.hues.yellow
+        .Green => p.hues.green
+        .Teal => p.hues.teal
+        .Blue => p.hues.blue
+        .Purple => p.hues.purple
+        .Pink => p.hues.pink
+    }
+}
+
+/// One of the theme's colours as a node's faint fill, solid.
+priv fn Palette.filled(p: Palette, c: ui.Color) -> ui.Color {
+    if p.dark { ui.Color.over_srgb(p.background.with_alpha(1.0), c, 0.24) } else { ui.Color.over_srgb(p.raised, c, 0.18) }
 }
 
 /// C4's blues, deepest for people, and greys for what is outside. They are the same in either theme.
@@ -48,13 +68,13 @@ pub fn Palette.outline(p: Palette, ink: diagram.Ink) -> ui.Color { if ink is .Bo
 
 /// The ink of words: an author's colour only where it can be read on this theme's page.
 pub fn Palette.written(p: Palette, ink: diagram.Ink) -> ui.Color {
-    if ink is .Given { rgba } && std.f32.abs(Lab.of(given(rgba)).l - Lab.of(p.background).l) <= 0.35 { return p.text }
+    if ink is .Given { .. } && std.f32.abs(Lab.of(p.shade(ink)).l - Lab.of(p.background).l) <= 0.35 { return p.text }
     p.shade(ink)
 }
 
 priv fn given(rgba: u32) -> ui.Color { ui.Color.from_rgb(rgba >> 8, (rgba & 255).to_f32() / 255.0) }
 
-/// An author's colour, usually chosen for a white page, as a node's faint fill in this theme: its
+/// An author's exact colour, usually chosen for a white page, as a node's faint fill in this theme: its
 /// hue, and little more.
 priv fn Palette.tinted(p: Palette, c: ui.Color) -> ui.Color {
     let lab = Lab.of(c)
