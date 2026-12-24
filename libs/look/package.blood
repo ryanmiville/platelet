@@ -5,4 +5,5 @@ Package {
         Dep { name: "diagram" }
         Dep { name: "page" }
     ]
+    test_deps: [Dep { name: "verify" }]
 }

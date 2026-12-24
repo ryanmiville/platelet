@@ -81,7 +81,7 @@ pub fn App.drafted(a: App) -> Option<vim.text.Range> { if a.comment.on() is .Som
 
 /// Where the open field is in the window.
 pub fn App.comment_bar(a: App) -> Option<ui.Rect> needs { page.Type } {
-    let .Some(r) = a.comment.on() else { return .None }
+    let (.Some(r), .Some(f)) = (a.comment.on(), comment.field(a.comment)) else { return .None }
     let at = a.editor.place_of(.{ from: r.from, to: r.to }) ?? ui.Rect.new(look.PAGE, 0.0, 0.0, 0.0)
-    .Some(comment.place(ui.Rect.new(at.x, look.HEADER + at.y, at.w, at.h), a.window.w, a.window.h))
+    .Some(comment.place(f, ui.Rect.new(at.x, look.HEADER + at.y, at.w, at.h), a.window.w, a.window.h))
 }
