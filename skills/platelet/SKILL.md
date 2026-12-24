@@ -1,6 +1,6 @@
 ---
 name: platelet
-description: Use when the user mentions Platelet or their notes in it, or wants to find, read, write, edit or tick off tasks in a note, act on comments they left there, work on a Markdown file together, or control the Platelet app and its settings. Covers the `platelet` command line.
+description: Use when the user mentions Platelet or their notes in it, or wants to find, read, write, edit or tick off tasks in a note, see how a note or its diagrams look, act on comments they left there, work on a Markdown file together, or control the Platelet app and its settings. Covers the `platelet` command line.
 ---
 
 # Platelet
@@ -73,6 +73,22 @@ Pass long text through stdin with `-` and a quoted heredoc. In an argument, `\n`
 ### When an edit is refused
 
 Nothing was changed. Read the note again and redo the edit on the new text. This happens when the user changed the same place, or when the text to replace is missing or appears more than once. Don't get around it by leaving out `--base`.
+
+## Look at what you made
+
+```sh
+platelet render --lines 12-30 Ideas              # what these lines look like in the window
+platelet render Ideas                            # the whole note; a long one makes several files
+```
+
+After you write or change a Mermaid diagram, a table or an image, render its lines, and open the PNG it names with your image tool. Platelet lays diagrams out its own way: a wide `flowchart LR` can turn into a column, for one. Fix what is cut off, crowded, hard to read or not what you meant, then render it again.
+
+- It prints a line for each diagram it can't read or that is wider than the page, and each picture it can't show. A statement in a diagram that doesn't read is left out without a word, so check that every node and arrow is there.
+- A diagram's own lines, fence to fence, draw just the diagram.
+- It draws in the user's theme and at their window's width. `--theme light` or `--theme dark` shows the other. `--out sketch.png` chooses the file.
+- Nothing changes in the user's window, and the app needn't run.
+
+With the MCP server, `render_note` does the same and shows you the pictures itself.
 
 ## Work alongside the user
 

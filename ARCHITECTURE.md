@@ -35,7 +35,7 @@ None but `look` reaches the UI toolkit.
 | `diagram` | Mermaid diagrams as plain shapes, lines and labels. Boxes and arrows share one layout in ranks (`graph/`). Colours by name are the theme's (`look.Hues`). A diagram that doesn't read shows as code |
 | `pictures` | Image files decoded, turned upright and made small enough to draw, or to send to a model (`send.blood`) |
 | `acp` | One request to an agent over the [Agent Client Protocol](https://agentclientprotocol.com): the client's side as a state machine (`talk.blood`), running it (`run.blood`), and finding OpenCode (`opencode.blood`) |
-| `control` | The control protocol (`Command`, `Reply`, `VERSION`), the one command table (usage, docs, MCP tools), the owner-only Unix socket (`transport.blood`), the command line (`cli.blood`), the answers to commands about notes (`exec.blood`), and the MCP server (`mcp.blood`, and `events.blood` for the comments it pushes) |
+| `control` | The control protocol (`Command`, `Reply`, `VERSION`), the one command table (usage, docs, MCP tools), the owner-only Unix socket (`transport.blood`), the command line (`cli.blood`), the answers to commands about notes (`exec.blood`), drawing a note for an agent to look at (`render.blood`: it asks a `Darkroom`, which the app is), and the MCP server (`mcp.blood`, and `events.blood` for the comments it pushes) |
 | `look` | The design system on the toolkit: palettes, type, sizes, icons and widgets (keycaps, popover, rows, fields, tooltips, the caret's blink, Settings' cards). The only place colours and sizes are chosen |
 
 ### `app/`
@@ -50,6 +50,7 @@ The `platelet` binary: a command, or the app. Wiring only.
 - `disk.blood` watches the open note's file and the Vim mappings; `pictures.blood` hands images to a
   worker; `hotkey.blood` registers the hotkey; `frame.blood` remembers where the window was.
 - `desk.blood` is what the app asks of the desktop, as a service; `ground.blood` names all it stands on.
+- `darkroom.blood` draws a note into PNG files with no window (`platelet render`).
 - `scenes.blood` (with `samples.blood`): ways to look at it with no screen.
 
 `tools/docs` writes `docs/cli.md` from the command table. `packaging/` is the Homebrew cask's

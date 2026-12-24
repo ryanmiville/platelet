@@ -95,6 +95,24 @@ fn Sheet.boxes<Msg>(s: Sheet, b: Brush, ix: u64, y: f32, mut v: ui.View<Msg>) ne
     }
 }
 
+/// What rows `from` up to `to` show that can't be what was meant, each with its line, from 1.
+pub fn Sheet.flaws(s: Sheet, from: u64, to: u64) -> Vec<str> requires to <= s.page.rows.len() {
+    let out: Vec<str> = []
+    for r in s.page.rows[from..to] {
+        let .Block { ix } = r.holds else { continue }
+        let at = "line ${r.line + 1}"
+        match s.drawn[ix] {
+            .NoPicture { .. } => if s.live.blocks[ix] is .Picture { src, .. } { out.push("$at: the picture $src can't be shown") }
+            .Source { .. } => out.push("$at: the Mermaid diagram can't be read, so its source shows instead")
+            .Diagram { plate } => if plate.drawing.w > s.page.w {
+                out.push("$at: the diagram is wider than the page (${plate.drawing.w.to_u64()} points, and there are ${s.page.w.to_u64()}), so its sides are cut off")
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 /// Opens a box at `at` of the page for something that isn't shapes and text, if it is in sight.
 @inline
 fn Brush.place<Msg>(b: Brush, mut v: ui.View<Msg>, ix: u64, at: ui.Rect, body: |mut ui.View<Msg>| -> ()) {

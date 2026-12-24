@@ -4,7 +4,7 @@ namespace app
 pub const VERSION: str = "0.1.0"
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, std.Log = std.Log.Words, std.tasks.Tasks = std.tasks.PoolTasks, ui.WindowHost, Wake, ui.desktop.Host = ui.desktop.Host.Live } {
+    provide { std.sys.Host, std.Log = std.Log.Words, std.tasks.Tasks = std.tasks.PoolTasks, ui.WindowHost, Wake, ui.desktop.Host = ui.desktop.Host.Live, control.Darkroom = control.Darkroom.Headless } {
         let args: Vec<str> = []
         while std.sys.Env.arg(args.len()) is .Some(a) { args.push(a) }
         if control.is_command(args) { return control.run(args, VERSION) }
@@ -42,7 +42,7 @@ priv fn parse_launch() -> Launch needs { std.sys.Env } {
 
 /// Where the fonts and the welcome note are: beside the executable, in the Mac app's Resources, or
 /// the project's own while developing.
-priv fn assets() -> str needs { std.sys.Fs, std.sys.Process } {
+fn assets() -> str needs { std.sys.Fs, std.sys.Process } {
     let me = std.sys.Process.self_path() ?? ""
     let dir = std.path.parent(me) ?? "."
     for at in ["$dir/assets", "$dir/../Resources/assets", "$dir/../share/platelet"] {
@@ -127,9 +127,13 @@ priv fn turn(mut r: ui.app.Runner<Win, Msg>, mut a: App) -> bool needs { Ground,
     }
 }
 
+fn load_fonts(mut r: ui.app.Runner<Win, Msg>, assets: str) needs { ui.WindowHost } {
+    for i in 0..look.FILES.len { r.font(look.TEXT + i.to_u8(), std.path.join(assets, "fonts/${look.FILES[i]}")) }
+}
+
 /// The window as it first draws, with its fonts: what the page measures with.
 priv fn open_window(mut r: ui.app.Runner<Win, Msg>, mut a: App, assets: str) needs { std.sys.Host, std.Log, ui.WindowHost } {
-    for i in 0..look.FILES.len { r.font(look.TEXT + i.to_u8(), std.path.join(assets, "fonts/${look.FILES[i]}")) }
+    load_fonts(mut r, assets)
     r.set_idle_wait_ms(0)
     provide { page.Type = page.Type.Even, vim.Clipboard = vim.Clipboard.None, Desk = Desk.Quiet } { let _ = turn(mut r, mut a) }
 }

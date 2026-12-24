@@ -1,0 +1,124 @@
+/// `platelet render`: a note drawn into PNG files with no window, by the editor that draws it in one,
+/// so that they can't differ. A long note is cut between its rows, into pictures no larger than models
+/// look at without shrinking them.
+namespace app
+
+/// How tall a picture is, in points at two pixels each. What can't be cut, as a diagram, may be
+/// taller, up to [[TALLEST]].
+const SHEET: f32 = 740.0
+const TALLEST: f32 = 4000.0
+/// Room above and below what is drawn.
+const MARGIN: f32 = 18.0
+/// The page is as wide as the person's window, up to this.
+const WIDEST: f32 = 900.0
+
+pub layer control.Darkroom.Headless: control.Darkroom needs { std.sys.Host, std.Log, ui.WindowHost } {
+    fn draw(s: control.Sitting) -> control.Reply { print_note(s) }
+}
+
+/// Rows `from` up to `to`, on one picture.
+@derive(Copy, Eq, Show)
+struct Cut { from: u64, to: u64, y: f32, h: f32 }
+
+/// The note on the bench: the app that lays it out, and how large the picture is.
+struct Proof { app: App, w: f32, h: f32 }
+
+/// Rows `from` up to `to` in as few pictures as [[SHEET]] allows, none missing and none twice.
+priv fn cuts(rows: [page.Row], from: u64, to: u64) -> Vec<Cut> requires from <= to && to <= rows.len {
+    let out: Vec<Cut> = []
+    let at = from
+    while at < to {
+        let end = at + 1
+        while end < to && rows[end].y + rows[end].h - rows[at].y <= SHEET { end += 1 }
+        let tall = rows[end - 1].y + rows[end - 1].h - rows[at].y
+        out.push(Cut { from: at, to: end, y: rows[at].y, h: std.f32.min(std.f32.ceil(tall), TALLEST) })
+        at = end
+    }
+    out
+}
+
+/// The last line row `i` shows, from 0: a diagram's or a table's whole source is one row.
+priv fn last_line(text: str, r: page.Row) -> u64 {
+    if r.holds is .Text { .. } { return r.line }
+    r.line + notes.line_of(text[r.at.from..r.at.to], r.at.to - r.at.from)
+}
+
+/// Picture `i` of `n`: the file as named when it is the only one, else numbered.
+priv fn file_of(out: str, i: u64, n: u64) -> str {
+    let base = if out.ends_with(".png") { out[..out.len() - 4].clone() } else { out.clone() }
+    if n == 1 { "$base.png" } else { "$base-${i + 1}.png" }
+}
+
+priv fn print_note(s: control.Sitting) -> control.Reply needs { std.sys.Host, std.Log, ui.WindowHost } {
+    let a = App.load()
+    a.shown = .Shown
+    if s.theme is .Some(t) { a.prefs.appearance = t }
+    if a.prefs.appearance is .System { a.system_dark = is_system_dark() }
+    let w = std.f32.min(std.f32.max(std.f32.floor(a.opened_at.w), look.WINDOW_MIN_W), WIDEST)
+    let p = Proof { app: move a, w, h: SHEET }
+    let r = ui.app.Runner.open_headless<Win, Msg>()
+    defer r.close()
+    load_fonts(mut r, assets())
+    r.set_idle_wait_ms(0)
+    provide { page.Type = page.Type.Even } { expose(mut r, mut p) }
+    let host = r.window_handle(.Notes)
+    if host == 0 { return .Error { code: .Failed, message: "can't draw here: no graphics device" } }
+    provide { page.Type.Window(host), vim.Clipboard = vim.Clipboard.None, Desk = Desk.Quiet } {
+        p.app.editor.sheet.still = true
+        p.app.send(.Resize { w, h: SHEET, size: 15.0 * p.app.prefs.text_size.scale().to_f32() })
+        p.app.send(.Load { id: s.id.clone(), text: s.text.clone(), authors: notes.Authors {} })
+        for job in move std.mem.replace(mut p.app.pictures.jobs, []) { let _ = r.with_window(.Notes) { mut win => p.app.pictured(develop(job), mut win) } }
+
+        let rows = p.app.editor.sheet.page.rows.clone()
+        let (from, to): (u64, u64) = (0, rows.len())
+        if s.lines is .Some(l) {
+            while from < to && last_line(s.text, rows[from]) + 1 < l.from { from += 1 }
+            while to > from && rows[to - 1].line + 1 > l.to { to -= 1 }
+        }
+        if from >= to { return .Error { code: .Invalid, message: "nothing shows there: ${s.id} has ${notes.line_of(s.text, s.text.len()) + 1} lines" } }
+
+        let all = cuts(rows.view_of(), from, to)
+        let drawings: Vec<control.Drawing> = []
+        for i in 0..all.len() {
+            let c = all[i]
+            p.h = c.h + 2.0 * MARGIN
+            p.app.editor.sheet.h = c.h
+            p.app.editor.sheet.scroll = c.y + look.PAGE_TOP
+            r.invalidate_all()
+            for _ in 0..3 { expose(mut r, mut p) }
+            let path = file_of(s.out, i, all.len())
+            let ok = false
+            let _ = r.with_window(.Notes) { win => ok = win.screenshot(path) }
+            if !ok { return .Error { code: .Failed, message: "can't write $path" } }
+            drawings.push(.{ path, lines: .{ from: rows[c.from].line + 1, to: last_line(s.text, rows[c.to - 1]) + 1 } })
+        }
+        .Drawn { id: s.id.clone(), version: s.version.clone(), drawings, problems: p.app.editor.sheet.flaws(from, to) }
+    }
+}
+
+/// Whether the system is dark. With no window the toolkit doesn't know; a Mac has this setting only
+/// while it is.
+priv fn is_system_dark() -> bool needs { std.sys.Process } {
+    if !(std.os.target() is .MacOs) { return true }
+    let ran: Option<std.sys.Output> = try std.sys.Process.run(.{ stdout: .Capture, stderr: .Null, ..std.sys.argv_command(["/usr/bin/defaults", "read", "-g", "AppleInterfaceStyle"]) })
+    if ran is .Some(o) { std.text.from_utf8_lossy(o.stdout).trim() == "Dark" } else { false }
+}
+
+/// Draws the proof as it is now.
+priv fn expose(mut r: ui.app.Runner<Win, Msg>, mut p: Proof) needs { page.Type, ui.WindowHost } {
+    let _ = r.next(mut p, lay_out, { _, p, v => paint_proof(p, mut v) }) { _, move _, _ => {} }
+}
+
+priv fn lay_out(p: Proof, mut sh: ui.app.Shell<Win, Msg>) {
+    sh.window_with(.Notes, "Platelet", .{ kind: .FloatingPanel { size: .{ w: p.w, h: p.h }, origin: .None, min: .None, focus: .NonActivating, resizable: false, visible: true }, theme: if p.app.dark() { .Dark } else { .Light } })
+}
+
+priv fn paint_proof(p: Proof, mut v: ui.View<Msg>) needs { page.Type } {
+    let colors = p.app.palette_now()
+    // Nothing is behind a picture for the window's colour to let through.
+    let paper = v.style(ui.Style { bg: .Some(colors.background.with_alpha(1.0)) })
+    v.col("paper", ui.Box { w: .Fill, h: .Fill, style: paper, pad: ui.Insets { left: 0.0, top: MARGIN, right: 0.0, bottom: 0.0 } }) { mut v =>
+        if !p.app.editor.is_open() { return }
+        v.stack("page", ui.Box { w: .Fill, h: .Fixed { pt: p.app.editor.sheet.h }, style: v.style(ui.Style { clip_children: true }) }) { mut v => p.app.editor.paint(colors, .Away, "", .None, 0.5, mut v) }
+    }
+}
