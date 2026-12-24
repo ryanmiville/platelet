@@ -80,6 +80,7 @@ priv fn shortcuts(mut out: Vec<look.Block<Event>>, f: Facts, recorder: Recorder,
     let rows: Vec<look.Setting<Event>> = []
     for n in 0..notes.BINDABLE.len {
         let b = notes.BINDABLE[n]
+        if b.id == "menu-bar" && !(std.os.target() is .MacOs) { continue }
         let always = if !(std.os.target() is .MacOs) { "" } else if b.id == "hide" { "⌘W always works too." } else if b.id == "quit" { "⌘Q always works too." } else { "" }
         rows.push(shortcut(.Action { n }, b.title, always, f.prefs.shortcut(b.id), f, recorder, p))
         if n + 1 == notes.BINDABLE.len || notes.BINDABLE[n + 1].section != b.section { out.push(.Section { title: .Some(b.section.clone()), rows: std.mem.take(mut rows) }) }
@@ -93,6 +94,13 @@ priv fn general(mut out: Vec<look.Block<Event>>, f: Facts, p: look.Palette) {
     out.push(.Section { title: .Some("Editing"), rows: [
         .{ title: "Vim mode", subtitle: "Vim's modes and keys. Off, notes edit like any text field.", controls: [.Segments { items: vim }] }
     ] })
+    if std.os.target() is .MacOs {
+        let bar: Vec<look.Segment<Event>> = []
+        for (to, label) in [(true, "Show"), (false, "Hide")] { bar.push(.{ label: label.clone(), on: f.prefs.menu_bar == to, press: .Change { setting: .MenuBar(to) } }) }
+        out.push(.Section { title: .Some("Menu Bar"), rows: [
+            .{ title: "Menu bar icon", subtitle: "A drop in the menu bar, to open Platelet or start a note.", controls: [.Segments { items: bar }] }
+        ] })
+    }
     let buttons: Vec<look.Control<Event>> = [.Push { label: show_folder(), press: .ShowFolder { path: f.notes_folder.clone() } }]
     if !f.locked {
         if f.prefs.notes_folder.is_some() { buttons.push(.Push { label: "Use Default", press: .Change { setting: .NotesFolder(.None) } }) }

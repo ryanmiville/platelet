@@ -13,7 +13,7 @@ pub struct Bindable {
 }
 
 /// All of them, in the palette's order.
-pub const BINDABLE: [Bindable; 34] = [
+pub const BINDABLE: [Bindable; 35] = [
     .{ id: "activate", section: "Notes", title: "Check Task or Open Link", usual: "cmd+enter" }
     .{ id: "new", section: "Notes", title: "New Note", usual: "cmd+n" }
     .{ id: "find", section: "Notes", title: "Find Note", usual: "cmd+p" }
@@ -43,6 +43,7 @@ pub const BINDABLE: [Bindable; 34] = [
     .{ id: "settings", section: "Platelet", title: "Settings", usual: "cmd+," }
     .{ id: "shortcuts", section: "Platelet", title: "Change Shortcuts", usual: "" }
     .{ id: "change-hotkey", section: "Platelet", title: "Change Show/Hide Hotkey", usual: "" }
+    .{ id: "menu-bar", section: "Platelet", title: "Show or Hide Menu Bar Icon", usual: "" }
     .{ id: "vim", section: "Platelet", title: "Turn Vim Mode On or Off", usual: "" }
     .{ id: "vim-keys", section: "Platelet", title: "Edit Vim Keys", usual: "" }
     .{ id: "agent-setup", section: "Platelet", title: "Copy Agent Setup", usual: "" }

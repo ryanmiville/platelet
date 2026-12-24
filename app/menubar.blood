@@ -1,0 +1,86 @@
+/// The drop in the menu bar: Platelet is there whether its window shows or not, and its menu has what
+/// someone would come for. Settings and `platelet set menu-bar` turn it off. An explicit state
+/// machine ([[MenuBar]]) that the event loop brings up to date after every turn, as the hotkey is.
+/// Only a Mac has one (`menubar_mac.blood`).
+namespace app
+
+/// A row of the menu.
+@derive(Copy, Eq, Show)
+pub enum Choice { Toggle, New, Find, Settings, Quit }
+
+const CHOICES: [Choice; 5] = [.Toggle, .New, .Find, .Settings, .Quit]
+
+/// Choices reach the window as hotkeys do, numbered from here.
+const FIRST_CHOICE: u32 = 100
+
+fn Choice.number(c: Choice) -> u32 {
+    for i in 0..CHOICES.len { if CHOICES[i] == c { return FIRST_CHOICE + i.to_u32() } }
+    FIRST_CHOICE
+}
+
+@derive(Eq, Show)
+struct MenuRow {
+    choice: Choice
+    title: str
+    /// Its keys, shown beside it.
+    chord: Option<look.Chord>
+    /// A line over it.
+    apart: bool = false
+}
+
+pub enum MenuBar {
+    Off
+    /// There, with the rows it was last given.
+    On { item: MenuItem, rows: Vec<MenuRow> }
+}
+
+priv fn App.keys_of(a: App, id: str) -> Option<look.Chord> { look.Chord.parse(a.prefs.shortcut(id)) }
+
+/// What the menu says now.
+priv fn App.menu_rows(a: App) -> Vec<MenuRow> {
+    [
+        .{ choice: .Toggle, title: if a.shown is .Shown { "Hide Platelet" } else { "Show Platelet" }, chord: look.Chord.parse(a.prefs.hotkey) }
+        .{ choice: .New, title: "New Note", chord: a.keys_of("new"), apart: true }
+        .{ choice: .Find, title: "Find Note…", chord: a.keys_of("find") }
+        .{ choice: .Settings, title: "Settings…", chord: a.keys_of("settings"), apart: true }
+        .{ choice: .Quit, title: "Quit Platelet", chord: a.keys_of("quit"), apart: true }
+    ]
+}
+
+/// Puts the item in the menu bar, takes it out, or gives it the menu as it is now. `host` is the
+/// window told of a choice, and `assets` has the picture.
+fn App.keep_menu_bar(mut a: App, host: u64, assets: str) needs { Kit } {
+    if !(std.os.target() is .MacOs) { return }
+    if !a.prefs.menu_bar {
+        if a.menu_bar is .On { item, .. } { mac_menu_remove(item) }
+        a.menu_bar = .Off
+        return
+    }
+    let now = a.menu_rows()
+    let item = match a.menu_bar {
+        .On { item, rows } => {
+            if rows == now { return }
+            item
+        }
+        .Off => mac_menu_add(std.path.join(assets, "menubar.svg"), host) ?? return
+    }
+    mac_menu_set(item, now)
+    a.menu_bar = .On { item, rows: now }
+}
+
+/// Does what was picked in the menu, with the function its key or command calls.
+fn App.choose(mut a: App, c: Choice) needs { Ground } {
+    match c {
+        .Toggle => a.summon(.Toggle)
+        .New => {
+            a.new_note()
+            a.summon(.Show)
+        }
+        .Find => {
+            a.summon(.Show)
+            a.open_switcher("")
+        }
+        .Settings => a.send_settings(.Open { page: .None })
+        .Quit => a.life = .Leaving
+    }
+}

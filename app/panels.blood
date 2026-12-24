@@ -120,6 +120,7 @@ priv fn App.run(mut a: App, action: palette.Action) needs { Ground } {
         .Accent { to } => a.change(.Accent(to))
         .TextSize { to } => a.change(.TextSize(to))
         .VimMode { on } => a.change(.Vim(on))
+        .MenuBar { shown } => a.change(.MenuBar(shown))
         .Counts { shown } => a.change(.Counts(shown))
         .DefaultFolder => a.change(.NotesFolder(.None))
         .Settings => a.send_settings(.Open { page: .None })

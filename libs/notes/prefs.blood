@@ -88,12 +88,14 @@ pub enum Setting {
     Counts { value: bool }
     /// Whether notes are edited with Vim's modes and keys.
     Vim { value: bool }
+    /// Whether Platelet is in the menu bar (macOS).
+    MenuBar { value: bool }
     /// The notes folder (absolute), or `None` for the default (`<data>/notes`).
     NotesFolder { value: Option<str> }
 }
 
 /// Every setting's name, for `set`'s help and errors.
-pub const SETTING_KEYS: [str; 8] = ["hotkey", "shortcut", "theme", "accent", "text-size", "counts", "vim", "notes-folder"]
+pub const SETTING_KEYS: [str; 9] = ["hotkey", "shortcut", "theme", "accent", "text-size", "counts", "vim", "menu-bar", "notes-folder"]
 
 /// The settings' names, for a sentence.
 pub fn setting_keys() -> str {
@@ -122,6 +124,8 @@ pub struct Prefs {
     pub counts: bool = true
     /// Whether notes are edited with Vim's modes and keys, or as any text field.
     pub vim: bool = true
+    /// Whether Platelet is in the menu bar (macOS).
+    pub menu_bar: bool = true
     /// Where the notes are, when not the default `<data>/notes`.
     pub notes_folder: Option<str> = .None
     /// Markdown files opened from outside the notes folder, most recent first.
@@ -172,6 +176,10 @@ pub fn Prefs.apply(mut p: Prefs, setting: Setting) -> str needs { std.sys.Fs } f
         .Vim(on) => {
             p.vim = on
             if on { "vim: on" } else { "vim: off" }
+        }
+        .MenuBar(on) => {
+            p.menu_bar = on
+            if on { "menu bar: on" } else { "menu bar: off" }
         }
         .NotesFolder(.None) => {
             p.notes_folder = .None

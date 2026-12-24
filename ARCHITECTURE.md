@@ -20,7 +20,7 @@ between them.
 | `confirm` | The question before a note is deleted; it has the whole keyboard while it asks. `platelet delete` doesn't ask | `app/panels.blood` |
 | `comment` | Leaving a comment for an agent (⌘/): the field under what is selected, which wraps and grows as it is typed in, and the pictures pasted into it | `app/comments.blood` |
 | `errand` | The agent Platelet runs itself for a comment nobody is listening for: whether it is at one, the leave it asks for, and what went wrong | `app/errands.blood` |
-| `settings` | The Settings window (⌘,): a floating sidebar and inset cards. General: Vim mode, the folders. Shortcuts: the hotkey and every action's keys, recorded by pressing them. Appearance: theme, accent, text size, counts, a preview. Every change is a `notes.Setting`, applied as `platelet set` applies it | `app/settings.blood` |
+| `settings` | The Settings window (⌘,): a floating sidebar and inset cards. General: Vim mode, the menu bar icon, the folders. Shortcuts: the hotkey and every action's keys, recorded by pressing them. Appearance: theme, accent, text size, counts, a preview. Every change is a `notes.Setting`, applied as `platelet set` applies it | `app/settings.blood` |
 
 ### `libs/`: engines, and the look
 
@@ -49,7 +49,7 @@ The `platelet` binary: a command, or the app. Wiring only.
   comment; `notes.blood` holds
   what every surface does to a note.
 - `disk.blood` watches the open note's file and the Vim mappings; `pictures.blood` hands images to a
-  worker; `hotkey.blood` registers the hotkey; `frame.blood` remembers where the window was.
+  worker; `hotkey.blood` registers the hotkey; `menubar.blood` is the menu bar item, and `menubar_mac.blood` how AppKit is asked for it; `frame.blood` remembers where the window was.
 - `desk.blood` is what the app asks of the desktop, as a service; `ground.blood` names all it stands on.
 - `darkroom.blood` draws a note into PNG files with no window (`platelet render`).
 - `scenes.blood` (with `samples.blood`): ways to look at it with no screen.
@@ -166,6 +166,7 @@ Each is an `enum` and a `step`. States that can't be together can't be written.
 | A request to an agent | `Stage` in `libs/acp/talk.blood` | `Greeting`, `Opening`, `Working` in a session, `Over` |
 | The window | `Shown` in `app/app.blood` | `Shown`, `Hidden` |
 | The global hotkey | `app/hotkey.blood` | `Pending`, `Live`, `Refused` with why |
+| The menu bar item | `app/menubar.blood` | `Off`, or `On` with the rows it shows |
 | The open note's file | `Watch` in `app/disk.blood` | `Idle`, `Following` |
 | Tooltips, the caret's blink | `libs/look/tip.blood`, `caret.blood` | waiting for a time, or showing |
 | Vim | `libs/blood-vim` | the mode (`Plain` with Vim off), and the keys not yet a command |
