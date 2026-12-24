@@ -1,7 +1,13 @@
 Package {
     name: "app"
     entry: "app.main"
-    ffi: .Some { value: Ffi { symbols: ["blood_ui_post_event"] } }
+    ffi: .Some { value: Ffi { symbols: [
+        "blood_ui_post_event", "platelet_*", "CF*", "objc_*", "class_addMethod", "class_createInstance", "object_getIndexedIvars", "sel_registerName", "memcpy"
+        "NSObject", "NSStatusBar", "NSImage", "NSMenu", "NSMenuItem", "alloc", "new", "systemStatusBar", "statusItemWithLength:", "removeStatusItem:"
+        "button", "setMenu:", "setToolTip:", "initWithContentsOfFile:", "imageWithSystemSymbolName:accessibilityDescription:", "setAccessibilityDescription:"
+        "setSize:", "setTemplate:", "setImage:", "setAutoenablesItems:", "addItem:", "separatorItem", "initWithTitle:action:keyEquivalent:"
+        "setKeyEquivalentModifierMask:", "setTarget:", "setTag:", "tag"
+    ], macos: Link { frameworks: ["AppKit"] } } }
     deps: [
         Dep { name: "image" }
         Dep { name: "acp" }

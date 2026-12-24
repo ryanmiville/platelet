@@ -262,6 +262,7 @@ pub enum Reply {
         text_size: notes.TextSize
         counts: bool
         vim: bool = true
+        menu_bar: bool = true
         /// What OpenCode is asked with, by its ids; `None` for its own defaults.
         agent_model: Option<str> = .None
         agent_thinking: Option<str> = .None

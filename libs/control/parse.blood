@@ -261,6 +261,7 @@ priv fn Words.setting(mut w: Words) -> notes.Setting needs { std.sys.Env, std.sy
         "text-size" => .TextSize { value: notes.TextSize.parse(value) ?? fail Usage { why: "“$value” isn't small, default, large or x-large" } }
         "counts" => .Counts { value: on_or_off(value)? }
         "vim" => .Vim { value: on_or_off(value)? }
+        "menu-bar" => .MenuBar { value: on_or_off(value)? }
         "agent-model" => .AgentModel { value: if value == "default" { .None } else { .Some(value) } }
         "agent-thinking" => .AgentThinking { value: if value == "default" { .None } else { .Some(value) } }
         "notes-folder" => .NotesFolder { value: if value == "default" { .None } else { .Some(notes.absolute(value)) } }

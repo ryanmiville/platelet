@@ -311,6 +311,7 @@ pub fn config(store: notes.Store, p: notes.Prefs, hotkey_refused: Option<str>) -
         text_size: p.text_size
         counts: p.counts
         vim: p.vim
+        menu_bar: p.menu_bar
         agent_model: p.agent_model.clone()
         agent_thinking: p.agent_thinking.clone()
         notes_folder: store.dir.clone()

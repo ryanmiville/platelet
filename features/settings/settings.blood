@@ -1,5 +1,5 @@
 /// The Settings window (⌘,): a floating sidebar of pages
-/// (General, Shortcuts, Agents, Appearance) and pages of inset cards. General holds Vim mode and the folders;
+/// (General, Shortcuts, Agents, Appearance) and pages of inset cards. General holds Vim mode, the menu bar icon and the folders;
 /// Shortcuts the global hotkey and every action's keys, recorded by pressing them; Agents the model and the thinking level Platelet asks OpenCode with ([[Picker]]); Appearance the theme, the accent and the note's text size, with a preview.
 ///
 /// An explicit state machine ([[Phase]], [[Event]], [[Effect]], [[step]]). Every change is a

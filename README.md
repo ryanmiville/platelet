@@ -136,7 +136,10 @@ Every action in the command palette can have a shortcut, or another one than it 
 `⌘K`, or open Settings, Shortcuts. From a script, `platelet set shortcut copy cmd+shift+c` (`default`
 and `none` work too), and `platelet config` lists them all. A shortcut needs `⌘` or `⌃`.
 
-Off macOS `⌘` is `Ctrl`, and there is no global hotkey: bind `platelet toggle` in your desktop's
+On a Mac the drop in the menu bar has the same: show or hide Platelet, a new note, find one, Settings,
+quit. Hide it in Settings, General, or with `platelet set menu-bar off`.
+
+Off macOS `⌘` is `Ctrl`, and there is no menu bar icon or global hotkey: bind `platelet toggle` in your desktop's
 settings.
 
 ## Where things are kept

@@ -280,13 +280,14 @@ priv fn print(r: Reply) -> u8 needs { std.sys.Stdio } {
             for p in problems { lines.push(p.clone()) }
         }
         .Tasks { tasks, .. } => for i in 0..tasks.len() { lines.push("${i + 1}. [${if tasks[i].done { "x" } else { " " }}] ${tasks[i].text}") }
-        .Config { hotkey, hotkey_refused, shortcuts, theme, accent, text_size, counts, vim, agent_model, agent_thinking, notes_folder, notes_folder_default } => {
+        .Config { hotkey, hotkey_refused, shortcuts, theme, accent, text_size, counts, vim, menu_bar, agent_model, agent_thinking, notes_folder, notes_folder_default } => {
             lines.push("hotkey:        $hotkey${if hotkey_refused is .Some(why) { " (not working: $why)" } else { "" }}")
             lines.push("theme:         ${theme.word()}")
             lines.push("accent:        ${accent.word()}")
             lines.push("text-size:     ${text_size.word()}")
             lines.push("counts:        ${if counts { "on" } else { "off" }}")
             lines.push("vim:           ${if vim { "on" } else { "off" }}")
+            lines.push("menu-bar:      ${if menu_bar { "on" } else { "off" }}")
             lines.push("agent-model:   ${agent_model ?? "default"}")
             lines.push("agent-thinking: ${agent_thinking ?? "default"}")
             lines.push("notes-folder:  $notes_folder${if notes_folder_default { " (default)" } else { "" }}")

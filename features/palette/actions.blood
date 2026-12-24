@@ -40,6 +40,8 @@ pub enum Action {
     Shortcuts
     /// Record a new hotkey for showing Platelet, in Settings.
     ChangeHotkey
+    /// Put Platelet in the menu bar, or take it out (macOS).
+    MenuBar { shown: bool }
     /// Open the file every blood-vim app reads its keys from.
     VimKeys
     /// Pick the model OpenCode answers comments with, or how hard it thinks, in Settings.
@@ -77,6 +79,7 @@ pub fn Action.id(a: Action) -> str {
         .Settings => "settings"
         .Shortcuts => "shortcuts"
         .ChangeHotkey => "change-hotkey"
+        .MenuBar { .. } => "menu-bar"
         .VimKeys => "vim-keys"
         .AgentModel => "agent-model"
         .AgentThinking => "agent-thinking"
@@ -190,6 +193,10 @@ pub fn actions(now: Showing) -> Vec<Item> {
     out.push(.{ action: .Settings, section: section.clone(), title: "Settings…", icon: .Gear, words: "preferences options" })
     out.push(.{ action: .Shortcuts, section: section.clone(), title: "Change Shortcuts…", icon: .Keyboard, words: "hotkeys keybindings keys assign customize" })
     out.push(.{ action: .ChangeHotkey, section: section.clone(), title: "Change Show/Hide Hotkey…", icon: .Keyboard, keys: .Chord { keys: now.prefs.hotkey.clone() }, words: "shortcut keybinding global toggle" })
+    if std.os.target() is .MacOs {
+        let shown = now.prefs.menu_bar
+        out.push(.{ action: .MenuBar { shown: !shown }, section: section.clone(), title: "${if shown { "Hide" } else { "Show" }} Menu Bar Icon", icon: if shown { .EyeOff } else { .Eye }, words: "menubar status item tray drop" })
+    }
     let vim = now.prefs.vim
     out.push(.{ action: .VimMode { on: !vim }, section: section.clone(), title: "Turn ${if vim { "Off" } else { "On" }} Vim Mode", icon: .Keyboard, words: "disable enable modal plain keys editing motions" })
     if vim { out.push(.{ action: .VimKeys, section: section.clone(), title: "Edit Vim Keys…", icon: .Keyboard, words: "keymap mappings config toml shortcuts" }) }
