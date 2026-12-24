@@ -86,6 +86,9 @@ pub struct App {
     pub opened_at: Frame = Frame {}
     kept: Frame = Frame {}
     pub settings: settings.Phase = .Closed
+    /// The models there are for the agent Platelet asks itself, and the looks at them to run.
+    pub catalogue: settings.Catalogue = .Unasked
+    pub looks: Vec<acp.Look> = []
     /// The tooltip, and the window it is in.
     pub tip: look.Tip = .Idle
     pub tip_in: Win = .Notes

@@ -58,7 +58,7 @@ fn App.run_errand(mut a: App) needs { Ground } {
     let open = a.editor.doc() is .Some(d) && d.id == c.note
     let text = if open { a.editor.vim.engine.text.clone() } else { a.store.read(c.note) ?? { return } }
     a.errands.on = c.on.clone()
-    a.errands.jobs.push(acp.Job { id: c.id, cwd: a.store.folder(c.note), on: c.on.clone(), prompt: request(c, text, a.store.path(c.note) ?? c.note), images: c.images.clone() })
+    a.errands.jobs.push(acp.Job { id: c.id, cwd: a.store.folder(c.note), on: c.on.clone(), prompt: request(c, text, a.store.path(c.note) ?? c.note), pick: acp.Pick { model: a.prefs.agent_model.clone(), thinking: a.prefs.agent_thinking.clone() }, images: c.images.clone() })
     let _ = errand.step(mut a.errand, .Begin { id: c.id })
     a.take_comment(c.id, .Some(NAME))
     if open { a.send(.Read { by: NAME, now: std.sys.Clock.now() }) }

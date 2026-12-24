@@ -1,0 +1,88 @@
+/// The models and thinking levels OpenCode has, asked of it when the Agents page opens (`acp.look`,
+/// which takes a second or so): what a [[Picker]] lists.
+namespace settings
+
+/// An explicit state machine: [[Catalogue.step]].
+pub enum Catalogue {
+    Unasked
+    /// Asked which levels `model` has, and what models there are. `was` is what it said before.
+    Asking { model: Option<str>, was: Option<acp.Offer> }
+    Known { offer: acp.Offer }
+    Failed { why: str }
+}
+
+pub enum Heard {
+    Ask { model: Option<str> }
+    Found { found: acp.Found }
+}
+
+pub fn Catalogue.step(mut c: Catalogue, move ev: Heard) {
+    match move ev {
+        .Ask { model } => c = .Asking { model, was: c.offer() }
+        // What it said of a model that was swapped for another meanwhile is let go: that one is asked too.
+        .Found { found } => if c is .Asking { model, .. } && model == found.model {
+            c = match found.what { .Ok(offer) => .Known { offer: offer.clone() }, .Err(why) => .Failed { why: why.clone() } }
+        }
+    }
+}
+
+/// What it last said there is.
+fn Catalogue.offer(c: Catalogue) -> Option<acp.Offer> {
+    match c {
+        .Known { offer } => .Some(offer.clone())
+        .Asking { was, .. } => was.clone()
+        _ => .None
+    }
+}
+
+/// The levels of `model`, once they are known.
+fn Catalogue.levels(c: Catalogue, model: Option<str>) -> Option<Vec<acp.Choosable>> {
+    if c.offer() is .Some(o) && o.model == model { .Some(o.levels.clone()) } else { .None }
+}
+
+/// A model's name and whose it is: OpenCode writes `Anthropic/Claude Opus 4.6`.
+fn split_name(name: str) -> (str, str) {
+    let at = name.find("/") ?? { return (name.clone(), "") }
+    (name[at + 1..].clone(), name[..at].clone())
+}
+
+/// What the page says of the model with this id: its name, or the id until that is known.
+fn Catalogue.model_name(c: Catalogue, id: str) -> str {
+    if c.offer() is .Some(o) { for m in o.models { if m.id == id {
+        let (name, maker) = split_name(m.name)
+        return if maker.is_empty() { name } else { "$name ($maker)" }
+    } } }
+    id.clone()
+}
+
+/// A level's name, or its id until that is known.
+fn Catalogue.level_name(c: Catalogue, id: str) -> str {
+    if c.offer() is .Some(o) { for l in o.levels { if l.id == id { return level_title(l) } } }
+    id.clone()
+}
+
+/// OpenCode 1 has a level "default" too: the model is told nothing. Picking nothing isn't that, but the
+/// level OpenCode goes to by itself, often the lowest.
+priv fn level_title(l: acp.Choosable) -> str { if l.id == "default" { "The model’s default" } else { l.name.clone() } }
+
+/// What picking nothing means.
+const OWN: str = "OpenCode’s default"
+
+/// What there is to pick `what` from, and what to say when that is nothing.
+pub fn Catalogue.listing(c: Catalogue, what: What, prefs: notes.Prefs) -> Listing {
+    let rows: Vec<Choice> = []
+    match what {
+        .Model => if c.offer() is .Some(o) {
+            rows.push(.{ value: .None, title: OWN, group: if o.own.is_empty() { "" } else { c.model_name(o.own) }, current: prefs.agent_model.is_none() })
+            for m in o.models {
+                let (title, group) = split_name(m.name)
+                rows.push(.{ value: .Some(m.id.clone()), title, group, current: prefs.agent_model == .Some(m.id.clone()) })
+            }
+        }
+        .Thinking => if c.levels(prefs.agent_model) is .Some(levels) {
+            rows.push(.{ value: .None, title: OWN, group: "", current: prefs.agent_thinking.is_none() })
+            for l in levels { rows.push(.{ value: .Some(l.id.clone()), title: level_title(l), group: "", current: prefs.agent_thinking == .Some(l.id.clone()) }) }
+        }
+    }
+    Listing { rows, title: if c is .Failed { .. } { "No Models" } else { "Asking OpenCode…" }, detail: if c is .Failed { why } { "OpenCode: $why" } else { "It says what it has in a moment." } }
+}

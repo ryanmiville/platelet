@@ -26,6 +26,9 @@ test "prefs survive a save, and each setting checks its value" {
         let p = Prefs.load("/data")
         assert p == Prefs.new()
         assert p.apply(.Accent(.Iris))? == "accent: iris"
+        assert p.apply(.AgentThinking(.Some("low")))? == "agent thinking: low"
+        assert p.apply(.AgentModel(.Some("a/b:free")))? == "agent model: a/b:free" && p.agent_thinking.is_none()
+        assert (try p.apply(.AgentModel(.Some("opus")))).is_err()
         assert p.apply(.TextSize(.XLarge))? == "text size: x-large"
         assert p.apply(.NotesFolder(.Some("/synced")))? == "notes folder: /synced"
         assert (try p.apply(.Hotkey("n"))).is_err()

@@ -20,7 +20,7 @@ between them.
 | `confirm` | The question before a note is deleted; it has the whole keyboard while it asks. `platelet delete` doesn't ask | `app/panels.blood` |
 | `comment` | Leaving a comment for an agent (⌘/): the field under what is selected, which wraps and grows as it is typed in, and the pictures pasted into it | `app/comments.blood` |
 | `errand` | The agent Platelet runs itself for a comment nobody is listening for: whether it is at one, the leave it asks for, and what went wrong | `app/errands.blood` |
-| `settings` | The Settings window (⌘,): a floating sidebar and inset cards. General: Vim mode, the menu bar icon, the folders. Shortcuts: the hotkey and every action's keys, recorded by pressing them. Appearance: theme, accent, text size, counts, a preview. Every change is a `notes.Setting`, applied as `platelet set` applies it | `app/settings.blood` |
+| `settings` | The Settings window (⌘,): a floating sidebar and inset cards. General: Vim mode, the menu bar icon, the folders. Shortcuts: the hotkey and every action's keys, recorded by pressing them. Agents: the model and thinking level OpenCode is asked with, picked from a searched list (`picker.blood`) of what it has (`catalogue.blood`). Appearance: theme, accent, text size, counts, a preview. Every change is a `notes.Setting`, applied as `platelet set` applies it | `app/settings.blood` |
 
 ### `libs/`: engines, and the look
 
@@ -113,6 +113,10 @@ template, and `assets/` the fonts and the welcome note, which ship with the app.
   edit does (`Ctx.land`). When that text has a new diagram or image, Platelet draws it first and shows the
   agent, which may mend it (`proof`). One at a time; taking the comment back stops it. Its requests for leave are
   shown and never answered for the person: there is no command to allow one, as an agent could run it.
+- **Models:** opening Settings' Agents page has another worker (`run_looks`) start `opencode acp` for a look:
+  a session says which models there are and, once told a model, that one's thinking levels, and is then deleted
+  (`acp.look`, which `platelet models` runs too). An errand's session is told the picked ones before the
+  request; one OpenCode no longer has fails the errand, rather than another answering in its place.
 - **Summoning:** the hotkey and `platelet toggle` both step `Shown`. On macOS the window starts
   hidden, elsewhere shown. Showing it looks at the folder first.
 - **Settings:** the Settings window, the palette, `platelet set` and `theme` all end in
@@ -161,9 +165,10 @@ Each is an `enum` and a `step`. States that can't be together can't be written.
 | Who wrote the note, shown | `Credits` in `features/editor/rails.blood` | `Off`, `On` |
 | The person at the window | `Presence` in `app/app.blood` | `Away`, or `Here` since a time: what agents wrote is only read while they are |
 | A comment on the note | `MarkState` in `features/editor/marks.blood` | `Waiting`, or `Taken` since a time |
-| The switcher, the palette, the comment field, the question, Settings | each `Phase` in `features/` | `Closed`, `Open` (and `Renaming`, `Recording`, `Asking`; Settings' `Recorder` for a shortcut being pressed) |
+| The switcher, the palette, the comment field, the question, Settings | each `Phase` in `features/` | `Closed`, `Open` (and `Renaming`, `Recording`, `Asking`; Settings' `Doing` for a shortcut being pressed or a list picked from) |
 | The agent asked for a comment | `Phase` in `features/errand/errand.blood` | `Idle`, `Working`, `Asking` (its question `held` once it has the keyboard), `Telling` until a time |
-| A request to an agent | `Stage` in `libs/acp/talk.blood` | `Greeting`, `Opening`, `Working` in a session, `Over` |
+| A request to an agent | `Stage` in `libs/acp/talk.blood` | `Greeting`, `Opening`, `Setting` the model then the thinking level, `Working` in a session, `Answered`, `Leaving` after only a look, `Over` |
+| What models OpenCode has | `Catalogue` in `features/settings/catalogue.blood` | `Unasked`, `Asking`, `Known`, `Failed` with why |
 | The window | `Shown` in `app/app.blood` | `Shown`, `Hidden` |
 | The global hotkey | `app/hotkey.blood` | `Pending`, `Live`, `Refused` with why |
 | The menu bar item | `app/menubar.blood` | `Off`, or `On` with the rows it shows |

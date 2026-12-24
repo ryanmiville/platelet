@@ -114,6 +114,8 @@ priv fn App.run(mut a: App, action: palette.Action) needs { Ground } {
         .ShowFolder => Desk.open(a.store.dir)
         .Hide => a.summon(.Hide)
         .Quit => a.life = .Leaving
+        .AgentModel => a.pick_for_agent(.Model)
+        .AgentThinking => a.pick_for_agent(.Thinking)
         .AgentSetup => vim.Clipboard.write(control.setup())
         .VimKeys => a.vim_keys()
         .Theme { to } => a.change(.Theme(to))

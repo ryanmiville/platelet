@@ -25,7 +25,7 @@ pub enum Agents {
     No
 }
 
-pub const COMMANDS: [Row; 38] = [
+pub const COMMANDS: [Row; 39] = [
     Row { name: "status", usage: "platelet status", summary: "What the window shows: note, Vim mode, theme, counts.", example: "platelet status", agents: .No },
     Row { name: "show", usage: "platelet show", summary: "Shows the notes window (starting Platelet if it isn't running).", example: "platelet show", agents: .No },
     Row { name: "hide", usage: "platelet hide", summary: "Hides the window.", example: "platelet hide", agents: .No },
@@ -61,7 +61,8 @@ pub const COMMANDS: [Row; 38] = [
     Row { name: "authors", usage: "platelet authors", summary: "Shows who wrote the open note, in the window (Show Who Wrote This, in the palette), and prints the lines each agent wrote.", example: "platelet authors", agents: .No },
     Row { name: "close-authors", usage: "platelet authors --close", summary: "Stops showing who wrote the note.", example: "platelet authors --close", agents: .No },
     Row { name: "theme", usage: "platelet theme system|light|dark", summary: "The appearance: follow the system, or always light or dark (same as `platelet set theme`).", example: "platelet theme dark", agents: .No },
-    Row { name: "settings", usage: "platelet settings [general|shortcuts|appearance]", summary: "Opens the Settings window (⌘,) on a page.", example: "platelet settings appearance", agents: .No },
-    Row { name: "config", usage: "platelet config", summary: "Every setting: the hotkey, every action's shortcut, theme, accent, text size, counts, Vim mode, menu bar icon, notes folder.", example: "platelet config", agents: .No },
-    Row { name: "set", usage: "platelet set <setting> <value…>", summary: "Changes a setting, as the Settings window does: `hotkey cmd+alt+b`, `shortcut <action> cmd+shift+c|default|none` (any action in the command palette: `platelet config` lists them), `theme system|light|dark`, `accent garnet|iris`, `text-size small|default|large|x-large`, `counts on|off` (the status line's line:column and word count), `vim on|off` (off: notes edit like any text field), `menu-bar on|off` (Platelet's icon in a Mac's menu bar), `notes-folder <folder>|default`.", example: "platelet set text-size large", agents: .No }
+    Row { name: "settings", usage: "platelet settings [general|shortcuts|agents|appearance]", summary: "Opens the Settings window (⌘,) on a page.", example: "platelet settings appearance", agents: .No },
+    Row { name: "config", usage: "platelet config", summary: "Every setting: the hotkey, every action's shortcut, theme, accent, text size, counts, Vim mode, menu bar icon, the model and thinking level OpenCode is asked with, notes folder.", example: "platelet config", agents: .No },
+    Row { name: "models", usage: "platelet models [words]", summary: "The models OpenCode has, for `platelet set agent-model`, or just those the words find, and the thinking levels of the one that is set. It asks OpenCode, which takes a second or so.", example: "platelet models claude", agents: .No },
+    Row { name: "set", usage: "platelet set <setting> <value…>", summary: "Changes a setting, as the Settings window does: `hotkey cmd+alt+b`, `shortcut <action> cmd+shift+c|default|none` (any action in the command palette: `platelet config` lists them), `theme system|light|dark`, `accent garnet|iris`, `text-size small|default|large|x-large`, `counts on|off` (the status line's line:column and word count), `vim on|off` (off: notes edit like any text field), `menu-bar on|off` (Platelet's icon in a Mac's menu bar), `agent-model <provider/model>|default` and `agent-thinking <level>|default` (what OpenCode answers your comments with when Platelet runs it: `platelet models` lists them, and changing the model takes the level back to the default), `notes-folder <folder>|default`.", example: "platelet set text-size large", agents: .No }
 ]

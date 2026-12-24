@@ -1,0 +1,144 @@
+/// Picking the model, or how hard it thinks, for the agent Platelet runs itself: a popover over the
+/// page with a search field and what OpenCode has, as the command palette looks.
+namespace settings
+
+@derive(Copy, Eq, Show)
+pub enum What { Model, Thinking }
+
+/// One row. `value` is OpenCode's id for it, `None` leaves the choice to OpenCode.
+pub struct Choice { pub value: Option<str>, pub title: str, pub group: str, pub current: bool }
+
+/// The rows there are, and what an empty list says.
+pub struct Listing { pub rows: Vec<Choice> = [], pub title: str = "", pub detail: str = "" }
+
+pub struct Picker {
+    pub what: What
+    pub query: ui.TextField = ui.TextField {}
+    pub listing: Listing = Listing {}
+    /// The rows showing, as indices into the listing's.
+    found: Vec<u64> = []
+    picked: u64 = 0
+    scroll: look.Scroller = look.Scroller {}
+}
+
+/// Everything but taking a row and closing.
+fn Picker.step(mut k: Picker, ev: Event) -> Vec<Effect> {
+    let before = k.query.value.clone()
+    match ev {
+        .Listed { what, listing } => if what == k.what { k.list(listing) }
+        .Typed { ev } => {
+            let did = look.typed(mut k.query, ev)
+            let held = k.query.selected()
+            if did is .Cut { let _ = k.query.cut() }
+            k.edited(before)
+            match did {
+                .Copy | .Cut => return [.Clip { copy: .Some(held) }]
+                .Paste => return [.Clip { copy: .None }]
+                _ => {}
+            }
+        }
+        .Pasted { text } => {
+            let _ = k.query.paste(text)
+            k.edited(before)
+        }
+        .Move { by } => k.move_by(by)
+        .Wheel { dy } => k.wheel(dy)
+        _ => {}
+    }
+    []
+}
+
+/// What there is now. The pick starts on what is chosen.
+priv fn Picker.list(mut k: Picker, listing: Listing) {
+    let first = k.listing.rows.is_empty()
+    k.listing = listing.clone()
+    k.find()
+    if first { for n in 0..k.found.len() { if k.listing.rows[k.found[n]].current { k.picked = n } } }
+    k.picked = std.num.min(k.picked, std.num.max(k.found.len(), 1) - 1)
+    k.scroll.reveal_row(k.entries(), k.picked)
+}
+
+/// The rows the query finds, best first: by name fuzzily, then by whose it is or its id.
+priv fn Picker.find(mut k: Picker) {
+    let q = k.query.value.trim()
+    let hits: Vec<(u64, u64)> = []
+    for i in 0..k.listing.rows.len() {
+        let r = k.listing.rows[i]
+        if q.is_empty() { hits.push((0, i)) } else if notes.search.fuzzy(q, r.title) is .Some(s) { hits.push((s + 1, i)) } else if notes.search.contains_fold("${r.group} ${r.title} ${r.value ?? ""}", q) { hits.push((0, i)) }
+    }
+    // Sorting keeps the list's order among equals.
+    hits.sort_by { a, b => if a.0 == b.0 { a.1.cmp(b.1) } else { b.0.cmp(a.0) } }
+    k.found = []
+    for h in hits { k.found.push(h.1) }
+}
+
+/// Text for the field changed it: the rows it finds, from the top.
+priv fn Picker.edited(mut k: Picker, before: str) {
+    if k.query.value == before { return }
+    k.find()
+    k.picked = 0
+    k.scroll.at = 0.0
+}
+
+priv fn Picker.move_by(mut k: Picker, by: i64) {
+    let n = k.found.len()
+    if n == 0 { return }
+    k.picked = ((k.picked + n).to_i64() + by).to_u64() % n
+    k.scroll.reveal_row(k.entries(), k.picked)
+}
+
+priv fn Picker.wheel(mut k: Picker, dy: f32) {
+    let all = k.entries()
+    k.scroll.wheel(dy, look.entries_view(all), look.entries_h(all))
+}
+
+/// The setting row `n` makes, or the picked one.
+fn Picker.setting(k: Picker, n: Option<u64>) -> Option<notes.Setting> {
+    let n = n ?? k.picked
+    if n >= k.found.len() { return .None }
+    let value = k.listing.rows[k.found[n]].value.clone()
+    .Some(match k.what { .Model => .AgentModel { value }, .Thinking => .AgentThinking { value } })
+}
+
+/// Unsearched, the models stand under whose they are.
+priv fn Picker.entries(k: Picker) -> Vec<look.Entry> {
+    if k.found.is_empty() { return [.Empty] }
+    let out: Vec<look.Entry> = []
+    let group = ""
+    for n in 0..k.found.len() {
+        let r = k.listing.rows[k.found[n]]
+        if k.query.value.trim().is_empty() && r.value.is_some() && r.group != group {
+            group = r.group.clone()
+            out.push(.Heading { label: group.clone() })
+        }
+        out.push(.Row { n })
+    }
+    out
+}
+
+fn Picker.view(k: Picker, w: f32, caret: look.Caret, c: look.Palette, mut v: ui.View<Event>) needs { page.Type } {
+    let entries = k.entries()
+    let foot: f32 = if k.found.is_empty() { 0.0 } else { look.FOOT + 1.0 }
+    let hint = match k.what { .Model => "Search models…", .Thinking => "How hard to think…" }
+    look.over_window(mut v, w, look.FIELD_BAR + 1.0 + look.entries_view(entries) + foot, false, c, .Cancel) { mut v =>
+        look.field_bar(mut v, .Search, k.query, hint, w, caret, "", c)
+        look.rule(mut v, "rule", c)
+        if k.found.is_empty() {
+            let (title, detail) = if k.listing.rows.is_empty() { (k.listing.title.clone(), k.listing.detail.clone()) } else { ("No Results", "Nothing matches “${k.query.value.trim()}”") }
+            look.empty(mut v, .Bot, title, detail, w, look.entries_view(entries), c)
+            return
+        }
+        let searched = !k.query.value.trim().is_empty()
+        look.list(mut v, entries, k.scroll, w, c) { mut v, n =>
+            let r = k.listing.rows[k.found[n]]
+            // Whose it is stands over it, unless the rows are a search's.
+            let end = if r.current { "Current" } else if searched || r.value.is_none() { r.group } else { "" }
+            look.row(mut v, n, .Bot, r.title, .None, n == k.picked, w - 12.0, if end.is_empty() { .Nothing } else { .Words { text: look.cut(end, w / 2.0, look.ROW_TEXT) } }, c, .Take { n: .Some(n) })
+        }
+        look.rule(mut v, "foot-rule", c)
+        v.row("foot", ui.Box { w: .Fill, h: .Fixed { pt: look.FOOT }, gap: 6.0, align: .Center, justify: .End, pad: ui.Insets { left: 8.0, top: 0.0, right: 8.0, bottom: 0.0 } }) { mut v =>
+            look.hint(mut v, "cancel", "Cancel", ["Esc"], c, .Cancel)
+            look.hint(mut v, "use", "Use", ["↵"], c, .Take { n: .None })
+        }
+    }
+}

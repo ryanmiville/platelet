@@ -65,6 +65,7 @@ pub fn run(args: [str], version: str) -> u8 needs { std.sys.Host, std.Log, Darkr
         .Watch { note, version } => watch(note, version, p.wait_ms, p.by, paths)
         .Comments { note, after, .. } => wait_for_comments(note, after, p.wait_ms, p.by, paths)
         .Render { note, text, lines, theme, out } => render(note, text, lines, theme, out, p.by, paths)
+        .Models { query } => models(query, paths, version)
         c => dispatch(c, p.by, paths)
     }
     if p.json {
@@ -72,6 +73,32 @@ pub fn run(args: [str], version: str) -> u8 needs { std.sys.Host, std.Log, Darkr
         return if reply.is_error() { 1 } else { 0 }
     }
     print(reply)
+}
+
+/// Asks OpenCode what models it has, as the app does for Settings.
+priv fn models(query: Option<str>, paths: notes.Paths, version: str) -> Reply needs { std.sys.Host } {
+    let .Some(command) = acp.opencode(acp.surroundings()) else { return .Error { code: .NotFound, message: "OpenCode isn't installed (opencode.ai)" } }
+    let prefs = notes.Prefs.load(paths.data)
+    // Before Platelet first ran there is no notes folder, and OpenCode needs one to be in.
+    let dir = paths.with_folder(prefs.notes_folder).notes
+    let cwd = if std.sys.Fs.exists(dir) ?? false { dir } else { "/" }
+    let reply: Reply = .Error { code: .Failed, message: "OpenCode said nothing" }
+    let stop = std.sync.Channel.unbounded<acp.Word>()
+    acp.look(command, acp.Look { cwd, model: prefs.agent_model.clone() }, version, stop) { move f =>
+        reply = match f.what {
+            .Ok(o) => {
+                let q = query ?? ""
+                let found: Vec<Named> = []
+                for m in o.models { if q.is_empty() || notes.search.contains_fold("${m.id} ${m.name}", q) { found.push(.{ id: m.id.clone(), name: m.name.clone() }) } }
+                let thinking: Vec<Named> = []
+                for l in o.levels { thinking.push(.{ id: l.id.clone(), name: l.name.clone() }) }
+                .Models { models: found, own: o.own.clone(), model: o.model.clone(), thinking }
+            }
+            .Err(why) => .Error { code: .Failed, message: "OpenCode: $why" }
+        }
+    }
+    let _ = std.sync.Channel.into_vec(move stop)
+    reply
 }
 
 priv fn out(text: str) needs { std.sys.Stdio } { let _ = try std.sys.Stdio.write_out(std.bytes.of_str(text)) }
@@ -253,7 +280,7 @@ priv fn print(r: Reply) -> u8 needs { std.sys.Stdio } {
             for p in problems { lines.push(p.clone()) }
         }
         .Tasks { tasks, .. } => for i in 0..tasks.len() { lines.push("${i + 1}. [${if tasks[i].done { "x" } else { " " }}] ${tasks[i].text}") }
-        .Config { hotkey, hotkey_refused, shortcuts, theme, accent, text_size, counts, vim, menu_bar, notes_folder, notes_folder_default } => {
+        .Config { hotkey, hotkey_refused, shortcuts, theme, accent, text_size, counts, vim, menu_bar, agent_model, agent_thinking, notes_folder, notes_folder_default } => {
             lines.push("hotkey:        $hotkey${if hotkey_refused is .Some(why) { " (not working: $why)" } else { "" }}")
             lines.push("theme:         ${theme.word()}")
             lines.push("accent:        ${accent.word()}")
@@ -261,9 +288,18 @@ priv fn print(r: Reply) -> u8 needs { std.sys.Stdio } {
             lines.push("counts:        ${if counts { "on" } else { "off" }}")
             lines.push("vim:           ${if vim { "on" } else { "off" }}")
             lines.push("menu-bar:      ${if menu_bar { "on" } else { "off" }}")
+            lines.push("agent-model:   ${agent_model ?? "default"}")
+            lines.push("agent-thinking: ${agent_thinking ?? "default"}")
             lines.push("notes-folder:  $notes_folder${if notes_folder_default { " (default)" } else { "" }}")
             lines.push("shortcuts:")
             for s in shortcuts { lines.push("  ${s.action}${" ".repeat(16 - std.num.min(s.action.len(), 15))}${if s.keys.is_empty() { "none" } else { s.keys }}") }
+        }
+        .Models { models, own, model, thinking } => {
+            if models.is_empty() { lines.push("no models found") }
+            for m in models { lines.push("${m.id}${if model is .Some(set) && set == m.id { "  (set)" } else if m.id == own { "  (OpenCode's default)" } else { "" }}") }
+            let levels: Vec<str> = []
+            for l in thinking { levels.push(l.id.clone()) }
+            lines.push("thinking levels of ${model ?? own}: ${if levels.is_empty() { "none" } else { std.text.join(levels, ", ") }}")
         }
         .Keymap { file, exists, mappings, problems } => {
             lines.push("$file${if exists { "" } else { " (not there yet: put `[keys]` in it, then lines like `gl = \"$$\"`)" }}")
