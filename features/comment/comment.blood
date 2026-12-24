@@ -1,7 +1,7 @@
 /// Leaving a comment for an agent (⌘/): a small field under what is selected in the note, or under the
 /// cursor's line. ↵ sends it, Esc or a press outside doesn't. On a comment that is still waiting, it
 /// opens with that one's words, to change them; emptied, ↵ takes the comment away. Pictures pasted into it
-/// go with it, and show under its words.
+/// go with it, and show over its words.
 namespace comment
 
 /// The most pictures one comment has.

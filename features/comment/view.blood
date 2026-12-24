@@ -12,11 +12,11 @@ const GAP: f32 = 7.0
 const MARGIN: f32 = 14.0
 /// Where the field starts.
 const INDENT: f32 = 38.0
-/// The most room a picture's thumbnail takes, the least width it is given, and the room around it.
+/// The most room a picture's thumbnail takes, the least width it is given, and the room between them and over them.
 pub const THUMB: ui.Size = ui.Size { w: 72.0, h: 44.0 }
 const THIN: f32 = 24.0
 const THUMB_GAP: f32 = 6.0
-const THUMB_FOOT: f32 = 12.0
+const THUMB_HEAD: f32 = 12.0
 
 /// How a picture stands: read off the window's thread, then uploaded.
 @derive(Copy, Eq, Show)
@@ -36,8 +36,8 @@ priv fn tall(rows: u64) -> f32 { look.snap(TALL + (rows - 1).to_f32() * look.row
 /// How many rows a bar `h` tall has.
 priv fn rows_in(h: f32) -> u64 { 1 + (std.f32.max(h - TALL + 1.0, 0.0) / look.row_h(look.ROW_TEXT)).to_u64() }
 
-/// The room its pictures take under the field.
-priv fn Open.strip(o: Open) -> f32 { if o.images.is_empty() { 0.0 } else { THUMB.h + THUMB_FOOT } }
+/// The room its pictures take over the field.
+priv fn Open.strip(o: Open) -> f32 { if o.images.is_empty() { 0.0 } else { THUMB.h + THUMB_HEAD } }
 
 /// Where the bar goes in a window `w` by `h`, for words at `at` there. The side it is on is the one with
 /// room for all it may grow to, so that typing or pasting never moves it across.
@@ -47,7 +47,7 @@ pub fn place(p: Phase, at: ui.Rect, w: f32, h: f32) -> Option<ui.Rect> needs { p
     let wide = wide_in(w)
     let (top, foot) = (look.HEADER, h - look.STATUS)
     let (over, under) = (at.y - GAP - top, foot - at.y - at.h - GAP)
-    let below = under >= tall(MOST) + THUMB.h + THUMB_FOOT || under >= over
+    let below = under >= tall(MOST) + THUMB.h + THUMB_HEAD || under >= over
     let room = if below { under } else { over }
     // With words that fill the page, it goes over their end.
     let most = (if room < TALL + strip { foot - top } else { room }) - strip
@@ -72,13 +72,13 @@ pub fn room(window_w: f32) -> f32 needs { page.Type } { field_w(wide_in(window_w
 /// Where the caret is, for an input method.
 pub fn caret_at(p: Phase, bar: ui.Rect) -> Option<ui.Rect> needs { page.Type } {
     let .Open(o) = p else { return .None }
-    .Some(look.area_caret(o.field, bar.x + INDENT, bar.y + inset(), field_w(bar.w), rows_in(bar.h - o.strip()), look.ROW_TEXT))
+    .Some(look.area_caret(o.field, bar.x + INDENT, bar.y + o.strip() + inset(), field_w(bar.w), rows_in(bar.h - o.strip()), look.ROW_TEXT))
 }
 
 /// Whether a point of the window is on the field.
 pub fn is_on_field(p: Phase, x: f32, y: f32, bar: ui.Rect) -> bool needs { page.Type } {
     let .Open(o) = p else { return false }
-    x >= bar.x + INDENT && x <= bar.x + INDENT + field_w(bar.w) && y >= bar.y && y <= bar.y + bar.h - o.strip()
+    x >= bar.x + INDENT && x <= bar.x + INDENT + field_w(bar.w) && y >= bar.y + o.strip() && y <= bar.y + bar.h
 }
 
 /// How large each thumbnail is, in a row at most `room` wide: a picture keeps its shape.
@@ -126,9 +126,9 @@ pub fn view(p: Phase, thumbs: [Thumb], bar: ui.Rect, caret: look.Caret, half: st
     let outer = v.open_col("around", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: bar.x, top: bar.y, right: 0.0, bottom: 0.0 } })
     v.on_click(.Close)
     let inner = v.open_row("bar", ui.Box { w: .Fixed { pt: bar.w }, h: .Fixed { pt: bar.h }, align: .End, pad: ui.Insets { left: INDENT, top: 0.0, right: 8.0, bottom: 8.0 }, style: raised })
-    look.icon(mut v, .Bot, 12.0, TALL / 2.0, 17.0, c.flash)
-    look.area(mut v, o.field, INDENT, inset(), field_w(bar.w), rows_in(bar.h - o.strip()), look.ROW_TEXT, if o.images.is_empty() { "Ask for a change…" } else { "What to do with ${if o.images.len() == 1 { "this" } else { "these" }}?" }, caret, half, c)
-    v.row("strip", ui.Box { w: .Fill, h: .Fixed { pt: std.f32.max(o.strip() - 8.0, 0.0) }, align: .Start, gap: THUMB_GAP }) { mut v => strip(thumbs, field_w(bar.w), c, mut v) }
+    look.icon(mut v, .Bot, 12.0, o.strip() + TALL / 2.0, 17.0, c.flash)
+    look.area(mut v, o.field, INDENT, o.strip() + inset(), field_w(bar.w), rows_in(bar.h - o.strip()), look.ROW_TEXT, if o.images.is_empty() { "Ask for a change…" } else { "What to do with ${if o.images.len() == 1 { "this" } else { "these" }}?" }, caret, half, c)
+    v.row("strip", ui.Box { w: .Fill, h: .Fixed { pt: bar.h - 8.0 - THUMB_HEAD }, align: .Start, gap: THUMB_GAP }) { mut v => strip(thumbs, field_w(bar.w), c, mut v) }
     look.hint(mut v, "send", if o.on.id > 0 && o.images.is_empty() && o.field.value.trim().is_empty() { "Remove" } else { "Send" }, ["↵"], c, .Submit)
     v.end(move inner)
     // Presses on it stay on it.
