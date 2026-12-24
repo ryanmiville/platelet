@@ -104,7 +104,8 @@ template, and `assets/` the fonts and the welcome note, which ship with the app.
 - **Errands:** a comment no agent has taken after a second is Platelet's to see to. A worker
   (`run_errands`) starts `opencode acp`, with the environment of the person's shell, and hands it the
   request, the words and the note. It answers with new text for those words, which lands as any agent's
-  edit does (`Ctx.land`). One at a time; taking the comment back stops it. Its requests for leave are
+  edit does (`Ctx.land`). When that text has a new diagram or image, Platelet draws it first and shows the
+  agent, which may mend it (`proof`). One at a time; taking the comment back stops it. Its requests for leave are
   shown and never answered for the person: there is no command to allow one, as an agent could run it.
 - **Summoning:** the hotkey and `platelet toggle` both step `Shown`. On macOS the window starts
   hidden, elsewhere shown. Showing it looks at the folder first.

@@ -137,7 +137,7 @@ fn tool_command(tool: str, args: std.json.Value) -> Command fails { Refusal } {
             if arg(args, "lines") is .Some(l) { lines = .Some(Lines.parse(l) ?? fail Refusal { why: "`lines` is like 12-30" }) }
             let theme: Option<notes.Appearance> = .None
             if arg(args, "theme") is .Some(t) { theme = .Some(notes.Appearance.parse(t) ?? fail Refusal { why: "`theme` is light or dark" }) }
-            .Render { note, lines, theme, out: .None }
+            .Render { note, text: .None, lines, theme, out: .None }
         }
         "list_tasks" => .Tasks { note }
         "check_task" => {
