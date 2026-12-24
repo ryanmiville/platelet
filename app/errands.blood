@@ -1,16 +1,14 @@
-/// Comments no agent is listening for: Platelet asks OpenCode itself, as the person has it set up. A
-/// worker runs it (`libs/acp`); its answer takes the place of the words the comment is on.
+/// Comments no agent is listening for, or that the person gave to OpenCode: Platelet asks it itself, as
+/// they have it set up. A worker runs it (`libs/acp`); its answer takes the place of the words the comment is on.
 namespace app
 
-/// How long an agent that listens has to take a comment first ([[control.Stream]] looks four times a second).
-priv const FIRST_MS: u64 = 1_000
 /// What it is called until it says.
-priv const NAME: str = "OpenCode"
+const NAME: str = "OpenCode"
 
 /// What goes to and from the worker.
 pub struct Errands {
-    /// The newest comment it was asked about, or that was there when Platelet started.
-    asked: u64
+    /// The comments to ask it about, in turn.
+    queue: Vec<u64> = []
     /// The words the comment at hand was on when it was asked.
     on: str = ""
     jobs: Vec<acp.Job> = []
@@ -35,15 +33,20 @@ fn run_errands(jobs: std.sync.Channel<acp.Job>, heard: std.sync.Channel<acp.Word
     }
 }
 
-/// The next comment to ask about, and whether it has waited long enough.
-priv fn App.next_errand(a: App, now_ms: u64) -> Option<(notes.Comment, bool)> {
+/// Takes the next comment to ask about off the queue, and any that needs no asking any more. One whose
+/// words are gone waits for them.
+priv fn App.next_errand(mut a: App) -> Option<notes.Comment> {
     if a.errand.at().is_some() { return .None }
-    for c in a.comments.open { if c.id > a.errands.asked && c.taken.is_none() && !c.is_lost() { return .Some((c.clone(), now_ms >= c.sent_ms + FIRST_MS)) } }
-    .None
+    let next: Option<notes.Comment> = .None
+    let rest: Vec<u64> = []
+    for id in a.errands.queue {
+        let .Some(c) = a.comments.with(id) else { continue }
+        if c.taken.is_some() { continue }
+        if next.is_none() && !c.is_lost() { next = .Some(c) } else { rest.push(id) }
+    }
+    a.errands.queue = rest
+    next
 }
-
-/// Whether to look again soon.
-pub fn App.has_errand(a: App) -> bool { a.next_errand(0).is_some() }
 
 /// Takes back what was asked for a comment that is gone, and begins the next.
 fn App.run_errand(mut a: App) needs { Ground } {
@@ -51,8 +54,7 @@ fn App.run_errand(mut a: App) needs { Ground } {
         a.errands.words.push(acp.Word { id, say: .Stop })
         let _ = errand.step(mut a.errand, .End)
     }
-    let .Some((c, true)) = a.next_errand(notes.wall_ms()) else { return }
-    a.errands.asked = c.id
+    let .Some(c) = a.next_errand() else { return }
     let open = a.editor.doc() is .Some(d) && d.id == c.note
     let text = if open { a.editor.vim.engine.text.clone() } else { a.store.read(c.note) ?? { return } }
     a.errands.on = c.on.clone()
@@ -62,10 +64,14 @@ fn App.run_errand(mut a: App) needs { Ground } {
     if open { a.send(.Read { by: NAME, now: std.sys.Clock.now() }) }
 }
 
-/// Marks comment `id` as read by `by`, or as waiting again.
+/// Marks comment `id` as read by `by`, or as waiting again, for any agent.
 priv fn App.take_comment(mut a: App, id: u64, by: Option<str>) needs { Ground } {
     let comments = a.comments.clone()
-    for c in mut comments.open { if c.id == id { c.taken = by.clone() } }
+    for c in mut comments.open {
+        if c.id != id { continue }
+        c.taken = by.clone()
+        if by.is_none() { c.agent = .None }
+    }
     a.set_comments(comments)
 }
 
@@ -176,7 +182,7 @@ fn App.errand_news(mut a: App, n: acp.News) needs { Ground } {
     if a.errand.at() != .Some(n.id) { return }
     match n.what {
         .Asks { doing, always } => { let _ = errand.step(mut a.errand, .Asks { agent: n.agent.clone(), doing: doing.clone(), always }) }
-        .Failed { why } => a.errand_failed(n.id, if why.is_empty() { "No agent is listening, and OpenCode isn't installed (opencode.ai)." } else { "${n.agent}: $why" })
+        .Failed { why } => a.errand_failed(n.id, if why.is_empty() { if a.post.listeners.is_empty() { "No agent is listening, and OpenCode isn't installed (opencode.ai)." } else { "OpenCode isn't installed (opencode.ai)." } } else { "${n.agent}: $why" })
         .Done { said, search_off } => {
             let .Some(text) = answer_of(said) else {
                 let last = said[said.len() - 1].trim()
@@ -221,11 +227,14 @@ pub fn App.errand_place(a: App) -> Option<ui.Rect> needs { page.Type } {
 /// Hands the worker what there is for it, and hears what it has to say. True: something changed.
 fn App.trade(mut a: App, jobs: std.sync.Channel<acp.Job>, words: std.sync.Channel<acp.Word>, news: std.sync.Channel<acp.News>) -> bool needs { Ground } {
     let was = a.errand.at()
+    a.sort_post()
     a.run_errand()
-    for w in move std.mem.replace(mut a.errands.words, []) { let _ = words.send(move w) }
-    for j in move std.mem.replace(mut a.errands.jobs, []) { let _ = jobs.send(move j) }
     let heard: Vec<acp.News> = []
     let n = news.drain(mut heard)
     for x in move heard { a.errand_news(x) }
+    // When that ended one, the next.
+    a.run_errand()
+    for w in move std.mem.replace(mut a.errands.words, []) { let _ = words.send(move w) }
+    for j in move std.mem.replace(mut a.errands.jobs, []) { let _ = jobs.send(move j) }
     n > 0 || a.errand.at() != was
 }

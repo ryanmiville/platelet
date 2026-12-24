@@ -3,7 +3,9 @@
 /// they are what one is looking at.
 namespace comment
 
-const WIDTH: f32 = 400.0
+const WIDTH: f32 = 440.0
+/// The most room an agent's name takes.
+const NAME: f32 = 110.0
 /// The bar around one row, and the most rows it grows to: then they scroll.
 const TALL: f32 = 42.0
 const MOST: u64 = 8
@@ -41,7 +43,7 @@ priv fn Open.strip(o: Open) -> f32 { if o.images.is_empty() { 0.0 } else { THUMB
 
 /// Where the bar goes in a window `w` by `h`, for words at `at` there. The side it is on is the one with
 /// room for all it may grow to, so that typing or pasting never moves it across.
-pub fn place(p: Phase, at: ui.Rect, w: f32, h: f32) -> Option<ui.Rect> needs { page.Type } {
+pub fn place(p: Phase, to: To, at: ui.Rect, w: f32, h: f32) -> Option<ui.Rect> needs { page.Type } {
     let .Open(o) = p else { return .None }
     let strip = o.strip()
     let wide = wide_in(w)
@@ -51,34 +53,49 @@ pub fn place(p: Phase, at: ui.Rect, w: f32, h: f32) -> Option<ui.Rect> needs { p
     let room = if below { under } else { over }
     // With words that fill the page, it goes over their end.
     let most = (if room < TALL + strip { foot - top } else { room }) - strip
-    let rows = std.num.min(look.area_rows(o.field.value, field_w(wide), look.ROW_TEXT).len(), std.num.min(rows_in(most), MOST))
+    let rows = std.num.min(look.area_rows(o.field.value, field_w(wide, o.end_w(to)), look.ROW_TEXT).len(), std.num.min(rows_in(most), MOST))
     let high = tall(rows) + strip
     let y = if below { at.y + at.h + GAP } else { at.y - GAP - high }
     let x = std.f32.max(MARGIN, std.f32.min(at.x - 10.0, w - MARGIN - wide))
     .Some(ui.Rect.new(look.snap(x), look.snap(std.f32.max(top, std.f32.min(y, foot - high))), wide, high))
 }
 
-/// What is at the right of the field: `Send ↵`.
-priv fn end_w() -> f32 needs { page.Type } { page.Type.width("Send", look.BAR_TEXT) + look.caps_w(["↵"]) + 20.0 }
+/// What is at the right of the field, each with its key: who gets it, to press for another (`to Claude ⇥`),
+/// and ↵, which sends it. With nobody else, that is one: `to OpenCode ↵`.
+priv fn Open.ends(o: Open, to: To) -> Vec<(str, str)> needs { page.Type } {
+    if o.on.id > 0 && o.images.is_empty() && o.field.value.trim().is_empty() { return [("Remove", "↵")] }
+    let name = "to ${look.cut(to.name, NAME, look.BAR_TEXT)}"
+    if to.choice { [(name, "⇥"), ("", "↵")] } else { [(name, "↵")] }
+}
 
-priv fn field_w(bar_w: f32) -> f32 needs { page.Type } { bar_w - INDENT - end_w() - 14.0 }
+/// As wide as [[look.hint]] draws it.
+priv fn hint_w(label: str, key: str) -> f32 needs { page.Type } { page.Type.width(label, look.BAR_TEXT) + look.caps_w([key.clone()]) + 20.0 }
+
+priv fn Open.end_w(o: Open, to: To) -> f32 needs { page.Type } {
+    let w: f32 = 0.0
+    for (label, key) in o.ends(to) { w += hint_w(label, key) }
+    w
+}
+
+/// How wide the field is beside what is at its right.
+priv fn field_w(bar_w: f32, end: f32) -> f32 { bar_w - INDENT - end - 14.0 }
 
 /// Where the first row starts, below the bar's top.
 priv fn inset() -> f32 { (TALL - look.row_h(look.ROW_TEXT)) / 2.0 }
 
 /// How wide the field's rows are in a window `window_w` wide.
-pub fn room(window_w: f32) -> f32 needs { page.Type } { field_w(wide_in(window_w)) }
+pub fn room(p: Phase, to: To, window_w: f32) -> f32 needs { page.Type } { if p is .Open(o) { field_w(wide_in(window_w), o.end_w(to)) } else { 0.0 } }
 
 /// Where the caret is, for an input method.
-pub fn caret_at(p: Phase, bar: ui.Rect) -> Option<ui.Rect> needs { page.Type } {
+pub fn caret_at(p: Phase, to: To, bar: ui.Rect) -> Option<ui.Rect> needs { page.Type } {
     let .Open(o) = p else { return .None }
-    .Some(look.area_caret(o.field, bar.x + INDENT, bar.y + o.strip() + inset(), field_w(bar.w), rows_in(bar.h - o.strip()), look.ROW_TEXT))
+    .Some(look.area_caret(o.field, bar.x + INDENT, bar.y + o.strip() + inset(), field_w(bar.w, o.end_w(to)), rows_in(bar.h - o.strip()), look.ROW_TEXT))
 }
 
 /// Whether a point of the window is on the field.
-pub fn is_on_field(p: Phase, x: f32, y: f32, bar: ui.Rect) -> bool needs { page.Type } {
+pub fn is_on_field(p: Phase, to: To, x: f32, y: f32, bar: ui.Rect) -> bool needs { page.Type } {
     let .Open(o) = p else { return false }
-    x >= bar.x + INDENT && x <= bar.x + INDENT + field_w(bar.w) && y >= bar.y + o.strip() && y <= bar.y + bar.h
+    x >= bar.x + INDENT && x <= bar.x + INDENT + field_w(bar.w, o.end_w(to)) && y >= bar.y + o.strip() && y <= bar.y + bar.h
 }
 
 /// How large each thumbnail is, in a row at most `room` wide: a picture keeps its shape.
@@ -120,16 +137,20 @@ priv fn strip(thumbs: [Thumb], room: f32, c: look.Palette, mut v: ui.View<Event>
 }
 
 /// Draws it, with its pictures as they stand.
-pub fn view(p: Phase, thumbs: [Thumb], bar: ui.Rect, caret: look.Caret, half: str, c: look.Palette, mut v: ui.View<Event>) needs { page.Type } {
+pub fn view(p: Phase, to: To, thumbs: [Thumb], bar: ui.Rect, caret: look.Caret, half: str, c: look.Palette, mut v: ui.View<Event>) needs { page.Type } {
     let .Open(o) = p else { return }
+    let wide = field_w(bar.w, o.end_w(to))
     let raised = v.style(ui.Style { bg: .Some(c.raised), radius: look.BAR_RADIUS, border_w: 1.0, border: .Some(c.border) })
     let outer = v.open_col("around", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: bar.x, top: bar.y, right: 0.0, bottom: 0.0 } })
     v.on_click(.Close)
     let inner = v.open_row("bar", ui.Box { w: .Fixed { pt: bar.w }, h: .Fixed { pt: bar.h }, align: .End, pad: ui.Insets { left: INDENT, top: 0.0, right: 8.0, bottom: 8.0 }, style: raised })
     look.icon(mut v, .Bot, 12.0, o.strip() + TALL / 2.0, 17.0, c.flash)
-    look.area(mut v, o.field, INDENT, o.strip() + inset(), field_w(bar.w), rows_in(bar.h - o.strip()), look.ROW_TEXT, if o.images.is_empty() { "Ask for a change…" } else { "What to do with ${if o.images.len() == 1 { "this" } else { "these" }}?" }, caret, half, c)
-    v.row("strip", ui.Box { w: .Fill, h: .Fixed { pt: bar.h - 8.0 - THUMB_HEAD }, align: .Start, gap: THUMB_GAP }) { mut v => strip(thumbs, field_w(bar.w), c, mut v) }
-    look.hint(mut v, "send", if o.on.id > 0 && o.images.is_empty() && o.field.value.trim().is_empty() { "Remove" } else { "Send" }, ["↵"], c, .Submit)
+    look.area(mut v, o.field, INDENT, o.strip() + inset(), wide, rows_in(bar.h - o.strip()), look.ROW_TEXT, if o.images.is_empty() { "Ask for a change…" } else { "What to do with ${if o.images.len() == 1 { "this" } else { "these" }}?" }, caret, half, c)
+    v.row("strip", ui.Box { w: .Fill, h: .Fixed { pt: bar.h - 8.0 - THUMB_HEAD }, align: .Start, gap: THUMB_GAP }) { mut v => strip(thumbs, wide, c, mut v) }
+    for (label, key) in o.ends(to) {
+        let next = key == "⇥"
+        look.hint(mut v, if next { "to" } else { "send" }, label, [key.clone()], c, if next { .Next } else { .Submit })
+    }
     v.end(move inner)
     // Presses on it stay on it.
     v.on_input { move e => if e.kind is .Down { .. } | .Up { .. } { .Take } else { .Pass } }

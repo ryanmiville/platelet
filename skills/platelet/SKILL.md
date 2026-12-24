@@ -113,6 +113,7 @@ platelet --as Claude resolve 3                   # done, or nothing to change
 - A comment can come with images, such as a photo of a whiteboard: `comments` gives their paths. Look at them before you act.
 - When asked to act on comments, do what each one says and no more.
 - An edit to the commented text takes the comment away. Use `resolve` when you made the change somewhere else, or when none was needed.
+- While you wait with `--as` and `--wait`, Platelet shows the user that you are listening and leaves you their next comment. A comment they gave to another agent isn't listed for you.
 - To keep taking comments, loop on `comments --wait` after you finish each one. It exits 1 when time runs out. If you have Platelet's MCP server and your client supports MCP events, subscribe to `comment.added` instead.
 - Don't leave comments yourself. `platelet comment` is the user's.
 

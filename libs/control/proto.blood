@@ -67,10 +67,16 @@ pub enum Command {
     Watch { note: Option<str>, version: Option<str> }
     /// Leaves a comment for an agent on the words `on`, which must appear once in the note unless
     /// `at` says where they are (as the window does). `images` are the image files to go with it.
-    Comment { note: Option<str>, on: str, at: Option<u64>, text: str, images: Vec<str> = [] }
+    /// `to` is the agent it is for, one that listens or OpenCode; Platelet picks when it is left out.
+    Comment { note: Option<str>, on: str, at: Option<u64>, text: str, images: Vec<str> = [], to: Option<str> = .None }
     /// The comments waiting for an agent, on one note or on all of them; with `after`, only those
-    /// newer than that one. An agent that asks has read them, and the window shows it.
-    Comments { note: Option<str>, after: Option<u64> }
+    /// newer than that one, and with `only`, just that one. An agent that asks gets those for it, has
+    /// read them, and the window shows it.
+    Comments { note: Option<str>, after: Option<u64>, only: Option<u64> = .None }
+    /// An agent waits for comments, on one note (by its id) or on all. The app answers [[Reply.Ok]]
+    /// and keeps the connection, on which it says [[Reply.Left]] for each comment that is for this
+    /// agent. The agent listens for as long as the connection is open ([[Ear]]).
+    Listen { note: Option<str> }
     /// Takes a comment away: dealt with, or withdrawn.
     Resolve { id: u64 }
     /// How to connect an agent (its MCP server's setup).
@@ -120,7 +126,7 @@ pub enum Command {
 /// Whether only the running app can answer (it is about the window).
 pub fn Command.needs_app(c: Command) -> bool {
     match c {
-        .Status | .Show | .Hide | .Quit | .Toggle | .CloseBrowser | .ClosePalette | .Authors | .CloseAuthors => true
+        .Status | .Show | .Hide | .Quit | .Toggle | .CloseBrowser | .ClosePalette | .Authors | .CloseAuthors | .Listen { .. } => true
         .Open { .. } | .Keys { .. } | .Browse { .. } | .Palette { .. } | .Settings { .. } => true
         _ => false
     }
@@ -169,6 +175,8 @@ pub struct Remark {
     /// When it was left, and the agent that has read it.
     pub at_ms: u64
     pub taken: Option<str>
+    /// The agent it is for, when it is for one.
+    pub to: Option<str> = .None
     /// The image files that go with it.
     pub images: Vec<str> = []
 }
@@ -220,6 +228,8 @@ pub enum Reply {
         words: u64
         /// Where the notes are.
         folder: str
+        /// The agents listening for comments, the newest first.
+        listening: Vec<str> = []
     }
     Notes { notes: Vec<notes.Summary> }
     Note { id: str, title: str, text: str, version: str }
@@ -229,6 +239,8 @@ pub enum Reply {
     Unchanged { id: str, version: str }
     Changes { changes: Vec<NoteChanges> }
     Comments { comments: Vec<Remark> }
+    /// [[Command.Listen]]: comment `id` was left for the agent that listens.
+    Left { id: u64 }
     /// [[Command.Render]]: the pictures from the top down, and what in them can't be right.
     Drawn { id: str, version: str, drawings: Vec<Drawing>, problems: Vec<str> }
     Tasks { id: str, tasks: Vec<notes.edit.Task> }

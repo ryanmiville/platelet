@@ -74,7 +74,9 @@ pub struct App {
     pub comment: comment.Phase = .Closed
     /// The agent Platelet asks itself, and what goes between them.
     pub errand: errand.Phase = .Idle
-    pub errands: Errands
+    pub errands: Errands = Errands {}
+    /// Who gets the comments.
+    pub post: Post
     /// A Mac's window waits hidden for its first summon; elsewhere it opens at launch.
     pub shown: Shown = .Shown
     pub presence: Presence = .Away
@@ -119,10 +121,12 @@ pub fn App.load() -> App needs { std.sys.Env, std.sys.Fs } {
     let paths = base.with_folder(prefs.notes_folder)
     let frame = Frame.load(paths.data)
     let comments = notes.Comments.load(paths.data)
+    // Whoever those nobody read were for, any agent may have them now.
+    for c in mut comments.open { if c.taken.is_none() { c.agent = .None } }
     App {
         store: notes.Store.open(paths.notes)
         journal: notes.Journal.open(paths.data)
-        errands: Errands { asked: comments.last }
+        post: Post { seen: comments.last }
         comments
         paths
         prefs

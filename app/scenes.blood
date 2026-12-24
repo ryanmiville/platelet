@@ -3,7 +3,7 @@
 namespace app
 
 /// All of them, as scripts/look.sh reads them.
-priv const SCENES: [str; 61] = ["note", "comment", "comment-long", "comment-image", "comment-images", "comment-sent", "comment-taken", "comment-light", "leave", "leave-held", "leave-light", "errand-failed", "iris", "replace", "agent", "agent-light", "authors", "authors-light", "arriving", "landed", "landed-light", "landed-table", "table", "table-off", "table-light", "code", "code-cursor", "code-light",
+priv const SCENES: [str; 62] = ["note", "comment", "comment-to", "comment-long", "comment-image", "comment-images", "comment-sent", "comment-taken", "comment-light", "leave", "leave-held", "leave-light", "errand-failed", "iris", "replace", "agent", "agent-light", "authors", "authors-light", "arriving", "landed", "landed-light", "landed-table", "table", "table-off", "table-light", "code", "code-cursor", "code-light",
     "diagram", "diagram-source", "diagram-light", "colours", "colours-light", "colours-iris", "colours-iris-light", "image", "image-cursor",
     "task", "insert", "visual", "switcher", "switcher-unread", "switcher-unread-light", "palette", "palette-search", "palette-light", "rename", "record", "record-refused", "delete", "light", "dark",
     "no-counts", "plain", "plain-find", "select-all", "settings", "settings-shortcuts", "settings-appearance", "settings-light", "large-text"]
@@ -86,7 +86,9 @@ pub fn App.scene(mut a: App, name: str) needs { Ground } {
             a.land_sample(std.text.replace(std.text.replace(TABLE, "$420.00", "$640.00"), "| Lee |", "| Lee and Sam |"), 1.5)
         }
         // A comment being written on a selection, then waiting for an agent, then read by one.
-        "comment" | "comment-light" => {
+        "comment" | "comment-light" | "comment-to" => {
+            // With an agent listening, it is the one that gets it.
+            if name == "comment-to" { a.post.listeners = [.{ id: 1, by: "Claude Code", note: .None }] }
             a.write_sample(TRIP, "2jwwwv$")
             a.open_comment()
             a.send_comment(.Pasted { text: "make it a cabin with a sauna" })

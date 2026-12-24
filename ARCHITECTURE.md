@@ -35,7 +35,7 @@ None but `look` reaches the UI toolkit.
 | `diagram` | Mermaid diagrams as plain shapes, lines and labels. Boxes and arrows share one layout in ranks (`graph/`). Colours by name are the theme's (`look.Hues`). A diagram that doesn't read shows as code |
 | `pictures` | Image files decoded, turned upright and made small enough to draw, or to send to a model (`send.blood`) |
 | `acp` | One request to an agent over the [Agent Client Protocol](https://agentclientprotocol.com): the client's side as a state machine (`talk.blood`), running it (`run.blood`), and finding OpenCode (`opencode.blood`) |
-| `control` | The control protocol (`Command`, `Reply`, `VERSION`), the one command table (usage, docs, MCP tools), the owner-only Unix socket (`transport.blood`), the command line (`cli.blood`), the answers to commands about notes (`exec.blood`), drawing a note for an agent to look at (`render.blood`: it asks a `Darkroom`, which the app is), and the MCP server (`mcp.blood`, and `events.blood` for the comments it pushes) |
+| `control` | The control protocol (`Command`, `Reply`, `VERSION`), the one command table (usage, docs, MCP tools), the owner-only Unix socket (`transport.blood`, and `ear.blood` for the end an agent listens on), the command line (`cli.blood`), the answers to commands about notes (`exec.blood`), drawing a note for an agent to look at (`render.blood`: it asks a `Darkroom`, which the app is), and the MCP server (`mcp.blood`, and `events.blood` for the comments it pushes) |
 | `look` | The design system on the toolkit: palettes, type, sizes, icons and widgets (keycaps, popover, rows, fields, tooltips, the caret's blink, Settings' cards). The only place colours and sizes are chosen |
 
 ### `app/`
@@ -45,7 +45,8 @@ The `platelet` binary: a command, or the app. Wiring only.
 - `main.blood`: which of the two, the real layers, the windows, and the event loop (`turn`).
 - `app.blood`: `App`, everything the window is made of, and `App.update`, where every message arrives.
 - `commands.blood` answers the command line with the functions keys and buttons call; `keys.blood` is
-  the window's keys; `panels.blood`, `comments.blood` and `settings.blood` run the features' effects; `notes.blood` holds
+  the window's keys; `panels.blood`, `comments.blood` and `settings.blood` run the features' effects; `post.blood` says who gets a
+  comment; `notes.blood` holds
   what every surface does to a note.
 - `disk.blood` watches the open note's file and the Vim mappings; `pictures.blood` hands images to a
   worker; `hotkey.blood` registers the hotkey; `frame.blood` remembers where the window was.
@@ -96,12 +97,17 @@ template, and `assets/` the fonts and the welcome note, which ship with the app.
   same merge takes in what any other program writes to the open note's
   file; on a clash the typing wins and the file's text is kept in `.trash/`.
 - **Comments:** what ⌘/ leaves is kept in `<data>/comments.json`, never in the note, and carried on its
-  words through every change to it (`Comment.follow`). An agent hears of one by an MCP event:
-  `platelet mcp` looks at that file four times a second while a client has a stream open. Asking for the
+  words through every change to it (`Comment.follow`). It goes to one agent
+  (`app/post.blood`): the newest that listens, the one picked in the field, or OpenCode. Whoever listens
+  (`platelet mcp` while its client has an event stream open, `comments --wait`) holds a connection to the app
+  (`control.Ear`), which closes with its process, so the app always knows who is there. The app says on it that a
+  comment was left, the helper asks for it, and the agent gets an MCP event. With the app closed there is no
+  connection, and the helper looks at the file four times a second, for comments left by `platelet comment`. Asking for the
   comments marks them read; an agent's edit to the words of one it has read, or `resolve`, takes it away.
   Pictures pasted into one are kept in `<data>/comments/`, and sent as the agent asks for the comments
   (`list_comments`) or with the request (ACP). Those no comment has are deleted after a day, when `⌘/` opens.
-- **Errands:** a comment no agent has taken after a second is Platelet's to see to. A worker
+- **Errands:** a comment for OpenCode is Platelet's to see to, at once. So is one that the agent it was for hasn't
+  read after a second, or whose connection closed first. A worker
   (`run_errands`) starts `opencode acp`, with the environment of the person's shell, and hands it the
   request, the words and the note. It answers with new text for those words, which lands as any agent's
   edit does (`Ctx.land`). When that text has a new diagram or image, Platelet draws it first and shows the

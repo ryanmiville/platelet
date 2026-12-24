@@ -156,10 +156,10 @@ priv fn Ctx.answered(mut cx: Ctx, c: Command) -> Reply needs { std.sys.Fs, std.s
             cx.change(id, now, appended(now, notes.image_line(rel)), "attached $rel to")?
         }
         .Changes { note } => cx.changes(note)?
-        .Comment { note, on, at, text, images } => cx.comment(note, on, at, text.trim().clone(), images)?
-        .Comments { note, after } => {
+        .Comment { note, on, at, text, images, to } => cx.comment(note, on, at, text.trim().clone(), images, to)?
+        .Comments { note, after, only } => {
             let id: Option<str> = if note.is_some() { .Some(cx.named(note)?) } else { .None }
-            .Comments { comments: cx.remarks(id, after ?? 0) }
+            .Comments { comments: cx.remarks(id, after ?? 0, only) }
         }
         .Resolve { id } => {
             let .Some(c) = cx.comments.resolve(id) else { return .Error { code: .NotFound, message: "no comment $id is waiting" } }
@@ -214,7 +214,7 @@ priv fn refused_times(times: u64) -> Option<Reply> {
     .None
 }
 
-priv fn Ctx.comment(mut cx: Ctx, note: Option<str>, on: str, at: Option<u64>, text: str, images: [str]) -> Reply needs { std.sys.Fs, std.sys.Clock } fails { notes.Error } {
+priv fn Ctx.comment(mut cx: Ctx, note: Option<str>, on: str, at: Option<u64>, text: str, images: [str], to: Option<str>) -> Reply needs { std.sys.Fs, std.sys.Clock } fails { notes.Error } {
     if cx.by.is_some() { fail .Invalid("comments are the person's, for agents to read") }
     if text.is_empty() { fail .Invalid("what should the agent do?") }
     if on.trim().is_empty() { fail .Invalid("a comment goes on some of the note's text") }
@@ -226,13 +226,13 @@ priv fn Ctx.comment(mut cx: Ctx, note: Option<str>, on: str, at: Option<u64>, te
     } else if !notes.merge.fits([.{ at: from, del: on.len(), ins: "" }], now) || now[from..from + on.len()] != on { fail .Invalid("the note doesn't have that text there") }
     let kept: Vec<str> = []
     for path in images { kept.push(notes.keep_image_file(cx.data, path)?) }
-    let n = cx.comments.leave(id, text, on, from, notes.wall_ms(), kept)
+    let n = cx.comments.leave(id, text, on, from, notes.wall_ms(), kept, to)
     .Ok { message: "left comment $n on $id" }
 }
 
-/// The comments newer than `after` whose words are in their notes: on note `id`, or on any. An agent
-/// that asks for them has read them.
-priv fn Ctx.remarks(mut cx: Ctx, id: Option<str>, after: u64) -> Vec<Remark> needs { std.sys.Fs } {
+/// The comments newer than `after` whose words are in their notes: on note `id`, or on any;
+/// with `one`, just that one. An agent that asks gets those that are for it, and has read them.
+priv fn Ctx.remarks(mut cx: Ctx, id: Option<str>, after: u64, one: Option<u64>) -> Vec<Remark> needs { std.sys.Fs } {
     let out: Vec<Remark> = []
     for note in cx.comments.notes() {
         if id is .Some(only) && only != note { continue }
@@ -244,8 +244,12 @@ priv fn Ctx.remarks(mut cx: Ctx, id: Option<str>, after: u64) -> Vec<Remark> nee
         if !cx.is_open(note) { cx.comments.settle(note, text) }
         for c in mut cx.comments.open {
             if c.note != note || c.id <= after || c.is_lost() { continue }
-            if cx.by.is_some() { c.taken = cx.by.clone() }
-            out.push(.{ id: c.id, note: note.clone(), title: notes.title.display(note, text), line: notes.line_of(text, c.from) + 1, on: c.on.clone(), text: c.text.clone(), at_ms: c.sent_ms, taken: c.taken.clone(), images: c.images.clone() })
+            if one is .Some(n) && c.id != n { continue }
+            if cx.by is .Some(by) {
+                if !c.is_for(by) { continue }
+                c.taken = .Some(by.clone())
+            }
+            out.push(.{ id: c.id, note: note.clone(), title: notes.title.display(note, text), line: notes.line_of(text, c.from) + 1, on: c.on.clone(), text: c.text.clone(), at_ms: c.sent_ms, taken: c.taken.clone(), to: c.agent.clone(), images: c.images.clone() })
         }
     }
     out.sort_by({ a, b => a.id.cmp(b.id) })

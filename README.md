@@ -87,11 +87,12 @@ to it. One `u` takes it back.
 - To let it search the web, pick a search provider once in OpenCode: ask it there to search for something.
 - If OpenCode is installed somewhere unusual, set `PLATELET_OPENCODE` to its path.
 
-An agent you already have open can take your comments instead. Once a session, tell it:
+An agent you already have open can take your comments instead. Once a session, tell it to listen:
 
 > Subscribe to my Platelet comments and do what each one asks.
 
-It then gets each one first. The underline is dashed while the
+The comment box says who will get what you write, such as "to Claude Code", as long as that agent is listening. `⇥`
+or a click on the name gives it to another one, or to OpenCode. The underline is dashed while the
 comment waits and solid once the agent has read it, and it goes when the agent edits those words. `⌘/` on
 the underlined words changes the comment, and emptying it takes it back.
 
