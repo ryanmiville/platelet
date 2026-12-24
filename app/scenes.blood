@@ -12,13 +12,13 @@ pub fn App.scene(mut a: App, name: str) needs { Ground } {
     if name.ends_with("light") { a.prefs.appearance = .Light }
     match name {
         // The cursor on a task: its line shows its source, ↵ checks it.
-        "task" => a.type_keys("13j")
+        "task" => a.type_keys("14G")
         // The other accent, and Replace mode's badge beside the default one.
         "iris" => a.prefs.accent = .Iris
-        "replace" => a.type_keys("13jR")
+        "replace" => a.type_keys("14GR")
         // Typing: Insert mode, half a line in.
-        "insert" => a.type_keys("jjA and more")
-        "visual" => a.type_keys("jjVjj")
+        "insert" => a.type_keys("3GA and more")
+        "visual" => a.type_keys("3GVjj")
         "switcher" => a.open_switcher("")
         // The command palette, whole and searching.
         "palette" | "palette-light" => a.open_palette("")
@@ -36,7 +36,7 @@ pub fn App.scene(mut a: App, name: str) needs { Ground } {
         "plain" => a.type_plain("<Down><Down><S-M-Right><S-M-Right>")
         "plain-find" => a.type_plain("<D-f>note")
         // ⌘A in Insert mode.
-        "select-all" => a.type_keys("jji<D-a>")
+        "select-all" => a.type_keys("3Gi<D-a>")
         "no-counts" => a.prefs.counts = false
         "large-text" => a.prefs.text_size = .XLarge
         "settings" => a.show_settings_here(.General)
@@ -46,12 +46,12 @@ pub fn App.scene(mut a: App, name: str) needs { Ground } {
         }
         "settings-appearance" | "settings-light" => a.show_settings_here(.Appearance)
         // A table with the cursor in it (shown as typed), and off it (drawn).
-        "table" => a.show_sample(TABLE, "7j")
+        "table" => a.show_sample(TABLE, "8G")
         "table-off" | "table-light" => a.show_sample(TABLE, "")
         "code" | "code-light" => a.show_sample(CODE, "")
-        "code-cursor" => a.show_sample(CODE, "6j")
+        "code-cursor" => a.show_sample(CODE, "7G")
         "diagram" | "diagram-light" => a.show_sample(DIAGRAM, "")
-        "diagram-source" => a.show_sample(DIAGRAM, "4j")
+        "diagram-source" => a.show_sample(DIAGRAM, "5G")
         // A picture pasted under a line, the cursor off it, then on it.
         "image" => a.show_picture("gg")
         "image-cursor" => a.show_picture("k")
@@ -132,7 +132,7 @@ priv fn App.land_sample(mut a: App, text: str, ago: f32) needs { Ground } {
 }
 
 priv fn App.show_landing(mut a: App, ago: f32) needs { Ground } {
-    a.show_sample(TRIP_MINE, "4j")
+    a.show_sample(TRIP_MINE, "5G")
     a.land_sample(TRIP_PLAN, ago)
 }
 

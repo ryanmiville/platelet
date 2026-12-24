@@ -76,6 +76,19 @@ test "a command that needs the view waits for its answer, and the keys after it 
     }
 }
 
+test "with `by_row`, j goes by rows, but by lines after an operator and in Visual Line mode" {
+    provide { vim.Clipboard.None } {
+        for (keys, asks) in [("j", true), ("3j", true), ("<Down>", true), ("vj", true), ("dj", false), ("Vj", false)] {
+            let v = vim.Vim.new("one two\nthree\nfour\nfive")
+            v.engine.options.by_row = true
+            v.engine.set_has_view(true)
+            v.feed_all(vim.parse_keys(keys))
+            let count: u64 = if keys == "3j" { 3 } else { 1 }
+            assert v.engine.view_request() == if asks { Option.Some(vim.ViewRequest.Rows { count, down: true }) } else { .None }
+        }
+    }
+}
+
 /// The text after `keys` typed at the start of `text`, with `|` at the caret and `[` at a selection's
 /// other end.
 priv fn after(plain: bool, text: str, keys: str) -> str {

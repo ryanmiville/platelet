@@ -33,6 +33,10 @@ pub struct Options {
     /// A yank to no register in particular goes on the clipboard too, as one to `"+` does. (Neovim's
     /// `clipboard=unnamedplus` sends deletes there as well, over what was copied.)
     pub yank_to_clipboard: bool = false
+    /// `j` and `k` (and the other keys for them) go by rows on screen, as `gj` and `gk` do: the
+    /// mapping many have for wrapped text. After an operator, and in Visual Line mode, they still go
+    /// by lines, as whole lines are what those take.
+    pub by_row: bool = false
 }
 
 /// A register's contents. Linewise ones (from `yy`, `dd`, `V`) are put above or below a line
@@ -228,7 +232,7 @@ pub fn Engine.feed(mut v: Engine, key: Key) -> bool needs { Clipboard } {
         .Ok(cmd) => {
             v.take_search()
             v.pending.clear()
-            v.start(cmd)
+            v.start(v.over_rows(cmd))
             true
         }
     }

@@ -105,6 +105,7 @@ priv fn any_vim(mut t: std.Tape) -> vim.Vim {
             startofline: t.bool()
             ignorecase: t.bool()
             smartcase: t.bool()
+            by_row: t.bool()
         }
     }
     v

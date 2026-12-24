@@ -37,6 +37,13 @@ fn Editor.answer_view(mut e: Editor) needs { page.Type, vim.Clipboard } {
             continue
         }
         let from = e.sheet.text_row(e.sheet.page.row_of(if ask is .Place { byte, .. } { byte } else { e.vim.engine.cursor }))
+        if ask is .Rows { count, down } {
+            let to = e.sheet.walk(from, count, down)
+            e.vim.answer(.Some(.{ from: e.sheet.page.rows[from].at.from, row: .{ from: to.from, to: to.to } }))
+            e.lay()
+            e.sheet.reveal(e.sheet.text_row(e.sheet.page.row_of(e.vim.engine.cursor)))
+            continue
+        }
         let to = e.sheet.landing(ask, from)
         // Where on the screen the row was meant to land.
         let y = e.sheet.page.rows[to.row].y - e.sheet.scroll - to.by
@@ -77,8 +84,7 @@ priv fn Sheet.landing(s: Sheet, ask: vim.ViewRequest, from: u64) -> Landing {
     let (y, h) = (s.page.rows[from].y, s.page.rows[from].h)
     let room = sc.bottom - sc.top
     match ask {
-        .Row => Landing { by: 0.0, row: from, rest: .Shown }
-        .Rows { count, down } => Landing { by: 0.0, row: s.walk(from, count, down), rest: .Shown }
+        .Row | .Rows { .. } => Landing { by: 0.0, row: from, rest: .Shown }
         .Place { at, .. } => {
             let by = match at {
                 .Top => y - sc.top
@@ -135,10 +141,37 @@ priv fn Sheet.next(s: Sheet, i: u64, down: bool) -> Option<u64> {
     }
 }
 
-priv fn Sheet.walk(s: Sheet, from: u64, count: u64, down: bool) -> u64 {
-    let at = from
-    for _ in 0..count { at = s.next(at, down) ?? { return at } }
+/// The bytes `count` rows from row `from`, or as far as there are any. What is drawn as a table,
+/// a diagram or a picture has the lines it is written in for rows, so that `j` goes into it, where it
+/// shows as source.
+priv fn Sheet.walk(s: Sheet, from: u64, count: u64, down: bool) -> notes.Span {
+    let i = from
+    let at = s.page.rows[i].at
+    for _ in 0..count {
+        let r = s.page.rows[i]
+        let inside = r.holds is .Block(_) && if down { at.to < r.at.to } else { at.from > r.at.from }
+        if inside {
+            at = s.source_line(r.at, if down { at.to + 1 } else { at.from - 1 })
+            continue
+        }
+        // A picture under its own source has no bytes.
+        loop {
+            if down && i + 1 >= s.page.rows.len() || !down && i == 0 { return at }
+            i = if down { i + 1 } else { i - 1 }
+            if !(s.page.rows[i].holds is .Block(_)) || !s.page.rows[i].at.is_empty() { break }
+        }
+        let r = s.page.rows[i]
+        at = if r.holds is .Block(_) { s.source_line(r.at, if down { r.at.from } else { r.at.to }) } else { r.at }
+    }
     at
+}
+
+/// The line of a block's source that byte `at` is on.
+priv fn Sheet.source_line(s: Sheet, block: notes.Span, at: u64) -> notes.Span {
+    let text: view str = s.made.text
+    let from = at
+    while from > block.from && text.byte(from - 1) != '\n' { from -= 1 }
+    .{ from, to: std.text.find_byte_in(text, at, block.to, '\n') }
 }
 
 /// The row for the cursor at `y`, after a scroll by `by`: the one drawn there, or the nearest across
