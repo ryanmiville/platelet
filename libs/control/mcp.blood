@@ -8,13 +8,19 @@
 ///
 /// Each tool call is the CLI's own ([[dispatch]]): sent to the running app, or answered in this
 /// process when Platelet is closed. Notes are resources too (`platelet://note/<id>`), and a client can
-/// subscribe to one to hear when it changes.
+/// subscribe to one to hear when it changes. Comments the person leaves are events (events.blood).
+///
+/// It speaks both of the protocol's eras: a client that starts with `initialize`, and one that sends
+/// its version with every request ([[MODERN]]), which is the one events need.
 namespace control
 
-/// The protocol versions this server speaks, newest first.
+/// The protocol version whose requests each say who sends them, in `_meta`.
+const MODERN: str = "2026-07-28"
+const META: str = "io.modelcontextprotocol"
+/// The versions before it that this server speaks, newest first.
 const PROTOCOLS: [str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"]
 
-const INSTRUCTIONS: str = "Platelet is the user's Markdown notes app: one note per file, edited with Vim motions in a floating window. These tools read and change the notes while the user works in them. Notes are named by their id (from list_notes), their title, or a search that finds only one; leave `note` out for the note open in the user's window. read_note returns the note as the user has typed it, even before it is saved, with its version. For a small change, edit_note with `old` (text that appears exactly once) and `new`. To rewrite a note, edit_note with `text` and the `base` version you read: only your change is made, and what the user typed meanwhile is kept. If an edit is refused because the user changed the same place, read the note again and redo it. Your edits are marked as yours in the user's window, and the user can undo them. note_changes shows what the user wrote since your last edit; watch_note waits for the user to change a note."
+const INSTRUCTIONS: str = "Platelet is the user's Markdown notes app: one note per file, edited with Vim motions in a floating window. These tools read and change the notes while the user works in them. Notes are named by their id (from list_notes), their title, or a search that finds only one; leave `note` out for the note open in the user's window. read_note returns the note as the user has typed it, even before it is saved, with its version. For a small change, edit_note with `old` (text that appears exactly once) and `new`. To rewrite a note, edit_note with `text` and the `base` version you read: only your change is made, and what the user typed meanwhile is kept. If an edit is refused because the user changed the same place, read the note again and redo it. Your edits are marked as yours in the user's window, and the user can undo them. note_changes shows what the user wrote since your last edit; watch_note waits for the user to change a note. The user can leave comments on a note's text for you, each a short request: list_comments has those waiting, and the comment.added event brings new ones if your client supports MCP events (without them, list_comments with `wait_seconds` waits for the next). When the user asks you to act on their comments, do what each one says, no more: editing the text a comment is on takes the comment away, and resolve_comment does when the change was elsewhere or none was needed."
 
 /// The text `platelet agent` prints: how to add this server to agents.
 pub fn setup() -> str needs { std.sys.Process } {
@@ -32,6 +38,11 @@ pub fn setup() -> str needs { std.sys.Process } {
 
     Claude Desktop, Cursor and other clients (mcpServers):
       "$PROGRAM": { "command": $quoted, "args": ["mcp"] }
+
+    To hand an agent work from a note, select text there and press ⌘/. First tell the agent, once a session:
+      Subscribe to my Platelet comments and do what each one asks.
+    It then hears of each comment as you leave it, through MCP events: in OpenCode 2.4 or later, and in Claude Code
+    started with CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1. With any other client, ask it to do what your comments say.
 
     Add `--as <name>` after `mcp` to choose the name Platelet shows beside the agent's lines.
 
@@ -53,7 +64,7 @@ pub struct Tool {
 const NOTE_ARG: str = r#""note":{"type":"string","description":"The note: its id, title, or a search that finds only it; or the absolute path of a Markdown file anywhere, to work on that file in place. Leave out for the note open in the user's window."}"#
 
 /// `$NOTE` stands for the argument every tool about one note has.
-pub const TOOLS: [Tool; 10] = [
+pub const TOOLS: [Tool; 12] = [
     Tool { name: "list_notes", rows: ["list", ""], description: "Every note, most recently changed first: id and title.", args: "", required: "" },
     Tool { name: "search_notes", rows: ["search", ""], description: "Notes whose title fuzzily matches the query, then notes whose text contains it.", args: r#""query":{"type":"string"}"#, required: r#""query""# },
     Tool { name: "read_note", rows: ["read", ""], description: "A note's Markdown as the user has typed it, with its id and version (for edit_note's `base`).", args: r#"$NOTE"#, required: "" },
@@ -69,7 +80,9 @@ pub const TOOLS: [Tool; 10] = [
     Tool { name: "list_tasks", rows: ["tasks", ""], description: "A note's task items (`- [ ]`), numbered from 1, checked or not.", args: r#"$NOTE"#, required: "" },
     Tool { name: "check_task", rows: ["task", ""], description: "Checks a task item, or unchecks it if checked, by its number from list_tasks.", args: r#"$NOTE,"number":{"type":"integer","minimum":1}"#, required: r#""number""# },
     Tool { name: "note_changes", rows: ["changes", ""], description: "What the user wrote by hand since an agent's last edit of a note (or of every note an agent edited), as a unified diff.", args: r#"$NOTE"#, required: "" },
-    Tool { name: "watch_note", rows: ["watch", ""], description: "Waits until a note changes from `version` (the version it has now, if left out), then returns it. Use it to follow what the user does next.", args: r#"$NOTE,"version":{"type":"string"},"timeout_seconds":{"type":"number","description":"How long to wait (60 by default, at most 300)."}"#, required: "" }
+    Tool { name: "watch_note", rows: ["watch", ""], description: "Waits until a note changes from `version` (the version it has now, if left out), then returns it. Use it to follow what the user does next.", args: r#"$NOTE,"version":{"type":"string"},"timeout_seconds":{"type":"number","description":"How long to wait (60 by default, at most 300)."}"#, required: "" },
+    Tool { name: "list_comments", rows: ["comments", ""], description: "The comments the user left for you on their notes, on one note or on all: what each asks, and the text it is on.", args: r#""note":{"type":"string","description":"Only this note's: its id, title, or a search that finds only it."},"wait_seconds":{"type":"number","description":"With no comment waiting, how long to wait for one (0 by default, at most 300)."}"#, required: "" },
+    Tool { name: "resolve_comment", rows: ["resolve", ""], description: "Takes a comment away once what it asks is done. Not needed after an edit to the text it is on, which does that by itself.", args: r#""id":{"type":"integer","description":"The comment's number."}"#, required: r#""id""# }
 ]
 
 /// Rows the table gives agents without a tool here, or tools on rows it doesn't.
@@ -125,6 +138,8 @@ fn tool_command(tool: str, args: std.json.Value) -> Command fails { Refusal } {
         }
         "note_changes" => .Changes { note }
         "watch_note" => .Watch { note, version: arg(args, "version") }
+        "list_comments" => .Comments { note, after: .None }
+        "resolve_comment" => .Resolve { id: child(args, "id").as_u64() ?? fail Refusal { why: "`id` (the comment's number) is needed" } }
         other => fail Refusal { why: "no tool $other" }
     }
 }
@@ -155,6 +170,10 @@ fn text_of(r: Reply) -> str {
             }
             if lines.is_empty() { lines.push("nothing was written by hand since the agents' last edits") }
         }
+        .Comments { comments } => {
+            for c in comments { lines.push("comment ${c.id} on ${if c.title == c.note { c.note.clone() } else { "${c.title} (id: ${c.note})" }}, line ${c.line}\non the text: ${c.on}\nasks: ${c.text}\n") }
+            if lines.is_empty() { lines.push("no comments waiting") }
+        }
         other => return std.json.encode(other)
     }
     std.text.join(lines, "\n")
@@ -178,10 +197,13 @@ struct Session {
     by: Option<str>
     version: str
     subscribed: Vec<Subscription> = []
+    streams: Vec<Stream> = []
+    /// Notifications to send.
+    out: Vec<str> = []
 }
 
 /// What a request gets back: a result as JSON, or an error's code and words.
-enum Outcome { Result { json: str }, Fault { code: i64, why: str }, Silence }
+enum Outcome { Result { json: str }, Fault { code: i64, why: str, data: Option<str> = .None }, Silence }
 
 priv fn json(s: str) -> str { std.json.encode(s) }
 
@@ -205,31 +227,80 @@ fn Session.handle(mut s: Session, msg: std.json.Value) -> Option<str> needs { st
     let asked: Option<str> = if msg.get_view("id") is .Some(at) { .Some(at.encode()) } else { .None }
     let params = child(msg, "params")
     let method = arg(msg, "method") ?? ""
-    let out = s.outcome(method, params, asked.is_some())
+    let modern = false
+    let out = match s.greet(params) {
+        .Older => s.outcome(method, params, asked)
+        .Modern => {
+            modern = true
+            s.outcome(method, params, asked)
+        }
+        .Unknown { fault } => move fault
+    }
     let .Some(id) = asked else { return .None }
     let version = json("2.0")
     match out {
-        .Result { json: r } => .Some(object([("jsonrpc", version), ("id", id), ("result", r)]))
-        .Fault { code, why } => .Some(object([("jsonrpc", version), ("id", id), ("error", object([("code", "$code"), ("message", json(why))]))]))
+        .Result { json: r } => .Some(object([("jsonrpc", version), ("id", id), ("result", if modern { finished(method, r) } else { r })]))
+        .Fault { code, why, data } => {
+            let fields = [("code", "$code"), ("message", json(why))]
+            let error = if data is .Some(d) { object([fields[0].clone(), fields[1].clone(), ("data", d.clone())]) } else { object(fields) }
+            .Some(object([("jsonrpc", version), ("id", id), ("error", error)]))
+        }
         .Silence => .None
     }
 }
 
-priv fn Session.outcome(mut s: Session, method: str, params: std.json.Value, asked: bool) -> Outcome needs { std.sys.Host, std.Log } {
+/// How a client speaks, by one request.
+priv enum Era { Older, Modern, Unknown { fault: Outcome } }
+
+/// Reads who sends a request, and in which version, from its `_meta`.
+priv fn Session.greet(mut s: Session, params: std.json.Value) -> Era {
+    let meta = child(params, "_meta")
+    let .Some(version) = arg(meta, "$META/protocolVersion") else { return .Older }
+    if version != MODERN {
+        return .Unknown { fault: .Fault { code: -32022, why: "no protocol version $version", data: .Some(object([("supported", list([json(MODERN)])), ("requested", json(version))])) } }
+    }
+    s.name(child(meta, "$META/clientInfo"))
+    .Modern
+}
+
+/// The agent is called what its client is, unless `--as` said.
+priv fn Session.name(mut s: Session, client: std.json.Value) {
+    if s.by.is_some() { return }
+    let name = display_name(arg(client, "name") ?? "")
+    if !name.is_empty() { s.by = .Some(name) }
+}
+
+/// A result as [[MODERN]] has them: it says that it is whole, and a list how long it holds.
+priv fn finished(method: str, result: str) -> str {
+    let kept = if method is "server/discover" | "tools/list" | "resources/list" | "resources/read" { ",\"ttlMs\":0,\"cacheScope\":\"private\"" } else { "" }
+    let rest = if result == "{}" { "}" } else { ",${result[1..]}" }
+    "{\"resultType\":\"complete\"$kept$rest"
+}
+
+priv fn Session.outcome(mut s: Session, method: str, params: std.json.Value, id: Option<str>) -> Outcome needs { std.sys.Host, std.Log } {
     match method {
         "initialize" => {
-            if s.by.is_none() && params.get_view("clientInfo") is .Some(client) {
-                let name = display_name(arg(client, "name") ?? "")
-                if !name.is_empty() { s.by = .Some(name) }
-            }
+            s.name(child(params, "clientInfo"))
             let wanted = arg(params, "protocolVersion") ?? ""
             let protocol = if PROTOCOLS.any({ p => p == wanted }) { wanted } else { PROTOCOLS[0].clone() }
             .Result { json: object([
                 ("protocolVersion", json(protocol))
                 ("capabilities", object([("tools", "{}"), ("resources", object([("subscribe", "true")]))]))
-                ("serverInfo", object([("name", json(PROGRAM)), ("version", json(s.version))]))
+                ("serverInfo", s.server())
                 ("instructions", json(INSTRUCTIONS))
             ]) }
+        }
+        "server/discover" => .Result { json: object([
+            ("supportedVersions", list([json(MODERN)]))
+            ("capabilities", object([("tools", "{}"), ("resources", "{}"), ("extensions", object([(EVENTS, "{}")]))]))
+            ("instructions", json(INSTRUCTIONS))
+            ("_meta", object([("$META/serverInfo", s.server())]))
+        ]) }
+        "events/list" => .Result { json: event_kinds() }
+        "events/stream" => if id is .Some(id) { s.open_stream(id, params) } else { .Silence }
+        "notifications/cancelled" => {
+            s.close_stream(child(params, "requestId").encode())
+            .Silence
         }
         "ping" => .Result { json: "{}" }
         "tools/list" => {
@@ -269,13 +340,15 @@ priv fn Session.outcome(mut s: Session, method: str, params: std.json.Value, ask
             s.subscribed = rest
             .Result { json: "{}" }
         }
-        other => if asked { .Fault { code: -32601, why: "no method $other" } } else { .Silence }
+        other => if id.is_some() { .Fault { code: -32601, why: "no method $other" } } else { .Silence }
     }
 }
 
+priv fn Session.server(s: Session) -> str { object([("name", json(PROGRAM)), ("version", json(s.version))]) }
+
 priv fn Session.tool(s: Session, params: std.json.Value) -> Outcome needs { std.sys.Host, std.Log } {
     let args = child(params, "arguments")
-    let seconds = child(args, "timeout_seconds").as_f64() ?? 60.0
+    let seconds = child(args, "timeout_seconds").as_f64() ?? child(args, "wait_seconds").as_f64() ?? (if arg(params, "name") == .Some("list_comments") { 0.0 } else { 60.0 })
     let wait = (std.f64.min(std.f64.max(seconds, 0.0), 300.0) * 1000.0).to_u64()
     let (text, failed) = try {
         let r = s.call(tool_command(arg(params, "name") ?? "", args)?, wait)
@@ -287,6 +360,11 @@ priv fn Session.tool(s: Session, params: std.json.Value) -> Outcome needs { std.
 priv fn Session.call(s: Session, c: Command, wait_ms: u64) -> Reply needs { std.sys.Host, std.Log } {
     match c {
         .Watch { note, version } => watch(note, version, wait_ms, s.by, s.paths)
+        .Comments { note, after } => match wait_for_comments(note, after, wait_ms, s.by, s.paths) {
+            // None came: no failure, to an agent.
+            .Error { code: .Timeout, .. } => .Comments { comments: [] }
+            r => r
+        }
         c => dispatch(c, s.by, s.paths)
     }
 }
@@ -322,14 +400,16 @@ fn Session.line(mut s: Session, text: str) -> Option<str> needs { std.sys.Host, 
 }
 
 /// Runs the server until stdin closes. Returns the exit code. With notes to follow, it looks at
-/// them twice a second while nothing is asked.
+/// them twice a second while nothing is asked, and with comments to, four times.
 pub fn serve(paths: notes.Paths, by: Option<str>, version: str) -> u8 needs { std.sys.Host, std.Log } {
     let s = Session { paths: paths.clone(), by: by.clone(), version: version.clone() }
     let held = std.bytes.Bytes.new()
     loop {
-        if !s.subscribed.is_empty() {
-            for n in s.news() { say(n) }
-            if !stdin_ready(500_000_000) { continue }
+        if !s.streams.is_empty() { s.stream() }
+        for n in move std.mem.replace(mut s.out, []) { say(n) }
+        if !s.subscribed.is_empty() { for n in s.news() { say(n) } }
+        if !s.streams.is_empty() || !s.subscribed.is_empty() {
+            if !stdin_ready(if s.streams.is_empty() { 500_000_000 } else { 250_000_000 }) { continue }
         }
         let from = held.len()
         let n = std.sys.Stdio.read_in(mut held) ?? { return 1 }

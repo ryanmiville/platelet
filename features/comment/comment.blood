@@ -1,0 +1,92 @@
+/// Leaving a comment for an agent (⌘/): a small field under what is selected in the note, or under the
+/// cursor's line. ↵ sends it, Esc or a press outside doesn't. On a comment that is still waiting, it
+/// opens with that one's words, to change them; emptied, ↵ takes the comment away.
+namespace comment
+
+pub struct Open {
+    /// What it is on, kept on its words if the note changes meanwhile. Its id is 0 until it is left.
+    pub on: notes.Comment
+    pub field: ui.TextField = ui.TextField {}
+}
+
+pub enum Phase { Closed, Open { box: Open } }
+
+pub enum Event {
+    Open { on: notes.Comment }
+    /// A key or text for the field.
+    Typed { ev: ui.InputEvent }
+    Pasted { text: str }
+    /// Its note became `text` by `splices`.
+    Moved { splices: Vec<notes.merge.Splice>, text: str }
+    Submit
+    Close
+}
+
+pub enum Effect {
+    /// Leave this comment, in place of the one with its id.
+    Leave { on: notes.Comment }
+    Withdraw { id: u64 }
+    /// Copy or paste, in the field.
+    Clip { copy: Option<str> }
+}
+
+pub fn Phase.is_open(p: Phase) -> bool { p is .Open(_) }
+
+/// The part of the note being commented on.
+pub fn Phase.on(p: Phase) -> Option<notes.Span> { if p is .Open(o) { .Some(o.on.range()) } else { .None } }
+
+/// The field typed into, while it is open.
+pub fn field(p: Phase) -> Option<ui.TextField> { if p is .Open(o) { .Some(o.field.clone()) } else { .None } }
+
+pub fn step(mut p: Phase, move ev: Event) -> Vec<Effect> {
+    if ev is .Open { on } {
+        let o = Open { on: on.clone() }
+        o.field.set(on.text)
+        p = .Open { box: o }
+        return []
+    }
+    match std.mem.replace(mut p, .Closed) {
+        .Closed => []
+        .Open { box } => {
+            let o = box
+            let (fx, stays) = o.step(ev)
+            if stays { p = .Open { box: o } }
+            fx
+        }
+    }
+}
+
+/// While open: what to do, and whether it stays open.
+priv fn Open.step(mut o: Open, ev: Event) -> (Vec<Effect>, bool) {
+    match ev {
+        .Typed { ev } => {
+            let fx: Vec<Effect> = []
+            match look.typed(mut o.field, ev) {
+                .Copy => fx.push(.Clip { copy: .Some(o.field.selected()) })
+                .Cut => {
+                    fx.push(.Clip { copy: .Some(o.field.selected()) })
+                    let _ = o.field.cut()
+                }
+                .Paste => fx.push(.Clip { copy: .None })
+                _ => {}
+            }
+            (fx, true)
+        }
+        .Pasted { text } => {
+            let _ = o.field.paste(text)
+            ([], true)
+        }
+        .Moved { splices, text } => {
+            o.on.follow(splices, text)
+            ([], !o.on.is_lost())
+        }
+        .Submit => {
+            let text = o.field.value.trim().clone()
+            let changed = text != o.on.text
+            o.on.text = text.clone()
+            if text.is_empty() { (if o.on.id > 0 { [.Withdraw { id: o.on.id }] } else { [] }, false) } else if changed { ([.Leave { on: o.on.clone() }], false) } else { ([], false) }
+        }
+        .Close => ([], false)
+        .Open { .. } => ([], true)
+    }
+}

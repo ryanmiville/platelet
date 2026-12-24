@@ -1,0 +1,57 @@
+namespace notes
+
+priv fn on(text: str, words: str) -> Comment {
+    let from = text.find(words) ?? 0
+    Comment { id: 1, note: "n", text: "shorter", on: words.clone(), from, to: from + words.len(), sent_ms: 0 }
+}
+
+priv fn drawn(mut t: std.Tape, most: u64) -> str {
+    let out = ""
+    for _ in 0..t.pick(most) { out.push(match t.pick(5) { 0 => "a", 1 => "é", 2 => "\n", 3 => "b c", _ => "日" }) }
+    out
+}
+
+test "a comment stays on its words through any edit beside them" {
+    verify.property(seed: 31, trials: 600) { mut t =>
+        let (before, after) = (drawn(mut t, 8), drawn(mut t, 8))
+        let was = "$before<these words>$after"
+        let c = on(was, "<these words>")
+        let now = "${drawn(mut t, 8)}<these words>${drawn(mut t, 8)}"
+        c.follow(notes.merge.diff(was, now), now)
+        now[c.from..c.to] == "<these words>" && c.on == "<these words>"
+    }
+}
+
+test "through any edit at all, it is on some of the text or lost" {
+    verify.property(seed: 32, trials: 600) { mut t =>
+        let was = "${drawn(mut t, 6)}x${drawn(mut t, 6)}"
+        let now = drawn(mut t, 12)
+        let c = on(was, "x")
+        c.follow(notes.merge.diff(was, now), now)
+        c.to <= now.len() && c.from <= c.to && (c.is_lost() || now[c.from..c.to] == c.on)
+    }
+}
+
+test "lost with its words, and back with them" {
+    let (was, gone) = ("one\ntwo\nthree\n", "one\nthree\n")
+    let c = on(was, "two")
+    c.follow(notes.merge.diff(was, gone), gone)
+    assert c.is_lost() && c.on == "two"
+    let moved = "one\nthree\ntwo\n"
+    c.follow(notes.merge.diff(gone, moved), moved)
+    assert moved[c.from..c.to] == "two"
+}
+
+test "an agent's edit deals with a comment that was read there, the closest one" {
+    let text = "a long line of words\n\nmore\n"
+    let c = Comments {}
+    let line = c.leave("n", "shorter", "a long line of words", 0, 0)
+    let word = c.leave("n", "synonym", "long", 2, 0)
+    let edit = [notes.merge.Splice { at: 2, del: 4, ins: "tall" }]
+    assert c.answered("n", edit).is_none()
+    for o in mut c.open { o.taken = .Some("claude") }
+    assert c.answered("n", edit) == .Some(word)
+    let _ = c.resolve(word)
+    assert c.answered("n", edit) == .Some(line)
+    assert c.answered("n", [notes.merge.Splice { at: text.len(), del: 0, ins: "x" }]).is_none()
+}

@@ -5,6 +5,7 @@ namespace app
 /// ⌘P and `platelet browse`: the switcher on `query`, in place of the palette.
 pub fn App.open_switcher(mut a: App, query: str) needs { Ground } {
     a.palette = .Closed
+    a.comment = .Closed
     a.send_switcher(.Open { query: query.clone() })
 }
 
@@ -30,6 +31,7 @@ fn App.search(a: App, q: str) -> Vec<notes.Summary> needs { std.sys.Fs } {
 /// ⌘K and `platelet palette`: the palette on `query`, in place of the switcher.
 pub fn App.open_palette(mut a: App, query: str) needs { Ground } {
     a.switcher = .Closed
+    a.comment = .Closed
     a.send_palette(.Open { items: palette.actions(a.showing()), query: query.clone() })
 }
 
@@ -42,6 +44,10 @@ priv fn App.showing(a: App) -> palette.Showing {
     }
     .{
         note: a.editor.is_open()
+        comment: match a.to_comment() {
+            .None => .None
+            .Some(c) => .Some(if c.id > 0 { .Change } else { .New })
+        }
         file: if a.editor.doc() is .Some(d) { notes.is_file_id(d.id) } else { false }
         on_line
         folder: if a.paths.notes_from_env { .Fixed } else if a.prefs.notes_folder.is_some() { .Chosen } else { .Default }
@@ -87,6 +93,7 @@ priv fn App.run(mut a: App, action: palette.Action) needs { Ground } {
         .Find => a.open_switcher("")
         .Rename => if a.editor.doc() is .Some(d) { a.send_palette(.Rename { id: d.id, title: d.title }) }
         .FindInNote => a.send(.Run { command: .Find })
+        .Comment => a.open_comment()
         .Undo => a.send(.Run { command: .Undo })
         .Redo => a.send(.Run { command: .Redo })
         .Copy => vim.Clipboard.write(a.editor.vim.engine.text)
@@ -147,6 +154,7 @@ pub fn App.ask_delete(mut a: App) needs { Ground } {
         return
     }
     a.palette = .Closed
+    a.comment = .Closed
     let .Some(d) = a.editor.doc() else { return }
     // A Markdown file from outside the notes folder isn't Platelet's to delete.
     if !notes.is_file_id(d.id) { a.send_confirm(.Ask { id: d.id, title: d.title }) }

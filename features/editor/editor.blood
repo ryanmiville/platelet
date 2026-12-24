@@ -35,6 +35,8 @@ pub struct Editor {
     /// Agents' changes on their way in, in the text's order, and the agent that is here.
     landed: Vec<Landed> = []
     pub guest: Guest = .Away
+    /// The person's comments for agents on this note.
+    marks: Vec<Mark> = []
     /// Where a press that may become a selection began.
     pub drag: Option<u64> = .None
     /// When the last key came, for mappings (`timeoutlen`).
@@ -49,6 +51,10 @@ pub enum Event {
     Outside { splices: Vec<notes.merge.Splice>, by: Option<str>, now: u64 }
     /// The agent `by` read the open note.
     Read { by: str, now: u64 }
+    /// The comments on the open note are these now.
+    Commented { comments: Vec<notes.Comment> }
+    /// What was selected has been dealt with: nothing is.
+    Unselect
     /// There is no note to show.
     Clear
     /// Keys, as typed at `now` (nanoseconds) or sent by `platelet keys`.
@@ -193,7 +199,9 @@ pub fn step(mut e: Editor, move ev: Event) -> Vec<Effect> needs { page.Type, vim
         .Frame { now } => {
             e.flash.step(e.vim.engine.yanked, now)
             e.come_in(now)
+            e.breathe(now)
         }
+        .Commented { comments } => e.set_marks(comments)
         .Wheel { dy } => {
             e.sheet.scroll = e.sheet.clamped(e.sheet.scroll + dy)
             e.sheet.settle()
@@ -246,6 +254,11 @@ priv fn Editor.edit(mut e: Editor, move ev: Event) -> Vec<Effect> needs { page.T
                 e.sheet.seen = e.vim.engine.cursor
             } else { e.follow_cursor() }
             fx = e.saved(.None)
+        }
+        .Unselect => {
+            let v = e.vim.engine
+            if v.mode.is_visual() { let _ = e.vim.feed_builtin(.Esc) } else if v.mode.is_typing() { e.vim.set_cursor(v.cursor) }
+            e.lay()
         }
         .Read { by, now } => e.guest.read(by, now)
         .Outside { splices, by, now } => {
@@ -313,6 +326,7 @@ priv fn Editor.edit(mut e: Editor, move ev: Event) -> Vec<Effect> needs { page.T
 priv fn Editor.alone(mut e: Editor) {
     e.landed = []
     e.guest = .Away
+    e.marks = []
     e.sheet.rest = .None
     e.sheet.slack = 0.0
 }

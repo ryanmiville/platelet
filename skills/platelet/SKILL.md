@@ -1,6 +1,6 @@
 ---
 name: platelet
-description: Use when the user mentions Platelet or their notes in it, or wants to find, read, write, edit or tick off tasks in a note, work on a Markdown file together, or control the Platelet app and its settings. Covers the `platelet` command line.
+description: Use when the user mentions Platelet or their notes in it, or wants to find, read, write, edit or tick off tasks in a note, act on comments they left there, work on a Markdown file together, or control the Platelet app and its settings. Covers the `platelet` command line.
 ---
 
 # Platelet
@@ -82,6 +82,21 @@ platelet watch --note Groceries --timeout 120    # wait for the next change, the
 ```
 
 Check `changes` before you edit a note again: your next edit resets it. `watch` exits 1 when time runs out. Pass `--since <version>` so that you don't miss a change made before it started.
+
+## Comments the user leaves for you
+
+The user can select text in a note and leave a comment on it: a short request such as "make this shorter". It isn't part of the note's text.
+
+```sh
+platelet --as Claude comments                    # those waiting: number, request, text, note, line
+platelet --as Claude comments --wait 300         # wait for one if there is none
+platelet --as Claude resolve 3                   # done, or nothing to change
+```
+
+- When asked to act on comments, do what each one says and no more.
+- An edit to the commented text takes the comment away. Use `resolve` when you made the change somewhere else, or when none was needed.
+- To keep taking comments, loop on `comments --wait` after you finish each one. It exits 1 when time runs out. If you have Platelet's MCP server and your client supports MCP events, subscribe to `comment.added` instead.
+- Don't leave comments yourself. `platelet comment` is the user's.
 
 ## Files outside the notes folder
 

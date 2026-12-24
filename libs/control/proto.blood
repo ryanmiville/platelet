@@ -6,7 +6,7 @@ namespace control
 
 /// Bumped on any breaking change to [[Command]] or [[Reply]]. An app and a CLI that disagree
 /// answer [[ErrorCode.Outdated]] instead of guessing.
-pub const VERSION: u64 = 5
+pub const VERSION: u64 = 6
 /// The program's own name.
 pub const PROGRAM: str = "platelet"
 
@@ -65,6 +65,14 @@ pub enum Command {
     /// Whether the note has changed since `version`: [[Reply.Note]] if it has (or with no version),
     /// else [[Reply.Unchanged]]. `watch` and MCP's `watch_note` ask until it has.
     Watch { note: Option<str>, version: Option<str> }
+    /// Leaves a comment for an agent on the words `on`, which must appear once in the note unless
+    /// `at` says where they are (as the window does).
+    Comment { note: Option<str>, on: str, at: Option<u64>, text: str }
+    /// The comments waiting for an agent, on one note or on all of them; with `after`, only those
+    /// newer than that one. An agent that asks has read them, and the window shows it.
+    Comments { note: Option<str>, after: Option<u64> }
+    /// Takes a comment away: dealt with, or withdrawn.
+    Resolve { id: u64 }
     /// How to connect an agent (its MCP server's setup).
     Agent
     /// The MCP server for agents, on stdin and stdout. Run by the CLI, never sent.
@@ -124,6 +132,21 @@ pub struct NoteChanges {
     pub diff: str
 }
 
+/// A comment as agents get it: what the person asks, on which words.
+@derive(Eq, std.Json)
+pub struct Remark {
+    pub id: u64
+    pub note: str
+    pub title: str
+    /// The line its words start on, from 1.
+    pub line: u64
+    pub on: str
+    pub text: str
+    /// When it was left, and the agent that has read it.
+    pub at_ms: u64
+    pub taken: Option<str>
+}
+
 /// One mapping, in Vim's notation (`gl` to `$`).
 @derive(Eq, std.Json)
 pub struct Mapping { pub keys: str, pub does: str, pub modes: str }
@@ -179,6 +202,7 @@ pub enum Reply {
     /// [[Command.Watch]]: not changed since that version.
     Unchanged { id: str, version: str }
     Changes { changes: Vec<NoteChanges> }
+    Comments { comments: Vec<Remark> }
     Tasks { id: str, tasks: Vec<notes.edit.Task> }
     Config {
         hotkey: str

@@ -7,7 +7,7 @@ pub struct Parsed {
     pub json: bool = false
     /// `--as <name>`: the agent sending it.
     pub by: Option<str> = .None
-    /// `watch --timeout`: how long to wait, in milliseconds.
+    /// `watch --timeout` and `comments --wait`: how long to wait, in milliseconds.
     pub wait_ms: u64 = 60_000
 }
 
@@ -131,12 +131,21 @@ pub fn parse(args: [str]) -> Option<Parsed> needs { std.sys.Stdio, std.sys.Env, 
         "watch" => {
             let note = w.flag("--note")?
             let version = w.flag("--since")?
-            if w.flag("--timeout")? is .Some(t) {
-                let s = std.num.parse_f64(t.trim()) ?? fail Usage { why: "“$t” isn't a number of seconds" }
-                wait_ms = (std.f64.max(s, 0.0) * 1000.0).to_u64()
-            }
+            if w.flag("--timeout")? is .Some(t) { wait_ms = millis(t)? }
             .Watch { note: if note.is_some() { note } else { w.rest() }, version }
         }
+        "comment" => {
+            let note = w.flag("--note")?
+            let on = w.flag("--on")? ?? fail Usage { why: "a comment on what? `--on <text in the note>`" }
+            .Comment { note, on: unescape(on), at: .None, text: w.need("what should the agent do?")? }
+        }
+        "comments" => {
+            let after: Option<u64> = .None
+            if w.flag("--after")? is .Some(n) { after = .Some(comment_id(n)?) }
+            wait_ms = if w.flag("--wait")? is .Some(t) { millis(t)? } else { 0 }
+            .Comments { note: w.rest(), after }
+        }
+        "resolve" => .Resolve { id: comment_id(w.need("which comment? give its number (`$PROGRAM comments` lists them)")?)? }
         "agent" | "agents" => .Agent
         "mcp" => .Mcp
         "append" => {
@@ -184,6 +193,13 @@ pub fn parse(args: [str]) -> Option<Parsed> needs { std.sys.Stdio, std.sys.Env, 
     .Some(Parsed { command: named_by_path(command), json, by, wait_ms })
 }
 
+priv fn millis(seconds: str) -> u64 fails { Usage } {
+    let s = std.num.parse_f64(seconds.trim()) ?? fail Usage { why: "“$seconds” isn't a number of seconds" }
+    (std.f64.max(s, 0.0) * 1000.0).to_u64()
+}
+
+priv fn comment_id(n: str) -> u64 fails { Usage } { std.text.parse_u64(n.trim()) ?? fail Usage { why: "“$n” isn't a comment's number" } }
+
 /// A note named by a Markdown file's path gets that file's one id: its real, absolute path. So
 /// `./a.md`, `../x/a.md` and a path through a symlinked folder all name the same.
 priv fn named_by_path(c: Command) -> Command needs { std.sys.Env, std.sys.Fs } {
@@ -193,6 +209,8 @@ priv fn named_by_path(c: Command) -> Command needs { std.sys.Env, std.sys.Fs } {
         .Edit { note, old, new } => .Edit { note: real(note), old: old.clone(), new: new.clone() }
         .Changes { note } => .Changes { note: real(note) }
         .Watch { note, version } => .Watch { note: real(note), version: version.clone() }
+        .Comment { note, on, at, text } => .Comment { note: real(note), on: on.clone(), at, text: text.clone() }
+        .Comments { note, after } => .Comments { note: real(note), after }
         .Append { note, text } => .Append { note: real(note), text: text.clone() }
         .Attach { note, path } => .Attach { note: real(note), path: path.clone() }
         .Rename { note, title } => .Rename { note: real(note), title: title.clone() }

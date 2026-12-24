@@ -10,6 +10,7 @@ Package {
         Dep { name: "ui.desktop", allow_ffi: true }
         Dep { name: "ui.tokens" }
         Dep { name: "control", allow_ffi: true }
+        Dep { name: "comment", allow_ffi: true }
         Dep { name: "confirm", allow_ffi: true }
         Dep { name: "editor", allow_ffi: true }
         Dep { name: "look", allow_ffi: true }

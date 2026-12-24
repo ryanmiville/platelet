@@ -12,6 +12,8 @@ pub enum Action {
     Rename
     /// Vim's `/`, or ⌘F: search the open note.
     FindInNote
+    /// Leave a comment for an agent on what is selected or the cursor's line, or change the one there.
+    Comment
     /// Copy the open note's Markdown.
     Copy
     /// Pick image files to add under the cursor, as pasting them does.
@@ -52,6 +54,7 @@ pub fn Action.id(a: Action) -> str {
         .Find => "find"
         .Rename => "rename"
         .FindInNote => "find-in-note"
+        .Comment => "comment"
         .Copy => "copy"
         .Attach => "add-image"
         .Undo => "undo"
@@ -79,6 +82,10 @@ pub fn Action.id(a: Action) -> str {
 @derive(Copy, Eq, Show)
 pub enum OnLine { Check, Uncheck, OpenLink }
 
+/// The comment ⌘/ would open.
+@derive(Copy, Eq, Show)
+pub enum Remark { New, Change }
+
 /// Where the notes folder comes from: what can be done about it.
 @derive(Copy, Eq, Show)
 pub enum Folder {
@@ -95,6 +102,8 @@ pub struct Showing {
     pub note: bool
     pub file: bool
     pub on_line: Option<OnLine>
+    /// `None` on a blank line, where there is nothing to comment on.
+    pub comment: Option<Remark>
     pub folder: Folder
     pub prefs: notes.Prefs
 }
@@ -143,6 +152,7 @@ pub fn actions(now: Showing) -> Vec<Item> {
     if now.note {
         if !now.file { out.push(.{ action: .Rename, section: section.clone(), title: "Rename Note…", icon: .Pencil, words: "title name" }) }
         out.push(.{ action: .FindInNote, section: section.clone(), title: "Find in Note", icon: .FindText, keys: now.vim_key("/"), words: "search text" })
+        if now.comment is .Some(c) { out.push(.{ action: .Comment, section: section.clone(), title: if c is .New { "Comment for Agent…" } else { "Change Comment…" }, icon: .Bot, words: "ai ask claude opencode annotate mcp" }) }
         out.push(.{ action: .Copy, section: section.clone(), title: "Copy Note as Markdown", icon: .Copy, words: "clipboard export share" })
         out.push(.{ action: .Attach, section: section.clone(), title: "Add Image…", icon: .Image, words: "attach insert picture photo screenshot file" })
         out.push(.{ action: .Undo, section: section.clone(), title: "Undo", icon: .Undo, keys: now.vim_key("u"), words: "revert back" })

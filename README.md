@@ -51,6 +51,9 @@ your note, tidy a list or pick up your open tasks, and carry on writing in that 
   stays beside its lines.
 - **You're in charge.** Each of its edits is one step to undo with `u`. It can't move your cursor,
   switch the note you're looking at or show the window.
+- **Point at what you want changed.** Select some text, press `⌘/` and say what to do with it: "make this
+  shorter". The words are underlined until the agent has done it, and nothing is added to your Markdown
+  ([how](#comments)).
 - **It can follow you, too.** It can ask what you've written since its last edit, or wait for your next
   change.
 - **Any Markdown file:** `platelet ~/code/app/PLAN.md` opens a file where it is, and you can work on it
@@ -64,6 +67,23 @@ claude mcp add platelet -- platelet mcp
 
 For OpenCode, Claude Desktop, Cursor and others, `platelet agent` prints the setup (or pick **Copy Agent
 Setup** in `⌘K`). It works with the window closed too.
+
+### Comments
+
+Once a session, tell your agent:
+
+> Subscribe to my Platelet comments and do what each one asks.
+
+Then `⌘/` on a selection, or on the line you're on, leaves it a comment. The underline is dashed while the
+comment waits and solid once the agent has read it, and it goes when the agent edits those words. `⌘/` on
+the underlined words changes the comment, and emptying it takes it back.
+
+Comments arrive as [MCP events](https://modelcontextprotocol.io/extensions/events/overview), which few
+clients have yet: OpenCode 2.4 or later, and Claude Code as an experiment, started with
+`CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1 claude`. With any other, leave your comments and ask it to do what they
+say.
+
+### From a shell
 
 An agent with a shell can use the `platelet` command instead, which also opens notes and changes
 settings when you ask. [The Platelet skill](skills/platelet/SKILL.md) teaches it how:
@@ -83,6 +103,7 @@ npx skills add ryanmiville/platelet --skill platelet --global
 | `⌘K` | Command palette: every action (rename, copy, add an image, themes, settings, quit…), by fuzzy search, with its shortcut (↑↓ or `⌃P` `⌃N`, ↵). `⇥` sets the picked action's shortcut |
 | `⌘P` | Find a note (↑↓ or `⌃P` `⌃N`, ↵) |
 | `⌘N` | New note |
+| `⌘/` | Leave a comment for your agent on the selection, or the line ([how](#comments)) |
 | `⌃X` | Delete the open note, or the one picked in `⌘P` (asks first; it goes to the notes folder's `.trash/`). `⇧Ctrl⌫` off macOS. It wins over Vim's `⌃X`; `"g-" = "<C-x>"` in [your Vim keys](libs/blood-vim#your-own-keys) gives that another key |
 | `⌘,` | Settings |
 | `⌘W` | Hide the window |

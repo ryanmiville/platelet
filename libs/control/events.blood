@@ -1,0 +1,114 @@
+/// Comments pushed to agents as they are left: MCP's events extension
+/// (https://modelcontextprotocol.io/extensions/events/overview), which wakes an agent that
+/// is doing nothing. There is one event, `comment.added`. A client opens a stream for it
+/// (`events/stream`) and gets a notification for each comment until it cancels the request.
+///
+/// A stream's cursor is the last comment's id it has seen, as text. Opened with none it starts from now;
+/// with "0", from the oldest comment still waiting. A stream looks at the comments' file four times
+/// a second, and asks for the comments only when that changed.
+namespace control
+
+const COMMENT_ADDED: str = "comment.added"
+const EVENTS: str = "io.modelcontextprotocol/events"
+
+/// How long a stream is silent before it says it is still there: as asked, within reason.
+priv const BEAT_MS: u64 = 30_000
+priv const BEATS: (u64, u64) = (1_000, 300_000)
+
+/// An open `events/stream` request.
+struct Stream {
+    /// The request's id, as JSON: every notification names it.
+    id: str
+    /// Only comments on this note.
+    note: Option<str>
+    /// The last comment seen.
+    cursor: u64
+    beat_ms: u64
+    /// When it last said anything, and the comments' file as it was then ([[notes.comments_stamp]]).
+    said: u64
+    seen: Option<i64> = .None
+}
+
+/// What `events/list` answers.
+fn event_kinds() -> str {
+    let text = object([("type", json("string"))])
+    let number = object([("type", json("integer"))])
+    let args = object([("type", json("object")), ("properties", "{$NOTE_ARG}")])
+    let payload = object([
+        ("type", json("object"))
+        ("properties", "{\"id\":$number,\"note\":$text,\"title\":$text,\"line\":$number,\"on\":$text,\"comment\":$text}")
+        ("required", list([json("id"), json("note"), json("on"), json("comment")]))
+    ])
+    let about = "The user left a comment on a note for you: a short request (`comment`) about some of its text (`on`, on line `line` of `note`). Do what it asks with edit_note, whose edit to that text takes the comment away; otherwise call resolve_comment when it is done. Leave out the `note` argument for comments on every note. Comments left before are in list_comments."
+    object([("events", list([object([
+        ("name", json(COMMENT_ADDED))
+        ("description", json(about))
+        ("delivery", list([json("push")]))
+        ("inputSchema", args)
+        ("payloadSchema", payload)
+    ])]))])
+}
+
+/// `events/stream`: the request stays open, so there is no answer unless it is refused.
+fn Session.open_stream(mut s: Session, id: str, params: std.json.Value) -> Outcome needs { std.sys.Host, std.Log } {
+    let name = arg(params, "name") ?? ""
+    if name != COMMENT_ADDED { return .Fault { code: -32023, why: "no event “$name”", data: .Some(object([("kind", json("event"))])) } }
+    let note = arg(child(params, "arguments"), "note")
+    if note.is_some() {
+        let found = dispatch(.Comments { note: note.clone(), after: .Some(std.u64.MAX) }, .None, s.paths)
+        if found.is_error() { return .Fault { code: -32602, why: text_of(found) } }
+    }
+    let cursor: u64 = 0
+    if arg(params, "cursor") is .Some(c) {
+        let .Some(n) = (try std.text.parse_u64(c)).ok() else { return .Fault { code: -32602, why: "“$c” isn't a cursor from this server" } }
+        cursor = n
+    } else { cursor = notes.Comments.load(s.paths.data).last }
+    let beat = child(params, "heartbeatMs").as_u64() ?? BEAT_MS
+    let stream = Stream { id: id.clone(), note, cursor, beat_ms: std.num.clamp(beat, BEATS.0, BEATS.1), said: std.sys.Clock.now() }
+    s.out.push(stream.notice("active", [("cursor", json("$cursor")), ("truncated", "false"), ("heartbeatMs", "${stream.beat_ms}")]))
+    s.streams.push(stream)
+    .Silence
+}
+
+/// `notifications/cancelled`: the request `id` is over.
+fn Session.close_stream(mut s: Session, id: str) {
+    let left: Vec<Stream> = []
+    for t in move std.mem.replace(mut s.streams, []) { if t.id != id { left.push(move t) } }
+    s.streams = left
+}
+
+priv fn Stream.notice(t: Stream, kind: str, fields: [(str, str)]) -> str {
+    let all: Vec<(str, str)> = []
+    for f in fields { all.push(f.clone()) }
+    all.push(("_meta", object([("io.modelcontextprotocol/subscriptionId", t.id.clone())])))
+    object([("jsonrpc", json("2.0")), ("method", json("notifications/events/$kind")), ("params", object(all))])
+}
+
+/// Puts out what the streams have to say: the comments left since, and that they are still there.
+fn Session.stream(mut s: Session) needs { std.sys.Host, std.Log } {
+    let now = std.sys.Clock.now()
+    for i in 0..s.streams.len() {
+        let t = s.streams[i].clone()
+        let stamp = notes.comments_stamp(s.paths.data)
+        if t.seen != .Some(stamp) && dispatch(.Comments { note: t.note.clone(), after: .Some(t.cursor) }, s.by, s.paths) is .Comments { comments } {
+            t.seen = .Some(stamp)
+            for c in comments {
+                t.cursor = c.id
+                t.said = now
+                let at = std.time.format_rfc3339(std.time.Timestamp { ns: c.at_ms.to_i64() * 1_000_000 })
+                s.out.push(t.notice("event", [
+                    ("eventId", json("comment-${c.id}"))
+                    ("name", json(COMMENT_ADDED))
+                    ("timestamp", json(at))
+                    ("data", object([("id", "${c.id}"), ("note", json(c.note)), ("title", json(c.title)), ("line", "${c.line}"), ("on", json(c.on)), ("comment", json(c.text))]))
+                    ("cursor", json("${c.id}"))
+                ]))
+            }
+        }
+        if now - std.num.min(t.said, now) >= t.beat_ms * 1_000_000 {
+            t.said = now
+            s.out.push(t.notice("heartbeat", [("cursor", json("${t.cursor}"))]))
+        }
+        s.streams[i] = t
+    }
+}

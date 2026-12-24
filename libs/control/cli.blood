@@ -63,6 +63,7 @@ pub fn run(args: [str], version: str) -> u8 needs { std.sys.Host, std.Log } {
     let reply = match p.command {
         .Mcp => return serve(paths, p.by, version)
         .Watch { note, version } => watch(note, version, p.wait_ms, p.by, paths)
+        .Comments { note, after } => wait_for_comments(note, after, p.wait_ms, p.by, paths)
         c => dispatch(c, p.by, paths)
     }
     if p.json {
@@ -91,6 +92,20 @@ pub fn watch(note: Option<str>, since: Option<str>, wait_ms: u64, by: Option<str
     }
 }
 
+/// The comments waiting for an agent; when there are none, the first to come within `wait_ms`.
+pub fn wait_for_comments(note: Option<str>, after: Option<u64>, wait_ms: u64, by: Option<str>, paths: notes.Paths) -> Reply needs { std.sys.Host, std.Log } {
+    let deadline = std.sys.Clock.now() + wait_ms * 1_000_000
+    loop {
+        let seen = notes.comments_stamp(paths.data)
+        let reply = dispatch(.Comments { note: note.clone(), after }, by, paths)
+        if wait_ms == 0 || !(reply is .Comments { comments } && comments.is_empty()) { return reply }
+        while notes.comments_stamp(paths.data) == seen {
+            if std.sys.Clock.now() >= deadline { return .Error { code: .Timeout, message: "no comments yet" } }
+            std.sys.Clock.sleep(std.time.millis(250))
+        }
+    }
+}
+
 /// Sends `c` to the app, or answers it here when the app is closed and it can be.
 pub fn dispatch(c: Command, by: Option<str>, paths: notes.Paths) -> Reply needs { std.sys.Host, std.Log } {
     if c is .Open { note } && notes.is_file_id(note) {
@@ -113,8 +128,12 @@ priv fn local(c: Command, by: Option<str>, paths: notes.Paths) -> Reply needs { 
     let prefs = notes.Prefs.load(paths.data)
     let before = prefs.clone()
     let store = notes.Store.open(paths.with_folder(prefs.notes_folder).notes)
-    let cx = Ctx { store, journal: notes.Journal.open(paths.data), prefs, by: by.clone() }
+    let comments = notes.Comments.load(paths.data)
+    let cx = Ctx { store, journal: notes.Journal.open(paths.data), comments: comments.clone(), prefs, by: by.clone() }
     let reply = answer(mut cx, c) ?? .Error { code: .NotRunning, message: "Platelet isn't running" }
+    if cx.comments != comments {
+        try { cx.comments.save(paths.data)? } catch { e => std.Log.warn(e.message()) }
+    }
     if cx.prefs != before {
         try { cx.prefs.save(paths.data)? } catch { e => std.Log.warn(e.message()) }
     }
@@ -177,6 +196,13 @@ priv fn print(r: Reply) -> u8 needs { std.sys.Stdio } {
         .Changes { changes } => {
             if changes.is_empty() { lines.push("nothing written since the agents' last edits") }
             for c in changes { if c.diff.is_empty() { lines.push("${c.id}: nothing written since ${c.agent}'s last edit") } else { lines.push(c.diff.trim_end().clone()) } }
+        }
+        .Comments { comments } => {
+            if comments.is_empty() { lines.push("no comments") }
+            for c in comments {
+                lines.push("${c.id}. ${c.text}")
+                lines.push("   on “${c.on}” [${c.note}, line ${c.line}]${if c.taken is .Some(by) { ", read by $by" } else { "" }}")
+            }
         }
         .Tasks { tasks, .. } => for i in 0..tasks.len() { lines.push("${i + 1}. [${if tasks[i].done { "x" } else { " " }}] ${tasks[i].text}") }
         .Config { hotkey, hotkey_refused, shortcuts, theme, accent, text_size, counts, vim, notes_folder, notes_folder_default } => {

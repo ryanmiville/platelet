@@ -74,8 +74,8 @@ fn Brush.write<Msg>(b: Brush, mut v: ui.View<Msg>, text: str, x: f32, y: f32, w:
 
 /// The note, in the box open now, which is `sheet.w` by `sheet.h` and clips. The cursor shows while
 /// the note has the keyboard, and at it, `half`, what an input method is putting together. `px` is
-/// how many points a pixel of the display is.
-pub fn Editor.paint<Msg>(e: Editor, p: look.Palette, caret: look.Caret, half: str, px: f32, mut v: ui.View<Msg>) needs { page.Type } {
+/// how many points a pixel of the display is. `draft` is what a comment is being written on.
+pub fn Editor.paint<Msg>(e: Editor, p: look.Palette, caret: look.Caret, half: str, draft: Option<vim.text.Range>, px: f32, mut v: ui.View<Msg>) needs { page.Type } {
     let s = e.sheet
     if !e.is_open() {
         v.col("none", ui.Box { w: .Fill, h: .Fill, justify: .Center }) { mut v =>
@@ -102,6 +102,7 @@ pub fn Editor.paint<Msg>(e: Editor, p: look.Palette, caret: look.Caret, half: st
     let text = e.vim.engine.text
     let focused = caret.is_here()
     for l in e.landed { b.tinted(mut v, e, l) }
+    for i in first..last { e.marked(b, i, draft, mut v) }
     for i in first..last { e.behind(b.at(e.coming(s.page.rows[i]).light()), i, focused, mut v) }
     for l in e.landed { b.going(mut v, l) }
     for i in first..last {
@@ -114,6 +115,7 @@ pub fn Editor.paint<Msg>(e: Editor, p: look.Palette, caret: look.Caret, half: st
             .Block { ix } => s.shapes(b, ix, row.y, text, e.coming(row), mut v)
         }
     }
+    for i in first..last { e.underlined(b, i, mut v) }
     // Text selected while typing has no caret, as on a Mac.
     if focused && e.vim.engine.mode.is_typing() && e.vim.engine.selection().is_empty() {
         let at = e.caret()
