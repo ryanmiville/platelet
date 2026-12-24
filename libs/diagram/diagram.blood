@@ -40,12 +40,27 @@ pub enum Ink {
     Block { n: u64 }
     BlockEdge { n: u64 }
     OnBlock { n: u64 }
-    /// A colour the diagram's author gave, `0xrrggbbaa`, as it is.
-    Given { rgba: u32 }
-    /// The same made to suit the palette: as a node's faint fill, and as a line or a border.
-    Tint { rgba: u32 }
-    Stroke { rgba: u32 }
+    /// A colour the diagram's author gave, as it is.
+    Given { colour: Colour }
+    /// The same made to suit the palette: as a node's faint fill, as a line or a border, and as a
+    /// band behind other marks.
+    Tint { colour: Colour }
+    Stroke { colour: Colour }
+    Band { colour: Colour }
 }
+
+/// A colour as an author gives it.
+@derive(Copy, Eq, Show)
+pub enum Colour {
+    /// By name (`blue`): the theme says which blue.
+    Named { hue: Hue }
+    /// `0xrrggbbaa`.
+    Exact { rgba: u32 }
+}
+
+/// The colours every theme has its own of.
+@derive(Copy, Eq, Show)
+pub enum Hue { Red, Orange, Yellow, Green, Teal, Blue, Purple, Pink }
 
 @derive(Copy, Eq, Show)
 pub struct Pt { pub x: f32 = 0.0, pub y: f32 = 0.0 }

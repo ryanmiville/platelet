@@ -42,6 +42,8 @@ pub struct Palette {
     pub window_dot: ui.Color
     pub close: ui.Color
     pub close_ink: ui.Color
+    /// The colours diagrams ask for by name ([[Palette.hue]]).
+    pub hues: Hues
     /// Code's colours, by what a token is.
     pub code: Code
 }
@@ -50,6 +52,19 @@ pub struct Palette {
 /// under each ([[over]]).
 @derive(Copy)
 struct Washes { border: ui.Color, separator: ui.Color, selection: ui.Color, control: ui.Color, focus: ui.Color, window_dot: ui.Color }
+
+/// A theme's own red, blue and the rest: as clear as a line on the page, and readable as words there.
+@derive(Copy)
+pub struct Hues {
+    pub red: ui.Color
+    pub orange: ui.Color
+    pub yellow: ui.Color
+    pub green: ui.Color
+    pub teal: ui.Color
+    pub blue: ui.Color
+    pub purple: ui.Color
+    pub pink: ui.Color
+}
 
 @derive(Copy)
 pub struct Code {
@@ -136,6 +151,57 @@ pub enum Accent {
 
 priv fn Accent.rgb(a: Accent) -> u32 { match a { .Garnet => 0xc2464a, .Iris => 0x5e6ad2 } }
 
+/// Warm beside garnet, whose red is garnet's; cool beside iris, whose purple is iris's.
+priv fn Accent.hues_at_night(a: Accent) -> Hues {
+    match a {
+        .Garnet => .{
+            red: hex(0xdb6465, 0xff)
+            orange: hex(0xe48b53, 0xff)
+            yellow: hex(0xe4b756, 0xff)
+            green: hex(0x77b06a, 0xff)
+            teal: hex(0x59b7af, 0xff)
+            blue: hex(0x579adc, 0xff)
+            purple: hex(0xa481d7, 0xff)
+            pink: hex(0xe27aab, 0xff)
+        }
+        .Iris => .{
+            red: hex(0xd86574, 0xff)
+            orange: hex(0xe28b62, 0xff)
+            yellow: hex(0xd7bc5c, 0xff)
+            green: hex(0x58b47f, 0xff)
+            teal: hex(0x50b6c0, 0xff)
+            blue: hex(0x489ce0, 0xff)
+            purple: hex(0x8886f1, 0xff)
+            pink: hex(0xd97dc0, 0xff)
+        }
+    }
+}
+
+priv fn Accent.hues_by_day(a: Accent) -> Hues {
+    match a {
+        .Garnet => .{
+            red: hex(0xb94548, 0xff)
+            orange: hex(0xbb672c, 0xff)
+            yellow: hex(0xa97e0a, 0xff)
+            green: hex(0x4a823e, 0xff)
+            teal: hex(0x18827b, 0xff)
+            blue: hex(0x2f72b1, 0xff)
+            purple: hex(0x7d5aad, 0xff)
+            pink: hex(0xb65283, 0xff)
+        }
+        .Iris => .{
+            red: hex(0xb64657, 0xff)
+            orange: hex(0xba673e, 0xff)
+            yellow: hex(0x9e8419, 0xff)
+            green: hex(0x228653, 0xff)
+            teal: hex(0x04818a, 0xff)
+            blue: hex(0x1774b5, 0xff)
+            purple: hex(0x635ec5, 0xff)
+            pink: hex(0xad5697, 0xff)
+        }
+    }
+}
+
 /// `0xrrggbb` at `alpha` of 255.
 priv fn hex(rgb: u32, alpha: u32) -> ui.Color { ui.Color.from_rgb(rgb, alpha.to_f32() / 255.0) }
 
@@ -180,6 +246,7 @@ priv fn at_night(accent: Accent) -> Palette {
         window_dot: washes.window_dot
         close: hex(0xff5f57, 0xff)
         close_ink: hex(0x4d0000, 0xff)
+        hues: accent.hues_at_night()
         code: Code {
             comment: hex(0x9c9fa4, 0xff)
             keyword: hex(0xcbacf0, 0xff)
@@ -230,6 +297,7 @@ priv fn by_day(accent: Accent) -> Palette {
         window_dot: washes.window_dot
         close: hex(0xff5f57, 0xff)
         close_ink: hex(0x4d0000, 0xff)
+        hues: accent.hues_by_day()
         code: Code {
             comment: hex(0x6c6e71, 0xff)
             keyword: hex(0x7955a0, 0xff)

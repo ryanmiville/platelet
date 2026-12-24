@@ -11,7 +11,7 @@ struct Frame {
     label: diagram.Words = .{}
     /// Of a `rect`; it has no name.
     band: bool = false
-    colour: Option<u32> = .None
+    colour: Option<diagram.Colour> = .None
     top: f32
     dividers: Vec<(f32, diagram.Words)> = []
     lo: f32 = std.f32.MAX
@@ -146,9 +146,6 @@ priv fn spread(story: Story, sizes: [diagram.Size], texts: [diagram.Words]) -> V
     x
 }
 
-/// An author's colour over a whole stretch of the drawing: half as strong as in a node.
-priv fn wash(rgba: u32) -> diagram.Ink { .Tint { rgba: rgba & 0xffffff00 | 0x8c } }
-
 /// The columns of the `box`es, behind everything, down to `foot`.
 priv fn columns(story: Story, stage: Stage, titles: [diagram.Words], foot: f32) -> diagram.Canvas {
     let c = diagram.Canvas.new(stage.set)
@@ -162,7 +159,7 @@ priv fn columns(story: Story, stage: Stage, titles: [diagram.Words], foot: f32) 
         if x0 > x1 { continue }
         let mid = (x0 + x1) / 2.0
         let w = std.f32.max(x1 - x0, titles[i].w + 20.0)
-        let fill: diagram.Ink = if story.columns[i].colour is .Some(rgba) { wash(rgba) } else { .Cluster }
+        let fill: diagram.Ink = if story.columns[i].colour is .Some(colour) { .Band { colour } } else { .Cluster }
         c.card(mid - w / 2.0, 0.0, w, foot, 6.0, .Some(fill), .Some(diagram.pen(.Frame, 1.0)))
         c.words_at(titles[i], mid, 7.0 + titles[i].h / 2.0, diagram.small_bold(stage.set.size), .Muted)
     }
@@ -339,7 +336,7 @@ priv fn Stage.close_frame(mut s: Stage) {
     let foot = s.y - 4.0
     let edge = diagram.pen(.Border, 1.0)
     if f.band {
-        if f.colour is .Some(rgba) { s.frames.card(x0, f.top - 2.0, x1 - x0, foot - f.top + 2.0, 4.0, .Some(wash(rgba)), .None) }
+        if f.colour is .Some(colour) { s.frames.card(x0, f.top - 2.0, x1 - x0, foot - f.top + 2.0, 4.0, .Some(.Band { colour }), .None) }
     } else {
         s.frames.card(x0, f.top, x1 - x0, foot - f.top, 0.0, .None, .Some(edge))
         let low = f.top + std.f32.max(f.kind.h, f.label.h) + 6.0

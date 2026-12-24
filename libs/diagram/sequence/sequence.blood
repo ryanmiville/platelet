@@ -15,7 +15,7 @@ struct Person {
 }
 
 /// A `box`: a column behind the participants declared inside it.
-struct Column { title: str, colour: Option<u32> }
+struct Column { title: str, colour: Option<diagram.Colour> }
 
 @derive(Copy, Eq, Show)
 enum Tip { None, Filled, Open, Cross }
@@ -50,7 +50,7 @@ enum Event {
     /// A frame (`loop`, `alt`…).
     Frame { kind: str, label: str }
     /// A `rect`, a band of colour.
-    Band { colour: Option<u32> }
+    Band { colour: Option<diagram.Colour> }
     /// `else`, `and`, `option`.
     Else(str)
     End

@@ -38,7 +38,7 @@ test "a link to a subgraph goes to its border" {
     let f = flow_of("flowchart TD\nApp[Viewer] --> core\nsubgraph core [The Core]\n  El[El tree] --> Store@{ shape: cyl, label: \"AnimationStore\" }\nend\ncore --> GPU@{ shape: hex, label: \"wgpu\" }\nlinkStyle 0 stroke:#22c55e,stroke-width:2px")
     assert links(f) == "App>El El>Store Store>GPU"
     assert f.wires[0].to_border == Option.Some(0) && f.wires[2].from_border == Option.Some(0)
-    assert f.wires[0].colour == Option.Some(0x22c55eff) && f.wires[0].width == Option.Some(2.0)
+    assert f.wires[0].colour == Option.Some(diagram.Colour.Exact { rgba: 0x22c55eff }) && f.wires[0].width == Option.Some(2.0)
     assert node(f, "Store").shape == .Cylinder && node(f, "Store").label == "AnimationStore"
 }
 
@@ -77,8 +77,8 @@ test "subgraphs nest and take the nodes named in them; styles find their nodes" 
     assert f.groups[1].parent == Option.Some(0)
     assert node(f, "c1").home.is_none() && node(f, "a2").home == Option.Some(0)
     assert node(f, "x1").home == Option.Some(1) && node(f, "b2").home == Option.Some(2)
-    assert f.sheet.of("a1").fill == Option.Some(0xff0000ff) && f.sheet.of("x1").fill == Option.Some(0xff0000ff)
-    assert f.sheet.of("b1").fill == Option.Some(0x00ff00ff) && f.sheet.of("b2").fill.is_none()
+    assert f.sheet.of("a1").fill == Option.Some(diagram.Colour.Exact { rgba: 0xff0000ff }) && f.sheet.of("x1").fill == Option.Some(diagram.Colour.Exact { rgba: 0xff0000ff })
+    assert f.sheet.of("b1").fill == Option.Some(diagram.Colour.Exact { rgba: 0x00ff00ff }) && f.sheet.of("b2").fill.is_none()
 }
 
 test "brackets that don't match are a plain box with its text as written" {
@@ -123,4 +123,11 @@ test "no source stops a flowchart, and all it draws is somewhere" {
         }
         ok
     }
+}
+
+test "a colour's name is the theme's to draw, and a hex code is that colour" {
+    let f = flow_of("graph LR\n  api --> db\n  style api fill:blue\n  style db fill:LightGreen,stroke:#3b82f6")
+    assert f.sheet.of("api").fill == Option.Some(diagram.Colour.Named { hue: .Blue })
+    assert f.sheet.of("db").fill == Option.Some(diagram.Colour.Named { hue: .Green })
+    assert f.sheet.of("db").stroke == Option.Some(diagram.Colour.Exact { rgba: 0x3b82f6ff })
 }

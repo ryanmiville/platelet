@@ -100,6 +100,7 @@ fn request(c: notes.Comment, text: str, path: str) -> str {
     - When they ask a question, repeat the passage and put the answer under it.
     - When the note needs no change, because what they asked for was done elsewhere, repeat the passage as it is.
     - Write Markdown and nothing about it: no remarks, no code fence around it all. Tables and ```mermaid blocks are drawn in the note.
+    - Colour a diagram by name, as in `style api fill:blue`, never with hex codes: red, orange, yellow, green, teal, blue, purple and pink are drawn in the user's theme. Leave text colours out.
     - Nobody can answer questions now, so make a sensible choice. If you can't do it, leave the tags out and say why in one short sentence.
     """
 }

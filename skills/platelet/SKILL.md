@@ -139,3 +139,5 @@ platelet keymap                    # the user's own Vim mappings
 ## Markdown it draws
 
 Headings, emphasis, links, lists, `- [ ]` tasks, quotes, tables, fenced code with highlighting, images and Mermaid diagrams. To add an image, `platelet --as Claude attach --note Ideas sketch.png` copies it beside the notes and links it at the end.
+
+Colour a diagram by name, not with hex codes: `style api fill:blue`, or `classDef db fill:green` for several nodes. Red, orange, yellow, green, teal, blue, purple and pink are drawn in the user's theme, and follow it when it changes. Leave text colours out, since Platelet picks readable ones. Use a hex code only when the user asks for that exact colour.
