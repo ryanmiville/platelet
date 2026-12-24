@@ -65,6 +65,13 @@ claude mcp add platelet -- platelet mcp
 For OpenCode, Claude Desktop, Cursor and others, `platelet agent` prints the setup (or pick **Copy Agent
 Setup** in `⌘K`). It works with the window closed too.
 
+An agent with a shell can use the `platelet` command instead, which also opens notes and changes
+settings when you ask. [The Platelet skill](skills/platelet/SKILL.md) teaches it how:
+
+```sh
+npx skills add ryanmiville/platelet --skill platelet --global
+```
+
 ## Keys
 
 | Keys | Does |

@@ -1,4 +1,5 @@
-/// `platelet mcp`: the way agents work with Platelet. A Model Context Protocol server on stdin and
+/// `platelet mcp`: how agents without a shell work with Platelet (`skills/platelet` teaches the
+/// others the command line). A Model Context Protocol server on stdin and
 /// stdout (JSON-RPC, one message a line) whose tools are the note commands the table marks for
 /// agents: reading, searching, creating and editing notes alongside the person. Nothing that drives
 /// the window (keys, the switcher, settings, opening a note) is a tool, so an agent never takes the
@@ -33,6 +34,9 @@ pub fn setup() -> str needs { std.sys.Process } {
       "$PROGRAM": { "command": $quoted, "args": ["mcp"] }
 
     Add `--as <name>` after `mcp` to choose the name Platelet shows beside the agent's lines.
+
+    An agent with a shell can use the `$PROGRAM` command instead, or as well. This skill teaches it how:
+      npx skills add ryanmiville/platelet --skill platelet --global
     """
 }
 
