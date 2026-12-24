@@ -77,8 +77,8 @@ pub fn title_bar<Msg>(mut v: ui.View<Msg>, i: Icon, title: str, chord: [str], w:
 }
 
 /// A row to press: `icon`, a title in `ink`, and what `trailing` draws at its right (from its x and
-/// middle). The picked one is filled.
-pub fn row<Msg>(mut v: ui.View<Msg>, n: u64, i: Icon, title: str, ink: Option<ui.Color>, picked: bool, w: f32, end: Trailing, p: Palette, move press: Msg) needs { page.Type } {
+/// middle). The picked one is filled. `dot`: an agent's gold after the title, for what is unread.
+pub fn row<Msg>(mut v: ui.View<Msg>, n: u64, i: Icon, title: str, ink: Option<ui.Color>, picked: bool, w: f32, end: Trailing, p: Palette, move press: Msg, dot: bool = false) needs { page.Type } {
     let look = v.style(ui.Style { bg: if picked { .Some(p.selection) } else { .None }, hover_bg: .Some(if picked { p.selection } else { hovered(p) }), radius: ROW_RADIUS })
     let on = if picked { p.on(p.solid(p.selection)) } else { p }
     let ink = ink ?? (if picked { p.selection_text } else { p.text })
@@ -99,10 +99,15 @@ pub fn row<Msg>(mut v: ui.View<Msg>, n: u64, i: Icon, title: str, ink: Option<ui
             }
             .Nothing => {}
         }
-        let _ = words(mut v, 42.0, mid, cut(title, room - 42.0, ROW_TEXT), ROW_TEXT, ink)
+        if dot { room -= DOT + 8.0 }
+        let short = cut(title, room - 42.0, ROW_TEXT)
+        let _ = words(mut v, 42.0, mid, short, ROW_TEXT, ink)
+        if dot { let _ = v.paint_rect(.{ at: ui.Rect.new(42.0 + page.Type.width(short, ROW_TEXT) + 8.0, mid - DOT / 2.0, DOT, DOT), fill: p.flash, radius: DOT / 2.0 }) }
     }
     v.on_click(press)
 }
+
+const DOT: f32 = 7.0
 
 /// What is at a row's right.
 pub enum Trailing { Nothing, Words { text: str }, Caps { keys: Vec<str> } }

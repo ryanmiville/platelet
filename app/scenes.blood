@@ -3,9 +3,9 @@
 namespace app
 
 /// All of them, as scripts/look.sh reads them.
-priv const SCENES: [str; 53] = ["note", "comment", "comment-long", "comment-sent", "comment-taken", "comment-light", "leave", "leave-held", "leave-light", "errand-failed", "iris", "replace", "agent", "agent-light", "authors", "authors-light", "arriving", "landed", "landed-light", "landed-table", "table", "table-off", "table-light", "code", "code-cursor", "code-light",
+priv const SCENES: [str; 55] = ["note", "comment", "comment-long", "comment-sent", "comment-taken", "comment-light", "leave", "leave-held", "leave-light", "errand-failed", "iris", "replace", "agent", "agent-light", "authors", "authors-light", "arriving", "landed", "landed-light", "landed-table", "table", "table-off", "table-light", "code", "code-cursor", "code-light",
     "diagram", "diagram-source", "diagram-light", "image", "image-cursor",
-    "task", "insert", "visual", "switcher", "palette", "palette-search", "palette-light", "rename", "record", "record-refused", "delete", "light", "dark",
+    "task", "insert", "visual", "switcher", "switcher-unread", "switcher-unread-light", "palette", "palette-search", "palette-light", "rename", "record", "record-refused", "delete", "light", "dark",
     "no-counts", "plain", "plain-find", "select-all", "settings", "settings-shortcuts", "settings-appearance", "settings-light", "large-text"]
 
 pub fn App.scene(mut a: App, name: str) needs { Ground } {
@@ -20,6 +20,13 @@ pub fn App.scene(mut a: App, name: str) needs { Ground } {
         "insert" => a.type_keys("3GA and more")
         "visual" => a.type_keys("3GVjj")
         "switcher" => a.open_switcher("")
+        // Agents wrote in two notes nobody has opened since, one with a long title.
+        "switcher-unread" | "switcher-unread-light" => {
+            for (title, by) in [("Groceries", Option<str>.None), ("Ski trip", .Some("claude")), ("Reading list", .None), ("Everything we still have to decide about the house before spring", .Some("claude"))] {
+                let _ = a.exec(.New { title: .Some(title.clone()), text: "Milk", show: false }, by)
+            }
+            a.open_switcher("")
+        }
         // The command palette, whole and searching.
         "palette" | "palette-light" => a.open_palette("")
         "palette-search" => a.open_palette("dn")

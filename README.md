@@ -49,6 +49,7 @@ your note, tidy a list or pick up your open tasks, and carry on writing in that 
 - **You see what it did.** New text fades in and glows gold for a few seconds. A badge beside the
   title says an agent is here, a caret with its name shows where it last wrote, and a gold rail
   marks what you haven't seen yet: it goes once you've had those lines in front of you for a few seconds.
+  Notes with some you haven't seen have a gold dot in `⌘P`.
   Later, **Show Who Wrote This** in `⌘K` puts a name to every line an agent wrote, until `Esc`.
 - **You're in charge.** Each of its edits is one step to undo with `u`. It can't move your cursor,
   switch the note you're looking at or show the window.

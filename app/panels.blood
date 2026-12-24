@@ -14,11 +14,19 @@ pub fn App.send_switcher(mut a: App, move ev: switcher.Event) needs { Ground } {
     for f in fx {
         match f {
             .Search { query } => { let _ = switcher.step(mut a.switcher, .Results { found: a.search(query) }) }
+            .LookUnread => { let _ = switcher.step(mut a.switcher, .Unread { ids: a.unread() }) }
             .Open { id } => a.open(id)
             .Delete { id, title } => a.send_confirm(.Ask { id: id.clone(), title: title.clone() })
             .Clip { copy } => if copy is .Some(text) { vim.Clipboard.write(text) } else if vim.Clipboard.read() is .Some(text) { a.send_switcher(.Pasted { text }) }
         }
     }
+}
+
+/// The notes with something an agent wrote that the person hasn't read yet.
+priv fn App.unread(a: App) -> Vec<str> needs { std.sys.Fs } {
+    let ids: Vec<str> = []
+    for n in a.search("") { if a.journal.is_unread(n.id, a.store) { ids.push(n.id.clone()) } }
+    ids
 }
 
 /// The notes matching `q`, then the recent Markdown files from outside the notes folder that do.
