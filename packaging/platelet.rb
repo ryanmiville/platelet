@@ -14,7 +14,7 @@ cask "platelet" do
   end
 
   depends_on arch: :arm64
-  depends_on macos: :ventura
+  depends_on macos: :sequoia
 
   app "Platelet.app"
   binary "#{appdir}/Platelet.app/Contents/MacOS/platelet"
