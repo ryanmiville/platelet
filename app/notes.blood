@@ -46,12 +46,21 @@ pub fn App.refresh(mut a: App) needs { Ground } {
         if d.id == id && d.saved == text { return }
         // The open note's file was renamed: keep the cursor and the undo history.
         if d.id != id && d.saved == text && !a.store.exists(d.id) {
+            let comments = a.comments.clone()
+            comments.renamed(d.id, id)
             a.send(.Renamed { id })
+            a.set_comments(comments)
             return
         }
     }
     let authors = a.journal.authors(id, text)
+    a.comment = .Closed
+    // It may have changed since it was last open.
+    let comments = a.comments.clone()
+    comments.settle(id, text)
     a.send(.Load { id, text, authors })
+    a.set_comments(comments)
+    a.show_comments()
 }
 
 /// The note to show: the one last shown while it exists, else the most recent.
@@ -63,11 +72,16 @@ priv fn App.active(a: App) -> Option<str> needs { std.sys.Fs } {
 
 /// Steps the editor and runs its effects.
 pub fn App.send(mut a: App, move ev: editor.Event) needs { Ground } {
+    let was = a.commented()
     for fx in editor.step(mut a.editor, ev) {
         match fx {
             .Save { id, text } => {
                 try { a.store.write(id, text)? } catch { e => std.Log.warn(e.message()) }
                 a.journal.set_authors(id, text, a.editor.authors)
+                if was is .Some(before) {
+                    a.follow_comments(id, before, text)
+                    was = .Some(text.clone())
+                }
             }
             .OpenLink { url } => open_url(url)
         }
@@ -87,6 +101,7 @@ pub fn App.open(mut a: App, id: str) needs { Ground } {
 pub fn App.new_note(mut a: App) needs { Ground } {
     a.switcher = .Closed
     a.palette = .Closed
+    a.comment = .Closed
     let reply = a.exec(.New { title: .None, text: "", show: true }, .None)
     if reply is .Error { message, .. } {
         std.Log.warn(message)

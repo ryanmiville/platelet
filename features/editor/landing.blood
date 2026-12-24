@@ -362,5 +362,15 @@ fn Editor.come_in(mut e: Editor, now: u64) {
 pub enum Due { Never, Now, At { at: u64 } }
 
 pub fn Editor.due(e: Editor) -> Due {
-    if !e.landed.is_empty() || e.flash.is_due(e.vim.engine.yanked) { .Now } else { e.guest.due() }
+    if !e.landed.is_empty() || e.flash.is_due(e.vim.engine.yanked) { .Now } else { e.guest.due().or(e.marks_due()) }
+}
+
+/// The sooner of two.
+priv fn Due.or(a: Due, b: Due) -> Due {
+    match (a, b) {
+        (.Never, _) => b
+        (_, .Never) => a
+        (.At { at }, .At { at: other }) => .At { at: std.num.min(at, other) }
+        (_, _) => .Now
+    }
 }

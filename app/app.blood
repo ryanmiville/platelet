@@ -15,6 +15,7 @@ pub enum Msg {
     Switcher { ev: switcher.Event }
     Palette { ev: palette.Event }
     Confirm { ev: confirm.Event }
+    Comment { ev: comment.Event }
     Settings { ev: settings.Event }
     /// A key or a wheel turn on the Settings window.
     SettingsInput { ev: ui.InputEvent }
@@ -51,11 +52,13 @@ pub struct App {
     pub paths: notes.Paths
     pub store: notes.Store
     pub journal: notes.Journal
+    pub comments: notes.Comments
     pub prefs: notes.Prefs
     pub editor: editor.Editor
     pub switcher: switcher.Phase = .Closed
     pub palette: palette.Phase = .Closed
     pub confirm: confirm.Phase = .Closed
+    pub comment: comment.Phase = .Closed
     /// A Mac's window waits hidden for its first summon; elsewhere it opens at launch.
     pub shown: Shown = .Shown
     /// Where the window was when Platelet last ran, and where it is as far as is written down.
@@ -101,6 +104,7 @@ pub fn App.load() -> App needs { std.sys.Env, std.sys.Fs } {
     App {
         store: notes.Store.open(paths.notes)
         journal: notes.Journal.open(paths.data)
+        comments: notes.Comments.load(paths.data)
         paths
         prefs
         editor: editor.Editor.new()
@@ -149,6 +153,7 @@ pub fn App.update(mut a: App, move m: Msg) needs { Ground } {
         .Switcher { ev } => a.send_switcher(move ev)
         .Palette { ev } => a.send_palette(move ev)
         .Confirm { ev } => a.send_confirm(move ev)
+        .Comment { ev } => a.send_comment(move ev)
         .Settings { ev } => match move ev {
             .Pointed { ev } => {
                 a.tip_in = .Settings

@@ -35,7 +35,7 @@ pub fn App.input(mut a: App, ev: ui.InputEvent) needs { Ground } {
 
 priv fn App.text(mut a: App, text: str, ev: ui.InputEvent) needs { Ground } {
     if a.confirm is .Asking { .. } { return }
-    if a.switcher.is_open() { a.send_switcher(.Typed { ev: ev.clone() }) } else if a.palette.is_open() { a.send_palette(.Typed { ev: ev.clone() }) } else {
+    if a.switcher.is_open() { a.send_switcher(.Typed { ev: ev.clone() }) } else if a.palette.is_open() { a.send_palette(.Typed { ev: ev.clone() }) } else if a.comment.is_open() { a.send_comment(.Typed { ev: ev.clone() }) } else {
         let keys: Vec<vim.Key> = []
         for c in text.chars() { keys.push(if c == '\n' || c == '\r' { .Enter } else if c == '\t' { .Tab } else { .Char { c } }) }
         a.send(.Keys { keys, now: ev.time_ns })
@@ -70,6 +70,14 @@ priv fn App.key(mut a: App, key: ui.KeyIn, repeat: bool, ev: ui.InputEvent) need
             .Enter => .Submit
             .Escape => .Close
             .Tab => .Record
+            _ => .Typed { ev: ev.clone() }
+        })
+        return
+    }
+    if a.comment.is_open() {
+        a.send_comment(match key {
+            .Enter => .Submit
+            .Escape => .Close
             _ => .Typed { ev: ev.clone() }
         })
         return
@@ -111,13 +119,14 @@ priv fn App.shortcut(mut a: App, key: ui.KeyIn, repeat: bool, m: ui.Mods) -> boo
     for b in notes.BINDABLE { if a.prefs.shortcut(b.id) == keys { id = b.id.clone(); break } }
     if id.is_empty() || !a.prefs.is_changed(id) && a.is_vims(id) { return false }
     // A field undoes its own typing, and over the note list the note isn't what one means.
-    let covered = a.switcher.is_open() || a.palette.is_open()
-    if covered && id is "activate" | "undo" | "redo" { return false }
-    if a.switcher.is_open() && id is "rename" | "find-in-note" | "copy" | "add-image" { return false }
+    if a.covered() && id is "activate" | "undo" | "redo" { return false }
+    if a.switcher.is_open() && id is "rename" | "find-in-note" | "comment" | "copy" | "add-image" { return false }
+    if a.comment.is_open() && id is "find-in-note" { return false }
     if repeat && !(id is "undo" | "redo") { return true }
     match id {
         "commands" => if a.palette.is_open() { a.send_palette(.Close) } else { a.open_palette("") }
         "find" => if a.switcher.is_open() { a.send_switcher(.Close) } else { a.open_switcher("") }
+        "comment" => if a.comment.is_open() { a.send_comment(.Close) } else { a.open_comment() }
         // The note picked in the switcher, while it's open.
         "delete" => a.ask_delete()
         // With nothing to check or open, the key is the editor's.
@@ -145,7 +154,7 @@ priv fn App.chord(mut a: App, key: ui.KeyIn, m: ui.Mods) -> bool needs { Ground 
     if !m.cmd || m.opt { return false }
     let .Char { ch } = key else { return false }
     let mac = std.os.target() is .MacOs
-    let note = !a.switcher.is_open() && !a.palette.is_open()
+    let note = !a.covered()
     let mode = a.editor.vim.engine.mode
     // Off a Mac ⌘ is Ctrl, whose chords are Vim's unless it is off. Typing, Vim has no use for some.
     let mine = note && (mac || mode is .Plain)

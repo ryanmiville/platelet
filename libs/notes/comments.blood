@@ -1,0 +1,202 @@
+/// Comments the person leaves on a note for an agent: a few words of the note, and what to do about
+/// them. They live in the data folder (`comments.json`), never in the note, and only until they are
+/// dealt with: an agent reads one, does what it asks, and the comment is gone.
+///
+/// A comment stays on its words while the note changes around it ([[Comment.follow]]). When the
+/// words are deleted it is lost, and comes back with them (an undo, a line moved).
+///
+/// Ids only go up, so one names a place in the row of all comments ever left: MCP's cursor
+/// (`libs/control/events.blood`).
+namespace notes
+
+@derive(Eq, Show, std.Json)
+pub struct Comment {
+    pub id: u64
+    pub note: str
+    /// What the person wrote.
+    pub text: str
+    /// The words it is on, and where they are in the note (as bytes). `from` and `to` are the same
+    /// while the words are gone from it.
+    pub on: str
+    pub from: u64
+    pub to: u64
+    pub sent_ms: u64
+    /// The agent that read it.
+    @std.Json(omit_empty: true) pub taken: Option<str> = .None
+}
+
+@derive(Eq, std.Json)
+pub struct Comments {
+    /// The newest comment's id.
+    pub last: u64 = 0
+    /// Those still to be dealt with, oldest first.
+    pub open: Vec<Comment> = []
+}
+
+pub fn Comment.is_lost(c: Comment) -> bool { c.from == c.to }
+
+pub fn Comment.range(c: Comment) -> Span { .{ from: c.from, to: c.to } }
+
+/// The note's text became `text` by `splices`: the comment goes where its words did.
+pub fn Comment.follow(mut c: Comment, splices: [notes.merge.Splice], text: str) {
+    let (from, to) = (carried(c.from, splices, true), carried(c.to, splices, false))
+    if !c.is_lost() && from < to && to <= text.len() && text.is_char_boundary(from) && text.is_char_boundary(to) && text[from..to] == c.on {
+        c.from = from
+        c.to = to
+        return
+    }
+    // A change may name more than what changed, or put the words in elsewhere.
+    if !c.is_lost() && c.among(splices, text) is .Some(at) {
+        c.from = at
+        c.to = at + c.on.len()
+        return
+    }
+    if !c.is_lost() && from < to && to <= text.len() && text.is_char_boundary(from) && text.is_char_boundary(to) {
+        c.from = from
+        c.to = to
+        c.on = text[from..to].clone()
+        return
+    }
+    c.from = from
+    c.find(text)
+}
+
+/// Its words in `text`, in or across what `splices` put there.
+priv fn Comment.among(c: Comment, splices: [notes.merge.Splice], text: str) -> Option<u64> {
+    let best: Option<u64> = .None
+    let at: u64 = 0
+    let gone: u64 = 0
+    for s in splices {
+        // Where what it put in is now.
+        let start = s.at + at - gone
+        let low = text.floor_char_boundary(start - std.num.min(start, c.on.len()))
+        let high = text.floor_char_boundary(std.num.min(start + s.ins.len() + c.on.len(), text.len()))
+        if nearest(text[low..high], c.on, std.num.max(c.from, low) - low) is .Some(here) {
+            if best.is_none() || apart(low + here, c.from) < apart(best ?? 0, c.from) { best = .Some(low + here) }
+        }
+        at += s.ins.len()
+        gone += s.del
+    }
+    best
+}
+
+/// Puts it on its words in `text`: where it was if they are there, else the nearest to that.
+pub fn Comment.find(mut c: Comment, text: str) {
+    let at = nearest(text, c.on, c.from)
+    c.from = at ?? std.num.min(c.from, text.len())
+    c.to = if at.is_some() { c.from + c.on.len() } else { c.from }
+}
+
+/// The occurrence of `words` in `text` nearest to the byte `at`.
+priv fn nearest(text: str, words: str, at: u64) -> Option<u64> {
+    if words.is_empty() { return .None }
+    let best: Option<u64> = .None
+    let from: u64 = 0
+    while (try text[from..].find(words)).ok() is .Some(found) {
+        let here = from + found
+        if best is .Some(b) && apart(b, at) <= apart(here, at) { break }
+        best = .Some(here)
+        from = std.text.next_grapheme(text, here)
+    }
+    best
+}
+
+priv fn apart(a: u64, b: u64) -> u64 { std.num.max(a, b) - std.num.min(a, b) }
+
+/// Where the byte `at` lands. What is put in right at it goes before it if `after`, else after it;
+/// within replaced text it goes to that end of what replaced it.
+priv fn carried(at: u64, splices: [notes.merge.Splice], after: bool) -> u64 {
+    let (added, removed): (u64, u64) = (0, 0)
+    for s in splices {
+        if s.at > at || s.at == at && !(after && s.del == 0) { break }
+        if at < s.end() { return s.at + added - removed + (if after { s.ins.len() } else { 0 }) }
+        added += s.ins.len()
+        removed += s.del
+    }
+    at + added - removed
+}
+
+priv fn comments_file(data: str) -> str { std.path.join(data, "comments.json") }
+
+pub fn Comments.load(data: str) -> Comments needs { std.sys.Fs } {
+    std.json.decode<Comments>(std.sys.Fs.read_text(comments_file(data)) ?? "") ?? Comments {}
+}
+
+pub fn Comments.save(c: Comments, data: str) needs { std.sys.Fs } fails { Error } { save_file(comments_file(data), std.json.encode(c))? }
+
+/// Changes whenever a comment may have: what a wait looks at between two reads.
+pub fn comments_stamp(data: str) -> i64 needs { std.sys.Fs } {
+    let s = std.sys.Fs.stat(comments_file(data)) ?? { return 0 }
+    s.modified.ns
+}
+
+/// Leaves one. Returns its id.
+pub fn Comments.leave(mut c: Comments, note: str, text: str, on: str, from: u64, sent_ms: u64) -> u64 {
+    c.last += 1
+    c.open.push(Comment { id: c.last, note: note.clone(), text: text.clone(), on: on.clone(), from, to: from + on.len(), sent_ms })
+    c.last
+}
+
+/// Takes comment `id` off its note, dealt with or withdrawn.
+pub fn Comments.resolve(mut c: Comments, id: u64) -> Option<Comment> {
+    for i in 0..c.open.len() { if c.open[i].id == id { return (try c.open.remove(i)).ok() } }
+    .None
+}
+
+/// Those on `note`, lost ones too.
+pub fn Comments.on(c: Comments, note: str) -> Vec<Comment> {
+    let out: Vec<Comment> = []
+    for o in c.open { if o.note == note { out.push(o.clone()) } }
+    out
+}
+
+/// The notes that have any.
+pub fn Comments.notes(c: Comments) -> Vec<str> {
+    let out: Vec<str> = []
+    for o in c.open { if !out.contains(o.note) { out.push(o.note.clone()) } }
+    out
+}
+
+/// The comment an agent's edit deals with: one that an agent has read, whose words `splices` touch.
+/// Of several, the one on the fewest words: an edit to a word needn't be all that a comment on its
+/// paragraph asked for.
+pub fn Comments.answered(c: Comments, note: str, splices: [notes.merge.Splice]) -> Option<u64> {
+    let best: Option<Comment> = .None
+    for o in c.open {
+        if o.note != note || o.is_lost() || o.taken.is_none() { continue }
+        let words = notes.merge.Splice { at: o.from, del: o.to - o.from, ins: "" }
+        if !splices.any({ s => notes.merge.touches(s, words) }) { continue }
+        if best is .Some(b) && b.to - b.from <= o.to - o.from { continue }
+        best = .Some(o.clone())
+    }
+    if best is .Some(b) { .Some(b.id) } else { .None }
+}
+
+/// `note` became `text` by `splices`.
+pub fn Comments.follow(mut c: Comments, note: str, splices: [notes.merge.Splice], text: str) {
+    for o in mut c.open { if o.note == note { o.follow(splices, text) } }
+}
+
+/// `note` was read as `text`, and may have changed since these were placed: lost ones are let go.
+pub fn Comments.settle(mut c: Comments, note: str, text: str) {
+    let kept: Vec<Comment> = []
+    for o in c.open {
+        let o = o.clone()
+        if o.note == note {
+            o.find(text)
+            if o.is_lost() { continue }
+        }
+        kept.push(o)
+    }
+    c.open = kept
+}
+
+/// Note `from` is now called `to`.
+pub fn Comments.renamed(mut c: Comments, from: str, to: str) { for o in mut c.open { if o.note == from { o.note = to.clone() } } }
+
+/// Note `note` is gone, and its comments with it.
+pub fn Comments.forget(mut c: Comments, note: str) {
+    let kept: Vec<Comment> = []
+    for o in c.open { if o.note != note { kept.push(o.clone()) } }
+    c.open = kept
+}

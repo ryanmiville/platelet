@@ -14,10 +14,11 @@ between them.
 
 | Package | Scope | The app's side |
 | --- | --- | --- |
-| `editor` | The note: one live-preview editor. `libs/blood-vim` holds the text and answers keys, `notes.live` decides which syntax hides, `libs/page` lays it out (`sheet.blood`), `paint.blood` draws it. ↵ checks a task or opens a link; image lines draw as their pictures (`album.blood`), Mermaid blocks as diagrams (`plate.blood`), fenced code in its language's colours; yanked text flashes (`flash.blood`); an agent's change comes in around the line you are on (`landing.blood`, `landing_paint.blood`), and the agent shows as a guest: a badge and a caret (`guest.blood`); scrolling (`scroll.blood`); the status line (`status.blood`); saving what changed | `app/notes.blood`, `keys.blood` |
+| `editor` | The note: one live-preview editor. `libs/blood-vim` holds the text and answers keys, `notes.live` decides which syntax hides, `libs/page` lays it out (`sheet.blood`), `paint.blood` draws it. ↵ checks a task or opens a link; image lines draw as their pictures (`album.blood`), Mermaid blocks as diagrams (`plate.blood`), fenced code in its language's colours; yanked text flashes (`flash.blood`); an agent's change comes in around the line you are on (`landing.blood`, `landing_paint.blood`), and the agent shows as a guest: a badge and a caret (`guest.blood`); comments for agents are underlined (`marks.blood`); scrolling (`scroll.blood`); the status line (`status.blood`); saving what changed | `app/notes.blood`, `keys.blood` |
 | `palette` | The command palette (⌘K): every `Action` with its shortcut, for what's showing (`actions.blood`), searched by name, then by the other words it answers to. Rename Note… asks for the new name in the same popover, and ⇥ records the picked action's shortcut there | `app/panels.blood` |
 | `switcher` | The note switcher (⌘P): its search field, rows, and the delete shortcut on the picked note | `app/panels.blood` |
 | `confirm` | The question before a note is deleted; it has the whole keyboard while it asks. `platelet delete` doesn't ask | `app/panels.blood` |
+| `comment` | Leaving a comment for an agent (⌘/): the field under what is selected | `app/comments.blood` |
 | `settings` | The Settings window (⌘,): a floating sidebar and inset cards. General: Vim mode, the folders. Shortcuts: the hotkey and every action's keys, recorded by pressing them. Appearance: theme, accent, text size, counts, a preview. Every change is a `notes.Setting`, applied as `platelet set` applies it | `app/settings.blood` |
 
 ### `libs/`: engines, and the look
@@ -26,13 +27,13 @@ None but `look` reaches the UI toolkit.
 
 | Package | Scope |
 | --- | --- |
-| `notes` | The notes folder (`store.blood`: one `.md` file per note, its name the id and title; atomic writes; trash to `.trash/`; a Markdown file elsewhere is a note whose id is its absolute path), derived titles, fuzzy search, Markdown edits (`edit.blood`), what the live preview hides and styles (`live.blood`), pictures beside notes (`attach.blood`), agents' edits (`merge.blood`: 3-way merges; `authors.blood`: who wrote each line; `journal.blood`: the versions agents read), and the prefs the app and the command line share (`prefs.json`), the actions a shortcut can run (`shortcuts.blood`). `paths.blood` is the one place that decides where Platelet keeps things |
+| `notes` | The notes folder (`store.blood`: one `.md` file per note, its name the id and title; atomic writes; trash to `.trash/`; a Markdown file elsewhere is a note whose id is its absolute path), derived titles, fuzzy search, Markdown edits (`edit.blood`), what the live preview hides and styles (`live.blood`), pictures beside notes (`attach.blood`), agents' edits (`merge.blood`: 3-way merges; `authors.blood`: who wrote each line; `journal.blood`: the versions agents read), the comments left for them (`comments.blood`), and the prefs the app and the command line share (`prefs.json`), the actions a shortcut can run (`shortcuts.blood`). `paths.blood` is the one place that decides where Platelet keeps things |
 | `blood-vim` | The Vim engine (namespace `vim`), to become a library of its own: it depends on nothing of Platelet's. [Its README](libs/blood-vim/README.md) has the key list |
 | `page` | A note laid out: every visual row, where each piece of text sits, which bytes it shows, tables included; and the way back, from a point to a byte. Draws nothing |
 | `code` | Fenced code's colours: Blood's lexers (`pkg/syntax`), and a plain one for the languages it hasn't |
 | `diagram` | Mermaid diagrams as plain shapes, lines and labels. Boxes and arrows share one layout in ranks (`graph/`). A diagram that doesn't read shows as code |
 | `pictures` | Image files decoded, turned upright and made small enough to draw |
-| `control` | The control protocol (`Command`, `Reply`, `VERSION`), the one command table (usage, docs, MCP tools), the owner-only Unix socket (`transport.blood`), the command line (`cli.blood`), the answers to commands about notes (`exec.blood`), and the MCP server (`mcp.blood`) |
+| `control` | The control protocol (`Command`, `Reply`, `VERSION`), the one command table (usage, docs, MCP tools), the owner-only Unix socket (`transport.blood`), the command line (`cli.blood`), the answers to commands about notes (`exec.blood`), and the MCP server (`mcp.blood`, and `events.blood` for the comments it pushes) |
 | `look` | The design system on the toolkit: palettes, type, sizes, icons and widgets (keycaps, popover, rows, fields, tooltips, the caret's blink, Settings' cards). The only place colours and sizes are chosen |
 
 ### `app/`
@@ -42,7 +43,7 @@ The `platelet` binary: a command, or the app. Wiring only.
 - `main.blood`: which of the two, the real layers, the windows, and the event loop (`turn`).
 - `app.blood`: `App`, everything the window is made of, and `App.update`, where every message arrives.
 - `commands.blood` answers the command line with the functions keys and buttons call; `keys.blood` is
-  the window's keys; `panels.blood` and `settings.blood` run the features' effects; `notes.blood` holds
+  the window's keys; `panels.blood`, `comments.blood` and `settings.blood` run the features' effects; `notes.blood` holds
   what every surface does to a note.
 - `disk.blood` watches the open note's file and the Vim mappings; `pictures.blood` hands images to a
   worker; `hotkey.blood` registers the hotkey; `frame.blood` remembers where the window was.
@@ -91,6 +92,10 @@ template, and `assets/` the fonts and the welcome note, which ship with the app.
   second, with the cursor's line held still on the screen, and what is new is tinted for four. The
   same merge takes in what any other program writes to the open note's
   file; on a clash the typing wins and the file's text is kept in `.trash/`.
+- **Comments:** what ⌘/ leaves is kept in `<data>/comments.json`, never in the note, and carried on its
+  words through every change to it (`Comment.follow`). An agent hears of one by an MCP event:
+  `platelet mcp` looks at that file four times a second while a client has a stream open. Asking for the
+  comments marks them read; an agent's edit to the words of one it has read, or `resolve`, takes it away.
 - **Summoning:** the hotkey and `platelet toggle` both step `Shown`. On macOS the window starts
   hidden, elsewhere shown. Showing it looks at the folder first.
 - **Settings:** the Settings window, the palette, `platelet set` and `theme` all end in
@@ -136,7 +141,8 @@ Each is an `enum` and a `step`. States that can't be together can't be written.
 | What was yanked, flashing | `features/editor/flash.blood` | `Off`, or lit since a time |
 | An agent's change, coming in | `Clock`, `Came` in `features/editor/landing.blood` | `Fresh` until a frame shows it, then since a time; whole `Lines` or `Words` in them |
 | The agent in the note | `Guest` in `features/editor/guest.blood` | `Away`, or `Here` since a time, its caret `Up` or `Down` |
-| The switcher, the palette, the question, Settings | each `Phase` in `features/` | `Closed`, `Open` (and `Renaming`, `Recording`, `Asking`; Settings' `Recorder` for a shortcut being pressed) |
+| A comment on the note | `MarkState` in `features/editor/marks.blood` | `Waiting`, or `Taken` since a time |
+| The switcher, the palette, the comment field, the question, Settings | each `Phase` in `features/` | `Closed`, `Open` (and `Renaming`, `Recording`, `Asking`; Settings' `Recorder` for a shortcut being pressed) |
 | The window | `Shown` in `app/app.blood` | `Shown`, `Hidden` |
 | The global hotkey | `app/hotkey.blood` | `Pending`, `Live`, `Refused` with why |
 | The open note's file | `Watch` in `app/disk.blood` | `Idle`, `Following` |
@@ -158,7 +164,7 @@ A **property** (`verify.property`) draws any input from a seed, and shrinks what
 | | Holds for any… |
 | --- | --- |
 | `libs/blood-vim` | keys, text, clicks, mappings and outside edits: nothing traps, the cursor and the selection stay on characters, undo walks back to the first text and redo through the same ones, one command is one undo |
-| `libs/notes` | note: the preview's ranges are in order and never cut a character; a task ticked twice is as it was; merging keeps both sides' changes when a line lies between them |
+| `libs/notes` | note: the preview's ranges are in order and never cut a character; a task ticked twice is as it was; merging keeps both sides' changes when a line lies between them; a comment stays on its words through any edit beside them |
 | `libs/page` | text and width: every byte is on the row that says so |
 | `libs/code`, `libs/pictures` | code, however broken; bytes, however wrong |
 | `libs/diagram` | diagram source: it is drawn, all of it finite and in its place, or left as code; and any graph: nodes never overlap, and every line runs from its own node to its own node |
@@ -193,7 +199,7 @@ To move to another release: change `tag` in `scripts/deps.sh`, run it, and mend 
 flowchart TB
   APP["app (platelet)"]
   EDITOR["features/editor"]
-  OTHERS["features/ palette, switcher, confirm, settings"]
+  OTHERS["features/ palette, switcher, comment, confirm, settings"]
   LOOK["libs/look"]
   CONTROL["libs/control"]
   CODE["libs/code"]

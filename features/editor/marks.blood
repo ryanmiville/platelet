@@ -1,0 +1,163 @@
+/// The person's comments for agents, on their words: an underline in the agent's gold, dashed until an
+/// agent has read the comment. Then it is whole, and the words breathe on a faint tint while the
+/// agent is at it. What the comments are is `notes.Comments`'; they are only shown here.
+namespace editor
+
+enum MarkState {
+    Waiting
+    /// An agent has it, since a time.
+    Taken { since: Clock }
+}
+
+struct Mark { id: u64, at: vim.text.Range, state: MarkState }
+
+/// Seconds the tint breathes for after an agent takes a comment, one breath, and between two frames of it.
+const BREATHING: f32 = 30.0
+const BREATH: f32 = 2.4
+const BREATH_FRAME: u64 = 50_000_000
+
+/// Shows these comments on the open note, in place of those before.
+fn Editor.set_marks(mut e: Editor, comments: [notes.Comment]) {
+    let marks: Vec<Mark> = []
+    for c in comments {
+        if c.is_lost() { continue }
+        let state: MarkState = if c.taken.is_some() { .Taken { since: .Fresh } } else { .Waiting }
+        for old in e.marks { if old.id == c.id && old.state is .Taken(_) && c.taken.is_some() { state = old.state } }
+        marks.push(Mark { id: c.id, at: .{ from: c.from, to: c.to }, state })
+    }
+    e.marks = marks
+}
+
+fn Editor.breathe(mut e: Editor, now: u64) {
+    for m in mut e.marks {
+        if m.state is .Taken { since } {
+            let since = since
+            since.tick(now)
+            m.state = .Taken { since }
+        }
+    }
+}
+
+/// When a mark next looks any different.
+fn Editor.marks_due(e: Editor) -> Due {
+    let next: Due = .Never
+    for m in e.marks {
+        let .Taken { since } = m.state else { continue }
+        match since {
+            .Fresh => return .Now
+            .Since { at, age } => if age < BREATHING { next = .At { at: at + (age * 1000.0).to_u64() * 1_000_000 + BREATH_FRAME } }
+        }
+    }
+    next
+}
+
+/// How strong the tint is: it rises, breathes, and settles.
+priv fn breath(age: f32) -> f32 {
+    let wave = 0.5 - 0.5 * std.f32.cos(age / BREATH * 6.2832)
+    0.07 + 0.09 * wave * (1.0 - smooth((age - BREATHING + BREATH) / BREATH))
+}
+
+/// A piece of the page's text, and where the line under it goes.
+@derive(Copy)
+priv struct Piece { at: ui.Rect, under: f32 }
+
+priv fn both(r: vim.text.Range, at: notes.Span) -> vim.text.Range { .{ from: std.num.max(r.from, at.from), to: std.num.min(r.to, at.to) } }
+
+/// Where `range` is on row `i`.
+priv fn Editor.pieces(e: Editor, i: u64, range: vim.text.Range) -> Vec<Piece> needs { page.Type } {
+    let row = e.sheet.page.rows[i]
+    let text = e.vim.engine.text
+    let out: Vec<Piece> = []
+    match row.holds {
+        .Text(_) => {
+            let r = both(range, row.at)
+            if r.from >= r.to { return out }
+            let x = e.sheet.page.place(text, i, r.from).0
+            out.push(Piece { at: ui.Rect.new(x, row.y, e.sheet.page.place(text, i, r.to).0 - x, row.h), under: row.baseline() + 4.0 })
+        }
+        .Block { ix } => {
+            if range.from >= row.at.to || range.to <= row.at.from { return out }
+            let .Table { table } = e.sheet.drawn[ix] else { return [Piece { at: ui.Rect.new(0.0, row.y, e.sheet.page.w, row.h), under: row.y + row.h - 1.0 }] }
+            for tr in table.rows {
+                for cell in tr.cells {
+                    for k in 0..cell.rows.len() {
+                        let r = both(range, cell.rows[k].at)
+                        if r.from >= r.to { continue }
+                        let x = cell.place(text, k, r.from).0
+                        let y = row.y + tr.y
+                        out.push(Piece { at: ui.Rect.new(x, y + cell.rows[k].y, cell.place(text, k, r.to).0 - x, cell.rows[k].h), under: y + cell.rows[k].baseline() + 4.0 })
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The tints behind row `i`, and `draft`, what a comment is being written on: as if selected.
+fn Editor.marked<Msg>(e: Editor, b: Brush, i: u64, draft: Option<vim.text.Range>, mut v: ui.View<Msg>) needs { page.Type } {
+    for m in e.marks {
+        let .Taken { since } = m.state else { continue }
+        for p in e.pieces(i, m.at) { b.fill(mut v, ui.Rect.new(p.at.x - 3.0, p.at.y, p.at.w + 6.0, p.at.h), b.p.tint(b.p.flash, breath(since.age())), 5.0) }
+    }
+    if draft is .Some(r) { for p in e.pieces(i, r) { b.fill(mut v, p.at, b.p.tint(b.p.accent, 0.3), 0.0) } }
+}
+
+/// The lines under row `i`.
+fn Editor.underlined<Msg>(e: Editor, b: Brush, i: u64, mut v: ui.View<Msg>) needs { page.Type } {
+    for m in e.marks {
+        for p in e.pieces(i, m.at) {
+            let ink = b.p.flash
+            if m.state is .Taken(_) {
+                b.fill(mut v, ui.Rect.new(p.at.x, p.under, p.at.w, 1.5), ink, 0.75)
+                continue
+            }
+            let x: f32 = 0.0
+            while x < p.at.w {
+                b.fill(mut v, ui.Rect.new(p.at.x + x, p.under, std.f32.min(4.0, p.at.w - x), 1.5), ink, 0.75)
+                x += 7.0
+            }
+        }
+    }
+}
+
+/// The comment the cursor is in.
+pub fn Editor.mark_here(e: Editor) -> Option<u64> {
+    let at = e.vim.engine.cursor
+    for m in e.marks { if at >= m.at.from && at < m.at.to { return .Some(m.id) } }
+    .None
+}
+
+/// Whether some of the note is selected.
+pub fn Editor.has_selection(e: Editor) -> bool {
+    let v = e.vim.engine
+    e.is_open() && (v.mode.is_visual() || v.mode.is_typing() && !v.selection().is_empty())
+}
+
+/// What a comment would be on: what is selected, else the cursor's line; without the blanks around it.
+/// `None` where that is all there is.
+pub fn Editor.picked(e: Editor) -> Option<vim.text.Range> {
+    if !e.is_open() { return .None }
+    let v = e.vim.engine
+    let r = if e.has_selection() { v.selection() } else { vim.text.Range { from: vim.text.line_start(v.text, v.cursor), to: vim.text.line_end(v.text, v.cursor) } }
+    let (from, to) = (r.from, std.num.min(r.to, v.text.len()))
+    while from < to && is_blank(v.text.byte(from)) { from += 1 }
+    while to > from && is_blank(v.text.byte(to - 1)) { to -= 1 }
+    if from == to { .None } else { .Some(.{ from, to }) }
+}
+
+priv fn is_blank(b: u8) -> bool { b == ' ' || b == '\n' || b == '\t' || b == '\r' }
+
+/// Where `range` shows in the page's room, from the top of its first row to the foot of its last, and
+/// as wide as it is there.
+pub fn Editor.place_of(e: Editor, range: vim.text.Range) -> Option<ui.Rect> needs { page.Type } {
+    let all: Option<ui.Rect> = .None
+    for i in 0..e.sheet.page.rows.len() {
+        for p in e.pieces(i, range) {
+            let top = if all is .Some(r) { r.y } else { p.at.y }
+            all = .Some(ui.Rect.new(p.at.x, top, p.at.w, p.at.y + p.at.h - top))
+        }
+    }
+    let .Some(r) = all else { return .None }
+    .Some(ui.Rect.new(look.PAGE + r.x, look.PAGE_TOP - look.snap(e.sheet.scroll) + r.y, r.w, r.h))
+}
