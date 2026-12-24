@@ -42,6 +42,9 @@ pub enum Action {
     ChangeHotkey
     /// Open the file every blood-vim app reads its keys from.
     VimKeys
+    /// Pick the model OpenCode answers comments with, or how hard it thinks, in Settings.
+    AgentModel
+    AgentThinking
     /// Copy how to connect an agent (Claude Code, OpenCode…) to Platelet's MCP server.
     AgentSetup
     Hide
@@ -75,6 +78,8 @@ pub fn Action.id(a: Action) -> str {
         .Shortcuts => "shortcuts"
         .ChangeHotkey => "change-hotkey"
         .VimKeys => "vim-keys"
+        .AgentModel => "agent-model"
+        .AgentThinking => "agent-thinking"
         .AgentSetup => "agent-setup"
         .Hide => "hide"
         .Quit => "quit"
@@ -188,6 +193,8 @@ pub fn actions(now: Showing) -> Vec<Item> {
     let vim = now.prefs.vim
     out.push(.{ action: .VimMode { on: !vim }, section: section.clone(), title: "Turn ${if vim { "Off" } else { "On" }} Vim Mode", icon: .Keyboard, words: "disable enable modal plain keys editing motions" })
     if vim { out.push(.{ action: .VimKeys, section: section.clone(), title: "Edit Vim Keys…", icon: .Keyboard, words: "keymap mappings config toml shortcuts" }) }
+    out.push(.{ action: .AgentModel, section: section.clone(), title: "Change Agent Model…", icon: .Bot, words: "ai opencode llm claude gpt pick" })
+    out.push(.{ action: .AgentThinking, section: section.clone(), title: "Change Agent Thinking…", icon: .Bot, words: "ai opencode effort reasoning level variant" })
     out.push(.{ action: .AgentSetup, section: section.clone(), title: "Copy Agent Setup", icon: .Bot, words: "ai mcp claude opencode connect collaborate" })
     out.push(.{ action: .Hide, section: section.clone(), title: "Hide Window", icon: .EyeOff, words: "close dismiss" })
     out.push(.{ action: .Quit, section: section.clone(), title: "Quit Platelet", icon: .Power, words: "exit close" })

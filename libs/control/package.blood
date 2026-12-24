@@ -2,6 +2,7 @@ Package {
     name: "control"
     deps: [
         Dep { name: "notes", allow_ffi: true }
+        Dep { name: "acp" }
         Dep { name: "blood-vim" }
         Dep { name: "pictures" }
         Dep { name: "diff", allow_ffi: true }

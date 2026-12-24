@@ -193,10 +193,11 @@ pub fn parse(args: [str]) -> Option<Parsed> needs { std.sys.Stdio, std.sys.Env, 
         }
         "settings" | "preferences" => {
             let tab: Option<SettingsTab> = .None
-            if w.rest() is .Some(t) { tab = .Some(SettingsTab.parse(t.trim()) ?? fail Usage { why: "“$t” isn't a settings page: general, shortcuts or appearance" }) }
+            if w.rest() is .Some(t) { tab = .Some(SettingsTab.parse(t.trim()) ?? fail Usage { why: "“$t” isn't a settings page: general, shortcuts, agents or appearance" }) }
             .Settings { tab }
         }
         "config" => .Config
+        "models" => .Models { query: w.rest() }
         "set" => .Set { setting: w.setting()? }
         // `platelet ~/code/app/README.md`: a Markdown file, opened where it is.
         other => {
@@ -260,6 +261,8 @@ priv fn Words.setting(mut w: Words) -> notes.Setting needs { std.sys.Env, std.sy
         "text-size" => .TextSize { value: notes.TextSize.parse(value) ?? fail Usage { why: "“$value” isn't small, default, large or x-large" } }
         "counts" => .Counts { value: on_or_off(value)? }
         "vim" => .Vim { value: on_or_off(value)? }
+        "agent-model" => .AgentModel { value: if value == "default" { .None } else { .Some(value) } }
+        "agent-thinking" => .AgentThinking { value: if value == "default" { .None } else { .Some(value) } }
         "notes-folder" => .NotesFolder { value: if value == "default" { .None } else { .Some(notes.absolute(value)) } }
         other => fail Usage { why: "“$other” isn't a setting: $keys" }
     }

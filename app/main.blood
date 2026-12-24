@@ -112,7 +112,7 @@ priv fn shell(a: App, mut sh: ui.app.Shell<Win, Msg>) {
             .Never => {}
         }
     }
-    if a.is_typing() { sh.at("blink", a.blink.due(), .Blink { now: a.blink.due() }) }
+    if a.is_typing() || a.settings_window.focused && a.settings.picking().is_some() { sh.at("blink", a.blink.due(), .Blink { now: a.blink.due() }) }
     if a.tip.due() is .Some(at) { sh.at("tip", at, .Tip { win: a.tip_in, ev: .Due { now: at } }) }
 }
 
@@ -178,10 +178,16 @@ priv fn live(l: Launch, move a: App, move server: Option<control.Server>) -> u8 
         let words = std.sync.Channel.unbounded<acp.Word>()
         let news = std.sync.Channel.unbounded<acp.News>()
         let heard = news.sink()
+        let looks = std.sync.Channel.unbounded<acp.Look>()
+        let found = std.sync.Channel.unbounded<acp.Found>()
+        let spotted = found.sink()
+        // Nothing is said on it: it closes as the app goes.
+        let stop = std.sync.Channel.unbounded<acp.Word>()
         let around = acp.surroundings()
-        scope(max_concurrency = 2) {
+        scope(max_concurrency = 3) {
             let worker = fork { work(jobs, tell, host) }
             let runner = fork { run_errands(errands, words, heard, around, host) }
+            let looker = fork { run_looks(looks, stop, spotted, around, host) }
             match move server {
                 .Some(s) => {
                     let s = s
@@ -192,6 +198,7 @@ priv fn live(l: Launch, move a: App, move server: Option<control.Server>) -> u8 
                         if s.turn({ req => a.answer(req) }) { r.invalidate_all() }
                         a.post.listeners = s.listening()
                         if a.trade(errands, words, news) { r.invalidate_all() }
+                        if a.look_around(looks, found) { r.invalidate_all() }
                         for c in move std.mem.replace(mut a.post.calls, []) { s.tell(c.listener, c.comment) }
                         a.sockets = s.fds()
                         a.reading = s.is_reading()
@@ -201,6 +208,7 @@ priv fn live(l: Launch, move a: App, move server: Option<control.Server>) -> u8 
                 .None => while a.life is .Running && turn(mut r, mut a) {
                     a.settle(mut r, ask, done)
                     if a.trade(errands, words, news) { r.invalidate_all() }
+                    if a.look_around(looks, found) { r.invalidate_all() }
                 }
             }
             a.keep_frame()
@@ -209,10 +217,15 @@ priv fn live(l: Launch, move a: App, move server: Option<control.Server>) -> u8 
             errands.close()
             words.close()
             news.close()
+            looks.close()
+            stop.close()
+            found.close()
             let _ = worker.join()
             let _ = runner.join()
+            let _ = looker.join()
         }
         heard.release()
+        spotted.release()
         ask.release()
         tell.release()
         let _ = std.sync.Channel.into_vec(move jobs)
@@ -220,6 +233,9 @@ priv fn live(l: Launch, move a: App, move server: Option<control.Server>) -> u8 
         let _ = std.sync.Channel.into_vec(move errands)
         let _ = std.sync.Channel.into_vec(move words)
         let _ = std.sync.Channel.into_vec(move news)
+        let _ = std.sync.Channel.into_vec(move looks)
+        let _ = std.sync.Channel.into_vec(move found)
+        let _ = std.sync.Channel.into_vec(move stop)
     }
     0
 }

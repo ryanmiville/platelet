@@ -120,8 +120,8 @@ priv fn App.key(mut a: App, key: ui.KeyIn, repeat: bool, ev: ui.InputEvent) need
     if editor.vim_key(key, ev.mods) is .Some(k) { a.send(.Keys { keys: [k], now: ev.time_ns }) }
 }
 
-/// How far a key moves the pick in the switcher and the palette: ↑ and ↓, or Ctrl-P and Ctrl-N.
-priv fn row_step(key: ui.KeyIn, m: ui.Mods) -> Option<i64> {
+/// How far a key moves the pick in the switcher, the palette and the lists of Settings: ↑ and ↓, or Ctrl-P and Ctrl-N.
+fn row_step(key: ui.KeyIn, m: ui.Mods) -> Option<i64> {
     // The toolkit's `cmd` is ⌘ on a Mac and Ctrl elsewhere.
     let ctrl = (if std.os.target() is .MacOs { m.ctrl && !m.cmd } else { m.cmd && !m.ctrl }) && !m.opt && !m.shift
     match key {

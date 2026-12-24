@@ -71,7 +71,7 @@ pub fn App.answer(mut a: App, r: control.Request) -> control.Reply needs { Groun
         }
         .Settings { tab } => {
             let page: Option<settings.Page> = .None
-            if tab is .Some(t) { page = .Some(match t { .General => .General, .Shortcuts => .Shortcuts, .Appearance => .Appearance }) }
+            if tab is .Some(t) { page = .Some(match t { .General => .General, .Shortcuts => .Shortcuts, .Agents => .Agents, .Appearance => .Appearance }) }
             a.send_settings(.Open { page })
             said("settings open")
         }
@@ -159,6 +159,8 @@ pub fn App.set(mut a: App, setting: notes.Setting) -> control.Reply needs { Grou
         let info = a.window
         a.resized(info)
     }
+    // Its thinking levels are its own.
+    if was.agent_model != prefs.agent_model { a.ask_for_models() }
     if was.notes_folder != prefs.notes_folder {
         a.paths = a.paths.with_folder(prefs.notes_folder)
         a.store = notes.Store.open(a.paths.notes)

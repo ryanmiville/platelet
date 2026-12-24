@@ -3,15 +3,65 @@
 namespace app
 
 pub fn App.send_settings(mut a: App, move ev: settings.Event) needs { Ground } {
-    if ev is .Open { .. } | .Go { .. } | .Record { .. } { a.trouble = .None }
+    let turned = ev is .Open { .. } | .Go { .. }
+    if turned || ev is .Record { .. } | .Pick { .. } { a.trouble = .None }
     for f in settings.step(mut a.settings, move ev) {
         match f {
             .Raise => a.raise = true
             .Set { setting } => a.change_here(setting)
             .PickFolder => a.pick_folder()
             .ShowFolder { path } => Desk.open(path)
+            .List { what } => a.list_for_agent(what)
+            .Clip { copy } => if copy is .Some(text) { vim.Clipboard.write(text) } else if vim.Clipboard.read() is .Some(text) { a.send_settings(.Pasted { text }) }
         }
     }
+    if turned { a.ask_for_models() }
+}
+
+/// While the Agents page shows, asks OpenCode what it has, each time anew: it may have changed since.
+fn App.ask_for_models(mut a: App) {
+    if !a.settings.is_on(.Agents) { return }
+    let model = a.prefs.agent_model.clone()
+    a.catalogue.step(.Ask { model: model.clone() })
+    a.looks.push(acp.Look { cwd: a.store.dir.clone(), model })
+}
+
+/// OpenCode said what it has.
+fn App.models_found(mut a: App, found: acp.Found) needs { Ground } {
+    a.catalogue.step(.Found { found: found.clone() })
+    if a.settings.picking() is .Some(what) { a.list_for_agent(what) }
+}
+
+priv fn App.list_for_agent(mut a: App, what: settings.What) needs { Ground } { a.send_settings(.Listed { what, listing: a.catalogue.listing(what, a.prefs) }) }
+
+/// The palette's Change Agent Model… and Change Agent Thinking…: Settings, with the list open.
+fn App.pick_for_agent(mut a: App, what: settings.What) needs { Ground } {
+    a.send_settings(.Open { page: .Some(.Agents) })
+    a.send_settings(.Pick { what })
+}
+
+/// Sees looks through, one at a time, until the app closes `looks`; `stop` closes with it.
+fn run_looks(looks: std.sync.Channel<acp.Look>, stop: std.sync.Channel<acp.Word>, tell: std.sync.Sink<acp.Found>, around: acp.Surroundings, host: u64) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, Wake } {
+    let program: Option<std.sys.Command> = .None
+    loop {
+        let look = try { looks.recv()? } catch { std.sync.ChannelClosed {} => break }
+        if program.is_none() { program = acp.opencode(around) }
+        if program is .Some(command) { acp.look(command, look, VERSION, stop) { move f => say_found(tell, move f, host) } } else { say_found(tell, acp.Found { model: look.model.clone(), what: .Err("it isn’t installed (opencode.ai)") }, host) }
+    }
+}
+
+priv fn say_found(tell: std.sync.Sink<acp.Found>, move f: acp.Found, host: u64) needs { Wake } {
+    let _ = tell.send(move f)
+    let _ = Wake.post(host, ui.engine.EV_TICK.to_u64(), 0, 0, 0)
+}
+
+/// Hands the worker the looks there are, and hears what came of them. True: something changed.
+fn App.look_around(mut a: App, looks: std.sync.Channel<acp.Look>, found: std.sync.Channel<acp.Found>) -> bool needs { Ground } {
+    for l in move std.mem.replace(mut a.looks, []) { let _ = looks.send(move l) }
+    let heard: Vec<acp.Found> = []
+    let n = found.drain(mut heard)
+    for f in move heard { a.models_found(f) }
+    n > 0
 }
 
 /// Changes a setting; an error shows on the page.
@@ -56,6 +106,7 @@ priv fn App.facts(a: App) -> settings.Facts needs { std.sys.Env } {
         locked: a.paths.notes_from_env
         refused: a.hotkey.refused()
         trouble: a.trouble.clone()
+        catalogue: a.catalogue.clone()
     }
 }
 
@@ -63,7 +114,7 @@ priv fn App.facts(a: App) -> settings.Facts needs { std.sys.Env } {
 fn App.settings_view(a: App, w: ui.WindowInfo, mut v: ui.View<Msg>) needs { page.Type, std.sys.Env } {
     let p = a.palette_now()
     let g = v.open_stack("window", ui.Box { w: .Fill, h: .Fill })
-    v.scope("pages", { move ev => .Settings { ev } }) { mut v => settings.view(a.settings, a.facts(), w.w, w.h, p, mut v) }
+    v.scope("pages", { move ev => .Settings { ev } }) { mut v => settings.view(a.settings, a.facts(), w.w, w.h, if w.focused { a.blink.caret() } else { .Away }, p, mut v) }
     if a.tip_in is .Settings { a.tip.draw(w.w, w.h, p, mut v) }
     v.end(move g)
     v.on_input { move ev => .Send(.SettingsInput { ev }) }
@@ -71,6 +122,31 @@ fn App.settings_view(a: App, w: ui.WindowInfo, mut v: ui.View<Msg>) needs { page
 
 /// The Settings window's own keys and wheel.
 fn App.settings_input(mut a: App, ev: ui.InputEvent) needs { Ground } {
+    // ⌘W is still the window's.
+    let closes = std.os.target() is .MacOs && ev.mods.cmd && ev.kind is .Key { key: .Char { ch: 'w' }, .. }
+    if a.settings.picking().is_some() && !closes {
+        match ev.kind {
+            .Key { key, .. } => {
+                a.send_settings(if row_step(key, ev.mods) is .Some(by) { .Move { by } } else {
+                    match key {
+                        .Enter => .Take { n: .None }
+                        .Escape => .Cancel
+                        _ => .Typed { ev: ev.clone() }
+                    }
+                })
+                return
+            }
+            .Text { .. } => {
+                a.send_settings(.Typed { ev: ev.clone() })
+                return
+            }
+            .Wheel { dy, .. } => {
+                a.send_settings(.Wheel { dy })
+                return
+            }
+            _ => return
+        }
+    }
     match ev.kind {
         .Key { key, repeat } => if !repeat { a.send_settings(.Key { key, mods: ev.mods }) }
         .Wheel { dy, .. } => {

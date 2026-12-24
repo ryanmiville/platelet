@@ -102,7 +102,7 @@ fn appended(now: str, text: str) -> Vec<notes.merge.Splice> ensures { r => notes
 
 /// The answer to `c`, or `None` for a command only the app (or the CLI) can answer.
 pub fn answer(mut cx: Ctx, c: Command) -> Option<Reply> needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, std.Log } {
-    if c.needs_app() || c is .Mcp | .Render { .. } { return .None }
+    if c.needs_app() || c is .Mcp | .Render { .. } | .Models { .. } { return .None }
     .Some(try { cx.answered(c)? } catch { e => refused(e) })
 }
 
@@ -311,6 +311,8 @@ pub fn config(store: notes.Store, p: notes.Prefs, hotkey_refused: Option<str>) -
         text_size: p.text_size
         counts: p.counts
         vim: p.vim
+        agent_model: p.agent_model.clone()
+        agent_thinking: p.agent_thinking.clone()
         notes_folder: store.dir.clone()
         notes_folder_default: p.notes_folder.is_none()
     }

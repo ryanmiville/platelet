@@ -4,7 +4,7 @@ priv fn line(mut t: Talk, text: str) -> Vec<Effect> { step(mut t, .Line { text: 
 
 /// A talk whose agent is at work.
 priv fn working() -> Talk {
-    let t = Talk.new("/notes", "make a table", "1")
+    let t = Talk.new("/notes", "make a table", Pick {}, "1")
     let _ = step(mut t, .Started)
     let _ = line(mut t, "{\"id\":0,\"result\":{\"agentInfo\":{\"name\":\"OpenCode\"}}}")
     let _ = line(mut t, "{\"id\":1,\"result\":{\"sessionId\":\"s\"}}")
@@ -37,7 +37,7 @@ test "it can be told more once it has answered, and answers that anew" {
 
 test "pictures go with the request, as links to an agent that doesn't take them" {
     for sees in [true, false] {
-        let t = Talk.new("/notes", "draw this", "1")
+        let t = Talk.new("/notes", "draw this", Pick {}, "1")
         t.pictures.push(.{ path: "/a b.png", sent: .Some(.{ mime: "image/png", base64: "QUJD" }) })
         let _ = step(mut t, .Started)
         let _ = line(mut t, "{\"id\":0,\"result\":{\"agentCapabilities\":{\"promptCapabilities\":{\"image\":$sees}}}}")
@@ -45,6 +45,52 @@ test "pictures go with the request, as links to an agent that doesn't take them"
         let block = if sees { "{\"type\":\"image\",\"mimeType\":\"image/png\",\"data\":\"QUJD\"}" } else { "{\"type\":\"resource_link\",\"name\":\"a b.png\",\"uri\":\"file:///a%20b.png\"}" }
         assert sent.len() == 1 && sent[0] is .Write { line } && line.contains("\"text\":\"draw this\"},$block]")
     }
+}
+
+priv const MODELS: str = "{\"id\":\"m\",\"category\":\"model\",\"currentValue\":\"a/x\",\"options\":[{\"value\":\"a/x\",\"name\":\"A/X\"},{\"group\":\"b\",\"options\":[{\"value\":\"b/y\",\"name\":\"B/Y\"}]}]}"
+priv const LEVELS: str = "{\"id\":\"e\",\"category\":\"thought_level\",\"options\":[{\"value\":\"default\",\"name\":\"Default\"},{\"value\":\"high\",\"name\":\"High\"}]}"
+
+priv fn opened_with(move t: Talk, forgets: bool, options: str) -> (Talk, Vec<Effect>) {
+    let t = t
+    let _ = step(mut t, .Started)
+    let _ = line(mut t, "{\"id\":0,\"result\":{\"agentCapabilities\":{\"sessionCapabilities\":{${if forgets { "\"delete\":{}" } else { "" }}}}}}")
+    let fx = line(mut t, "{\"id\":1,\"result\":{\"sessionId\":\"s\",\"configOptions\":[$options]}}")
+    (t, fx)
+}
+
+priv fn writes(fx: Vec<Effect>, part: str) -> bool { !fx.is_empty() && fx[fx.len() - 1] is .Write { line } && line.contains(part) }
+
+test "the picked model is set, then its thinking level, then it is asked" {
+    let (t, fx) = opened_with(Talk.new("/", "p", Pick { model: .Some("b/y"), thinking: .Some("high") }, "1"), true, MODELS)
+    let t = t
+    assert writes(fx, "\"configId\":\"m\",\"value\":\"b/y\"")
+    assert writes(line(mut t, "{\"id\":2,\"result\":{\"configOptions\":[$MODELS,$LEVELS]}}"), "\"configId\":\"e\",\"value\":\"high\"")
+    assert writes(line(mut t, "{\"id\":3,\"result\":{\"configOptions\":[$MODELS,$LEVELS]}}"), "session/prompt")
+}
+
+test "with nothing picked the agent is left as it is, and what is gone isn't swapped for another" {
+    let (_, fx) = opened_with(Talk.new("/", "p", Pick {}, "1"), true, MODELS)
+    assert writes(fx, "session/prompt")
+    for pick in [Pick { model: .Some("b/z") }, Pick { thinking: .Some("high") }] {
+        let (_, fx) = opened_with(Talk.new("/", "p", pick, "1"), true, MODELS)
+        assert fx.len() == 1 && fx[0] is .Failed { .. }
+    }
+}
+
+test "a look tells what there is, and leaves no session behind" {
+    for forgets in [true, false] {
+        let (t, _) = opened_with(Talk.look("/", .Some("b/y"), "1"), forgets, MODELS)
+        let t = t
+        let fx = line(mut t, "{\"id\":2,\"result\":{\"configOptions\":[$MODELS,$LEVELS]}}")
+        assert fx[0] == .Offers { offer: Offer { models: [.{ id: "a/x", name: "A/X" }, .{ id: "b/y", name: "B/Y" }], own: "a/x", model: .Some("b/y"), levels: [.{ id: "default", name: "Default" }, .{ id: "high", name: "High" }] } }
+        if forgets {
+            assert writes(fx, "session/delete")
+            assert line(mut t, "{\"id\":3,\"result\":{}}") == [.Looked { session: .None }]
+        } else { assert fx[1] == .Looked { session: .Some("s") } }
+    }
+    // A model that is gone has no levels.
+    let (_, fx) = opened_with(Talk.look("/", .Some("b/z"), "1"), true, "$MODELS,$LEVELS")
+    assert fx[0] is .Offers { offer } && offer.levels.is_empty() && offer.models.len() == 2
 }
 
 priv const LEAVE: str = "{\"id\":7,\"method\":\"session/request_permission\",\"params\":{\"toolCall\":{\"title\":\"x\",\"kind\":\"execute\",\"rawInput\":{\"command\":\"rm a\"}},\"options\":[{\"optionId\":\"y\",\"kind\":\"allow_once\"},{\"optionId\":\"n\",\"kind\":\"reject_once\"}]}}"
@@ -61,7 +107,7 @@ test "leave is the person's to give, one request at a time" {
 }
 
 test "what isn't the protocol is passed over, and a refusal says why" {
-    let t = Talk.new("/", "p", "1")
+    let t = Talk.new("/", "p", Pick {}, "1")
     let _ = step(mut t, .Started)
     assert line(mut t, "Welcome back!").is_empty() && line(mut t, "[1]").is_empty() && line(mut t, "").is_empty()
     assert line(mut t, "{\"id\":0,\"error\":{\"message\":\"sign in\"}}") == [.Failed { why: "sign in" }]

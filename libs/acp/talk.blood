@@ -1,24 +1,64 @@
 /// One request to an agent over the Agent Client Protocol (https://agentclientprotocol.com): JSON
 /// lines on the agent's stdin and stdout. [[Talk]] is the client's side as a state machine: it is told
 /// what the agent wrote and what the person chose, and says what to write back. [[converse]] runs the
-/// agent itself.
+/// agent itself, and [[look]] one that is only asked what models it has.
 ///
 /// The agent keeps its own tools, model and permissions. When it wants leave for something, the person
 /// is asked ([[Effect.Ask]]); nothing is ever allowed on their behalf.
 namespace acp
 
-/// How far the request is. Each stage waits for the answer to a request: 0, 1, then 2 and on.
+/// How far the request is. Each stage waits for the answer to the request sent last.
 @derive(Eq, Show)
 enum Stage {
     /// Said hello.
     Greeting
     /// Asked for a session.
     Opening
+    /// Told which model to use, or how hard to think.
+    Setting { session: str, what: Knob }
     /// The agent is at it.
     Working { session: str }
     /// It has answered, and may be told more.
     Answered { session: str }
+    /// Told to forget the session, which was only for looking.
+    Leaving
     Over
+}
+
+/// What a session is told before it is asked anything, in this order: the levels are the model's.
+@derive(Copy, Eq, Show)
+enum Knob { Model, Thinking }
+
+/// What the protocol calls it (https://agentclientprotocol.com/protocol/session-config-options).
+fn Knob.category(k: Knob) -> str { match k { .Model => "model", .Thinking => "thought_level" } }
+
+/// The model and the thinking level to ask with, by the agent's own ids; `None` leaves it to the agent.
+@derive(Eq, Show)
+pub struct Pick { pub model: Option<str> = .None, pub thinking: Option<str> = .None }
+
+/// Something to pick: the agent's id for it, and its name.
+@derive(Eq, Show)
+pub struct Choosable { pub id: str, pub name: str }
+
+/// What there is to pick from.
+@derive(Eq, Show)
+pub struct Offer {
+    pub models: Vec<Choosable>
+    /// The model it uses when none is picked.
+    pub own: str
+    /// The model `levels` are for: the one asked about, `None` for its own.
+    pub model: Option<str>
+    /// How hard that model can think. Empty: it has no such levels.
+    pub levels: Vec<Choosable>
+}
+
+/// What a talk is for.
+@derive(Copy, Eq, Show)
+enum Aim {
+    /// To send the prompt.
+    Ask
+    /// Only to see what models there are.
+    Look
 }
 
 pub struct Talk {
@@ -26,8 +66,14 @@ pub struct Talk {
     prompt: str
     version: str
     pictures: Vec<Picture> = []
-    /// How many messages it was sent.
-    sent: u64 = 0
+    aim: Aim = .Ask
+    pick: Pick = Pick {}
+    /// The model it uses by itself.
+    own: str = ""
+    /// The id of the next request.
+    next: u64 = 0
+    /// Whether the agent can delete a session.
+    forgets: bool = false
     /// Whether the agent takes pictures in a message.
     sees: bool = false
     stage: Stage = .Greeting
@@ -70,9 +116,16 @@ pub enum Effect {
     /// It is done, and this was the last thing it said, unless it is told more.
     Done { said: str }
     Failed { why: str }
+    /// What there is to pick from.
+    Offers { offer: Offer }
+    /// It is done looking. A `session` is left that the agent can't delete over the protocol.
+    Looked { session: Option<str> }
 }
 
-pub fn Talk.new(cwd: str, prompt: str, version: str) -> Talk { Talk { cwd: cwd.clone(), prompt: prompt.clone(), version: version.clone() } }
+pub fn Talk.new(cwd: str, prompt: str, pick: Pick, version: str) -> Talk { Talk { cwd: cwd.clone(), prompt: prompt.clone(), pick: pick.clone(), version: version.clone() } }
+
+/// A talk that only looks what there is to pick from: the levels are those of `model`.
+pub fn Talk.look(cwd: str, model: Option<str>, version: str) -> Talk { Talk { cwd: cwd.clone(), prompt: "", version: version.clone(), aim: .Look, pick: Pick { model: model.clone() } } }
 
 priv fn json(s: str) -> str { std.json.encode(s) }
 
@@ -88,14 +141,18 @@ priv fn at(v: std.json.Value, path: [str]) -> std.json.Value {
 
 priv fn words(v: std.json.Value, path: [str]) -> str { at(v, path).as_str() ?? "" }
 
-priv fn request(id: u64, method: str, params: str) -> Effect { .Write { line: "{\"jsonrpc\":\"2.0\",\"id\":$id,\"method\":${json(method)},\"params\":$params}" } }
+priv fn Talk.request(mut t: Talk, method: str, params: str) -> Effect {
+    let id = t.next
+    t.next += 1
+    .Write { line: "{\"jsonrpc\":\"2.0\",\"id\":$id,\"method\":${json(method)},\"params\":$params}" }
+}
 
 priv fn reply(id: str, result: str) -> Effect { .Write { line: "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":$result}" } }
 
 pub fn step(mut t: Talk, ev: Event) -> Vec<Effect> {
     if t.stage is .Over { return [] }
     match ev {
-        .Started => [request(0, "initialize", "{\"protocolVersion\":1,\"clientCapabilities\":{},\"clientInfo\":{\"name\":\"platelet\",\"title\":\"Platelet\",\"version\":${json(t.version)}}}")]
+        .Started => [t.request("initialize", "{\"protocolVersion\":1,\"clientCapabilities\":{},\"clientInfo\":{\"name\":\"platelet\",\"title\":\"Platelet\",\"version\":${json(t.version)}}}")]
         .Line { text } => {
             // A program may print something else first.
             let msg = std.json.Value.parse(text) ?? { return [] }
@@ -126,8 +183,11 @@ priv fn Talk.heard(mut t: Talk, msg: std.json.Value) -> Vec<Effect> {
 
 /// The answer to one of our requests.
 priv fn Talk.answered(mut t: Talk, id: str, msg: std.json.Value) -> Vec<Effect> {
-    let place = match t.stage { .Greeting => "0", .Opening => "1", _ => "${t.sent + 1}" }
-    if id != place { return [] }
+    if id.is_empty() || id != "${t.next - 1}" { return [] }
+    if t.stage is .Leaving {
+        t.stage = .Over
+        return [.Looked { session: .None }]
+    }
     let fault = at(msg, ["error"])
     if !fault.is_null() {
         t.stage = .Over
@@ -140,14 +200,21 @@ priv fn Talk.answered(mut t: Talk, id: str, msg: std.json.Value) -> Vec<Effect> 
             if name.is_empty() { name = words(msg, ["result", "agentInfo", "name"]) }
             if !name.is_empty() { t.agent = name }
             t.sees = at(msg, ["result", "agentCapabilities", "promptCapabilities", "image"]).as_bool() ?? false
+            t.forgets = at(msg, ["result", "agentCapabilities", "sessionCapabilities", "delete"]).is_object()
             t.stage = .Opening
-            [request(1, "session/new", "{\"cwd\":${json(t.cwd)},\"mcpServers\":[]}")]
+            [t.request("session/new", "{\"cwd\":${json(t.cwd)},\"mcpServers\":[]}")]
         }
         .Opening => {
             let session = words(msg, ["result", "sessionId"])
-            [t.tell(session)]
+            let options = at(msg, ["result", "configOptions"])
+            t.own = words(knob(options, .Model), ["currentValue"])
+            t.set(session, options, .Model)
         }
-        .Answered { .. } | .Over => []
+        .Setting { session, what } => {
+            let options = at(msg, ["result", "configOptions"])
+            match what { .Model => t.set(session, options, .Thinking), .Thinking => [t.tell(session)] }
+        }
+        .Answered { .. } | .Leaving | .Over => []
         .Working { session } => {
             t.stage = .Over
             match words(msg, ["result", "stopReason"]) {
@@ -163,13 +230,69 @@ priv fn Talk.answered(mut t: Talk, id: str, msg: std.json.Value) -> Vec<Effect> 
     }
 }
 
+/// The setting for `k` among a session's.
+priv fn knob(options: std.json.Value, k: Knob) -> std.json.Value {
+    for i in 0..options.len() { if options.at_view(i) is .Some(o) && words(o, ["category"]) == k.category() { return o.to_owned() } }
+    .Null
+}
+
+/// What a setting can be, whether or not the agent sorts it into groups.
+priv fn choices(setting: std.json.Value) -> Vec<Choosable> {
+    let out: Vec<Choosable> = []
+    let all = at(setting, ["options"])
+    for i in 0..all.len() {
+        let .Some(o) = all.at_view(i) else { continue }
+        if o.get_view("options").is_some() { for c in choices(o.to_owned()) { out.push(c.clone()) } } else { out.push(.{ id: words(o, ["value"]), name: words(o, ["name"]) }) }
+    }
+    out
+}
+
+/// Sets what was picked, from `k` on, then goes on to what the talk is for. What the agent doesn't have
+/// any more isn't passed over: someone picked it over the others.
+priv fn Talk.set(mut t: Talk, session: str, options: std.json.Value, k: Knob) -> Vec<Effect> {
+    let picked = match k { .Model => t.pick.model.clone(), .Thinking => t.pick.thinking.clone() }
+    let there = knob(options, k)
+    if picked is .Some(value) {
+        if choices(there).any({ c => c.id == value }) {
+            t.stage = .Setting { session: session.clone(), what: k }
+            return [t.request("session/set_config_option", "{\"sessionId\":${json(session)},\"configId\":${json(words(there, ["id"]))},\"value\":${json(value)}}")]
+        }
+        if t.aim is .Ask {
+            t.stage = .Over
+            return [.Failed { why: match k {
+                .Model => "it has no model “$value”. Pick another in Settings, under Agents."
+                .Thinking => "“$value” isn't a thinking level of ${words(knob(options, .Model), ["currentValue"])}. Pick another in Settings, under Agents."
+            } }]
+        }
+    }
+    match (k, t.aim) {
+        // The model there was no need to set, or that is gone.
+        (.Model, .Ask) => t.set(session, options, .Thinking)
+        (_, .Ask) => [t.tell(session)]
+        (_, .Look) => t.offer(session, options, picked.is_some() && k is .Model)
+    }
+}
+
+/// Tells what there is, then has the agent forget the session.
+priv fn Talk.offer(mut t: Talk, session: str, options: std.json.Value, gone: bool) -> Vec<Effect> {
+    let levels = if gone { [] } else { choices(knob(options, .Thinking)) }
+    let out: Vec<Effect> = [.Offers { offer: Offer { models: choices(knob(options, .Model)), own: t.own.clone(), model: t.pick.model.clone(), levels } }]
+    if t.forgets {
+        t.stage = .Leaving
+        out.push(t.request("session/delete", "{\"sessionId\":${json(session)}}"))
+    } else {
+        t.stage = .Over
+        out.push(.Looked { session: .Some(session.clone()) })
+    }
+    out
+}
+
 /// Sends the prompt, and waits for what it has to say to it.
 priv fn Talk.tell(mut t: Talk, session: str) -> Effect {
     t.stage = .Working { session: session.clone() }
-    t.sent += 1
     t.message = ""
     t.said = ""
-    request(t.sent + 1, "session/prompt", "{\"sessionId\":${json(session)},\"prompt\":${t.message_blocks()}}")
+    t.request("session/prompt", "{\"sessionId\":${json(session)},\"prompt\":${t.message_blocks()}}")
 }
 
 /// The request, then its pictures: as links to the files for an agent that doesn't take pictures.

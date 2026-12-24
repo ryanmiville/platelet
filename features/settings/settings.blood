@@ -1,6 +1,6 @@
 /// The Settings window (⌘,): a floating sidebar of pages
-/// (General, Shortcuts, Appearance) and pages of inset cards. General holds Vim mode and the folders;
-/// Shortcuts the global hotkey and every action's keys, recorded by pressing them; Appearance the theme, the accent and the note's text size, with a preview.
+/// (General, Shortcuts, Agents, Appearance) and pages of inset cards. General holds Vim mode and the folders;
+/// Shortcuts the global hotkey and every action's keys, recorded by pressing them; Agents the model and the thinking level Platelet asks OpenCode with ([[Picker]]); Appearance the theme, the accent and the note's text size, with a preview.
 ///
 /// An explicit state machine ([[Phase]], [[Event]], [[Effect]], [[step]]). Every change is a
 /// [[notes.Setting]] the app applies with the function `platelet set` uses, so the window and the
@@ -9,9 +9,9 @@ namespace settings
 
 /// The pages, in sidebar order.
 @derive(Copy, Eq, Show)
-pub enum Page { General, Shortcuts, Appearance }
+pub enum Page { General, Shortcuts, Agents, Appearance }
 
-pub fn Page.title(p: Page) -> str { match p { .General => "General", .Shortcuts => "Shortcuts", .Appearance => "Appearance" } }
+pub fn Page.title(p: Page) -> str { match p { .General => "General", .Shortcuts => "Shortcuts", .Agents => "Agents", .Appearance => "Appearance" } }
 
 /// What Shortcuts records keys for.
 @derive(Copy, Eq, Show)
@@ -38,19 +38,18 @@ fn Chord.usual(c: Chord) -> str {
     }
 }
 
-/// The shortcut fields: showing their chords, or one listening for a new one.
-@derive(Copy, Eq, Show)
-pub enum Recorder {
+/// What the page is in the middle of: a shortcut's field listening for its keys, or a list to pick from.
+pub enum Doing {
     Idle
     Recording { which: Chord }
     /// The last one changed: if it couldn't be, its row says why.
     Changed { which: Chord }
+    Picking { picker: Picker }
 }
 
-@derive(Copy, Eq, Show)
 pub enum Phase {
     Closed
-    Open { page: Page, recorder: Recorder, scroll: look.Scroller }
+    Open { page: Page, doing: Doing, scroll: look.Scroller }
 }
 
 pub enum Event {
@@ -65,6 +64,19 @@ pub enum Event {
     Reset { which: Chord }
     /// A key while the window has the keyboard.
     Key { key: ui.KeyIn, mods: ui.Mods }
+    /// Pick the model, or how hard it thinks, from a list.
+    Pick { what: What }
+    /// What there is to pick `what` from: the answer to [[Effect.List]], and again when that changes.
+    Listed { what: What, listing: Listing }
+    /// A key or text for the list's field, and what moves through the list.
+    Typed { ev: ui.InputEvent }
+    Pasted { text: str }
+    Move { by: i64 }
+    Wheel { dy: f32 }
+    /// Use row `n` (a click), or the picked one.
+    Take { n: Option<u64> }
+    /// Close the list, nothing picked.
+    Cancel
     /// The page scrolled to here.
     Scrolled { to: look.Scroller }
     Change { setting: notes.Setting }
@@ -84,18 +96,28 @@ pub enum Effect {
     Set { setting: notes.Setting }
     PickFolder
     ShowFolder { path: str }
+    /// What is there to pick from? [[Event.Listed]] is the answer.
+    List { what: What }
+    /// Copy or paste, in the list's field.
+    Clip { copy: Option<str> }
 }
 
 /// The one transition function.
 pub fn step(mut p: Phase, move ev: Event) -> Vec<Effect> {
     let top = look.Scroller {}
-    match (p, move ev) {
+    if p is .Open { page, doing: .Picking { picker }, scroll } && ev is .Listed { .. } | .Typed { .. } | .Pasted { .. } | .Move { .. } | .Wheel { .. } {
+        let k = picker.clone()
+        let fx = k.step(ev)
+        p = .Open { page, doing: .Picking { picker: k }, scroll }
+        return fx
+    }
+    match (p.clone(), move ev) {
         (.Closed, .Open { page }) => {
-            p = .Open { page: page ?? .General, recorder: .Idle, scroll: top }
+            p = .Open { page: page ?? .General, doing: .Idle, scroll: top }
             [.Raise]
         }
         (.Open { page: was, .. }, .Open { page }) => {
-            p = .Open { page: page ?? was, recorder: .Idle, scroll: top }
+            p = .Open { page: page ?? was, doing: .Idle, scroll: top }
             [.Raise]
         }
         (.Closed, _) => []
@@ -104,40 +126,54 @@ pub fn step(mut p: Phase, move ev: Event) -> Vec<Effect> {
             []
         }
         (_, .Go { page }) => {
-            p = .Open { page, recorder: .Idle, scroll: top }
+            p = .Open { page, doing: .Idle, scroll: top }
             []
         }
-        (.Open { page, recorder, scroll }, .Record { which }) => {
+        (.Open { page, doing, scroll }, .Record { which }) => {
             // The field pressed again stops it.
-            p = .Open { page, recorder: if recorder == (.Recording { which }) { .Idle } else { .Recording { which } }, scroll }
+            p = .Open { page, doing: if doing is .Recording { which: was } && was == which { .Idle } else { .Recording { which } }, scroll }
             []
         }
         (.Open { page, scroll, .. }, .Reset { which }) => {
-            p = .Open { page, recorder: .Changed { which }, scroll }
+            p = .Open { page, doing: .Changed { which }, scroll }
             [.Set { setting: which.setting(which.usual()) }]
         }
-        (.Open { page, recorder: .Recording { which }, scroll }, .Key { key, mods }) => {
+        (.Open { page, doing: .Recording { which }, scroll }, .Key { key, mods }) => {
             let chord = look.Chord { key, mods }
             if key is .Escape && !chord.is_modified() {
-                p = .Open { page, recorder: .Idle, scroll }
+                p = .Open { page, doing: .Idle, scroll }
                 return []
             }
             if key is .Backspace && !chord.is_modified() && !mods.shift && which is .Action { .. } {
-                p = .Open { page, recorder: .Changed { which }, scroll }
+                p = .Open { page, doing: .Changed { which }, scroll }
                 return [.Set { setting: which.setting("none") }]
             }
             // A bare key, or one without ⌘, ⌃ or ⌥, can't be a shortcut: keep listening.
             if !chord.is_modified() { return [] }
             let .Some(spelled) = chord.spell() else { return [] }
-            p = .Open { page, recorder: .Changed { which }, scroll }
+            p = .Open { page, doing: .Changed { which }, scroll }
             [.Set { setting: which.setting(spelled) }]
         }
+        (.Open { page, scroll, .. }, .Pick { what }) => {
+            p = .Open { page, doing: .Picking { picker: Picker { what } }, scroll }
+            [.List { what }]
+        }
+        (.Open { page, doing: .Picking { picker }, scroll }, .Take { n }) => {
+            let .Some(setting) = picker.setting(n) else { return [] }
+            p = .Open { page, doing: .Idle, scroll }
+            [.Set { setting }]
+        }
+        (.Open { page, doing: .Picking { .. }, scroll }, .Cancel) => {
+            p = .Open { page, doing: .Idle, scroll }
+            []
+        }
+        (_, .Pick { .. } | .Take { .. } | .Cancel | .Listed { .. } | .Typed { .. } | .Pasted { .. } | .Move { .. } | .Wheel { .. }) => []
         (_, .Key { key, mods }) => {
             if key is .Char { ch } && ch == 'w' && mods.cmd && !mods.opt && !mods.shift { p = .Closed }
             []
         }
-        (.Open { page, recorder, .. }, .Scrolled { to }) => {
-            p = .Open { page, recorder, scroll: to }
+        (.Open { page, doing, .. }, .Scrolled { to }) => {
+            p = .Open { page, doing, scroll: to }
             []
         }
         (_, .Change { setting }) => [.Set { setting }]
@@ -148,4 +184,7 @@ pub fn step(mut p: Phase, move ev: Event) -> Vec<Effect> {
 }
 
 pub fn Phase.is_open(p: Phase) -> bool { !(p is .Closed) }
-pub fn Phase.is_recording(p: Phase) -> bool { p is .Open { recorder: .Recording { .. }, .. } }
+pub fn Phase.is_recording(p: Phase) -> bool { p is .Open { doing: .Recording { .. }, .. } }
+/// What is being picked from a list.
+pub fn Phase.picking(p: Phase) -> Option<What> { if p is .Open { doing: .Picking { picker }, .. } { .Some(picker.what) } else { .None } }
+pub fn Phase.is_on(p: Phase, page: Page) -> bool { p is .Open { page: at, .. } && at == page }

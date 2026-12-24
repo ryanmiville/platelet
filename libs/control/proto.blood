@@ -25,10 +25,10 @@ pub struct Request { pub envelope: Envelope, pub command: Command }
 /// A page of the Settings window.
 @derive(Copy, Eq, Show, std.Json)
 @std.Json(rename_all: "kebab-case")
-pub enum SettingsTab { General, Shortcuts, Appearance }
+pub enum SettingsTab { General, Shortcuts, Agents, Appearance }
 
 pub fn SettingsTab.parse(w: str) -> Option<SettingsTab> {
-    match w { "general" => .Some(.General), "shortcuts" => .Some(.Shortcuts), "appearance" => .Some(.Appearance), _ => .None }
+    match w { "general" => .Some(.General), "shortcuts" => .Some(.Shortcuts), "agents" => .Some(.Agents), "appearance" => .Some(.Appearance), _ => .None }
 }
 
 /// Every action. `note: None` means the note the window shows (the last one shown, with the app
@@ -119,6 +119,9 @@ pub enum Command {
     Settings { tab: Option<SettingsTab> }
     /// Every setting's value.
     Config
+    /// The models OpenCode has, those `query` finds, and the thinking levels of the one that is set.
+    /// The command line asks OpenCode itself.
+    Models { query: Option<str> }
     /// Changes one setting, as the Settings window does.
     Set { setting: notes.Setting }
 }
@@ -131,6 +134,10 @@ pub fn Command.needs_app(c: Command) -> bool {
         _ => false
     }
 }
+
+/// A model or a thinking level: OpenCode's id for it, which `set` takes, and its name.
+@derive(Eq, Show, std.Json)
+pub struct Named { pub id: str, pub name: str }
 
 /// Lines of a note, from 1, both ends included.
 @derive(Copy, Eq, Show, std.Json)
@@ -255,10 +262,15 @@ pub enum Reply {
         text_size: notes.TextSize
         counts: bool
         vim: bool = true
+        /// What OpenCode is asked with, by its ids; `None` for its own defaults.
+        agent_model: Option<str> = .None
+        agent_thinking: Option<str> = .None
         notes_folder: str
         /// Whether the notes folder is the default one.
         notes_folder_default: bool
     }
+    /// [[Command.Models]]: `own` is the one OpenCode uses when none is set, `model` the one that is.
+    Models { models: Vec<Named>, own: str, model: Option<str>, thinking: Vec<Named> }
     /// The Vim mappings every blood-vim app shares.
     Keymap {
         file: str

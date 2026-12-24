@@ -88,12 +88,17 @@ pub enum Setting {
     Counts { value: bool }
     /// Whether notes are edited with Vim's modes and keys.
     Vim { value: bool }
+    /// The model OpenCode answers comments with (`anthropic/claude-opus-4-6`), or `None` for its own.
+    /// The thinking level goes back to the default with it: levels are a model's.
+    AgentModel { value: Option<str> }
+    /// How hard it thinks (`high`), or `None` for its own default.
+    AgentThinking { value: Option<str> }
     /// The notes folder (absolute), or `None` for the default (`<data>/notes`).
     NotesFolder { value: Option<str> }
 }
 
 /// Every setting's name, for `set`'s help and errors.
-pub const SETTING_KEYS: [str; 8] = ["hotkey", "shortcut", "theme", "accent", "text-size", "counts", "vim", "notes-folder"]
+pub const SETTING_KEYS: [str; 10] = ["hotkey", "shortcut", "theme", "accent", "text-size", "counts", "vim", "agent-model", "agent-thinking", "notes-folder"]
 
 /// The settings' names, for a sentence.
 pub fn setting_keys() -> str {
@@ -122,6 +127,9 @@ pub struct Prefs {
     pub counts: bool = true
     /// Whether notes are edited with Vim's modes and keys, or as any text field.
     pub vim: bool = true
+    /// The model and the thinking level OpenCode is asked with, by its own ids, when not its defaults.
+    pub agent_model: Option<str> = .None
+    pub agent_thinking: Option<str> = .None
     /// Where the notes are, when not the default `<data>/notes`.
     pub notes_folder: Option<str> = .None
     /// Markdown files opened from outside the notes folder, most recent first.
@@ -173,6 +181,17 @@ pub fn Prefs.apply(mut p: Prefs, setting: Setting) -> str needs { std.sys.Fs } f
             p.vim = on
             if on { "vim: on" } else { "vim: off" }
         }
+        .AgentModel(model) => {
+            if model is .Some(m) && !(m.contains("/") && is_word(m)) { fail .Invalid("“$m” isn't a model: provider/model, as `platelet models` lists them") }
+            if p.agent_model != model { p.agent_thinking = .None }
+            p.agent_model = model.clone()
+            "agent model: ${model ?? "OpenCode's default"}"
+        }
+        .AgentThinking(level) => {
+            if level is .Some(l) && !is_word(l) { fail .Invalid("“$l” isn't a thinking level: a word, as `platelet models` lists them") }
+            p.agent_thinking = level.clone()
+            "agent thinking: ${level ?? "OpenCode's default"}"
+        }
         .NotesFolder(.None) => {
             p.notes_folder = .None
             // The note showing was in the old folder.
@@ -188,6 +207,9 @@ pub fn Prefs.apply(mut p: Prefs, setting: Setting) -> str needs { std.sys.Fs } f
         }
     }
 }
+
+/// Whether it could be an id of OpenCode's: only OpenCode knows which it has.
+priv fn is_word(s: str) -> bool { !s.is_empty() && !s.contains(" ") && !s.contains("\n") }
 
 priv fn prefs_path(data: str) -> str { std.path.join(data, "prefs.json") }
 
