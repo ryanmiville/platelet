@@ -57,6 +57,8 @@ UI calls:
   row says whether agents may run it (`Agents`: `Read`, `Act` or `No`); the tools in `mcp.blood` cover
   exactly the `Read` and `Act` rows (`scripts/docs.sh --check` fails otherwise). Its tools edit
   notes, never the window: no tool may switch the note, move the cursor or show anything.
+- **Not drivable, on purpose:** allowing what the agent behind `⌘/` asks leave for
+  (`features/errand`). An agent with a shell could allow itself.
 - People's scripts and agents rely on the protocol and the words. Breaking a `Command` or `Reply` bumps
   `control.VERSION`.
 - Drive the live app: `platelet toggle`, `platelet new --title Ideas "# Ideas"`,

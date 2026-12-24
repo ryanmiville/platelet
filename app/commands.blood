@@ -82,20 +82,10 @@ priv fn said(message: str) -> control.Reply { .Ok { message: message.clone() } }
 /// person), then follows what it changed: a change to the open note lands in the editor as an edit
 /// to the note as typed.
 pub fn App.exec(mut a: App, c: control.Command, by: Option<str>) -> control.Reply needs { Ground } {
-    let open: Option<str> = if a.editor.doc() is .Some(d) { .Some(d.id) } else { .None }
-    let cx = control.Ctx {
-        store: a.store.clone()
-        journal: a.journal.clone()
-        comments: a.comments.clone()
-        prefs: a.prefs.clone()
-        live: control.Live { id: open, text: a.editor.vim.engine.text.clone() }
-        by: by.clone()
-    }
+    let cx = a.context(by)
     let now = std.sys.Clock.now()
     let reply = control.answer(mut cx, c) ?? .Error { code: .Invalid, message: "not a notes command" }
-    // Before the changes land, which it is kept on its words through.
-    a.set_comments(cx.comments)
-    for change in cx.live.changes { a.send(.Outside { splices: change.splices.clone(), by: change.by.clone(), now }) }
+    a.follow(cx, now)
     // An agent that read the open note, or a comment on it, is in it.
     if by is .Some(name) && a.editor.doc() is .Some(d) {
         let read = match reply {
@@ -105,9 +95,29 @@ pub fn App.exec(mut a: App, c: control.Command, by: Option<str>) -> control.Repl
         }
         if read { a.send(.Read { by: name.clone(), now }) }
     }
+    reply
+}
+
+/// What something `by` asks for runs against: the notes as they are now.
+fn App.context(a: App, by: Option<str>) -> control.Ctx {
+    let open: Option<str> = if a.editor.doc() is .Some(d) { .Some(d.id) } else { .None }
+    control.Ctx {
+        store: a.store.clone()
+        journal: a.journal.clone()
+        comments: a.comments.clone()
+        prefs: a.prefs.clone()
+        live: control.Live { id: open, text: a.editor.vim.engine.text.clone() }
+        by: by.clone()
+    }
+}
+
+/// Takes in what was done to `cx`.
+fn App.follow(mut a: App, cx: control.Ctx, now: u64) needs { Ground } {
+    // Before the changes land, which it is kept on its words through.
+    a.set_comments(cx.comments)
+    for change in cx.live.changes { a.send(.Outside { splices: change.splices.clone(), by: change.by.clone(), now }) }
     a.keep(cx.prefs)
     a.refresh()
-    reply
 }
 
 /// Changes one setting (the Settings window, the palette, `set` and `theme`), with the code the

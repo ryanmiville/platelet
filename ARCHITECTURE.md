@@ -19,6 +19,7 @@ between them.
 | `switcher` | The note switcher (⌘P): its search field, rows, and the delete shortcut on the picked note | `app/panels.blood` |
 | `confirm` | The question before a note is deleted; it has the whole keyboard while it asks. `platelet delete` doesn't ask | `app/panels.blood` |
 | `comment` | Leaving a comment for an agent (⌘/): the field under what is selected | `app/comments.blood` |
+| `errand` | The agent Platelet runs itself for a comment nobody is listening for: whether it is at one, the leave it asks for, and what went wrong | `app/errands.blood` |
 | `settings` | The Settings window (⌘,): a floating sidebar and inset cards. General: Vim mode, the folders. Shortcuts: the hotkey and every action's keys, recorded by pressing them. Appearance: theme, accent, text size, counts, a preview. Every change is a `notes.Setting`, applied as `platelet set` applies it | `app/settings.blood` |
 
 ### `libs/`: engines, and the look
@@ -33,6 +34,7 @@ None but `look` reaches the UI toolkit.
 | `code` | Fenced code's colours: Blood's lexers (`pkg/syntax`), and a plain one for the languages it hasn't |
 | `diagram` | Mermaid diagrams as plain shapes, lines and labels. Boxes and arrows share one layout in ranks (`graph/`). A diagram that doesn't read shows as code |
 | `pictures` | Image files decoded, turned upright and made small enough to draw |
+| `acp` | One request to an agent over the [Agent Client Protocol](https://agentclientprotocol.com): the client's side as a state machine (`talk.blood`), running it (`run.blood`), and finding OpenCode (`opencode.blood`) |
 | `control` | The control protocol (`Command`, `Reply`, `VERSION`), the one command table (usage, docs, MCP tools), the owner-only Unix socket (`transport.blood`), the command line (`cli.blood`), the answers to commands about notes (`exec.blood`), and the MCP server (`mcp.blood`, and `events.blood` for the comments it pushes) |
 | `look` | The design system on the toolkit: palettes, type, sizes, icons and widgets (keycaps, popover, rows, fields, tooltips, the caret's blink, Settings' cards). The only place colours and sizes are chosen |
 
@@ -96,11 +98,16 @@ template, and `assets/` the fonts and the welcome note, which ship with the app.
   words through every change to it (`Comment.follow`). An agent hears of one by an MCP event:
   `platelet mcp` looks at that file four times a second while a client has a stream open. Asking for the
   comments marks them read; an agent's edit to the words of one it has read, or `resolve`, takes it away.
+- **Errands:** a comment no agent has taken after a second is Platelet's to see to. A worker
+  (`run_errands`) starts `opencode acp`, with the environment of the person's shell, and hands it the
+  request, the words and the note. It answers with new text for those words, which lands as any agent's
+  edit does (`Ctx.land`). One at a time; taking the comment back stops it. Its requests for leave are
+  shown and never answered for the person: there is no command to allow one, as an agent could run it.
 - **Summoning:** the hotkey and `platelet toggle` both step `Shown`. On macOS the window starts
   hidden, elsewhere shown. Showing it looks at the folder first.
 - **Settings:** the Settings window, the palette, `platelet set` and `theme` all end in
   `notes.Prefs.apply`; the app then follows the change (registers the hotkey, opens the new folder).
-- **Pictures:** the editor says which it wants; a worker (`work`, the app's one other thread) reads and
+- **Pictures:** the editor says which it wants; a worker (`work`, a thread of its own) reads and
   decodes them, and wakes the window when one is ready to upload.
 
 ## 4. Effects
@@ -143,6 +150,8 @@ Each is an `enum` and a `step`. States that can't be together can't be written.
 | The agent in the note | `Guest` in `features/editor/guest.blood` | `Away`, or `Here` since a time, its caret `Up` or `Down` |
 | A comment on the note | `MarkState` in `features/editor/marks.blood` | `Waiting`, or `Taken` since a time |
 | The switcher, the palette, the comment field, the question, Settings | each `Phase` in `features/` | `Closed`, `Open` (and `Renaming`, `Recording`, `Asking`; Settings' `Recorder` for a shortcut being pressed) |
+| The agent asked for a comment | `Phase` in `features/errand/errand.blood` | `Idle`, `Working`, `Asking` (its question `held` once it has the keyboard), `Telling` until a time |
+| A request to an agent | `Stage` in `libs/acp/talk.blood` | `Greeting`, `Opening`, `Working` in a session, `Over` |
 | The window | `Shown` in `app/app.blood` | `Shown`, `Hidden` |
 | The global hotkey | `app/hotkey.blood` | `Pending`, `Live`, `Refused` with why |
 | The open note's file | `Watch` in `app/disk.blood` | `Idle`, `Following` |
@@ -199,7 +208,8 @@ To move to another release: change `tag` in `scripts/deps.sh`, run it, and mend 
 flowchart TB
   APP["app (platelet)"]
   EDITOR["features/editor"]
-  OTHERS["features/ palette, switcher, comment, confirm, settings"]
+  OTHERS["features/ palette, switcher, comment, confirm, errand, settings"]
+  ACP["libs/acp"]
   LOOK["libs/look"]
   CONTROL["libs/control"]
   CODE["libs/code"]
@@ -210,6 +220,7 @@ flowchart TB
   PICTURES["libs/pictures"]
   UI["pkg/ui"]
   APP --> EDITOR & OTHERS & CONTROL & PICTURES
+  OTHERS --> ACP
   EDITOR --> LOOK & CODE & DIAGRAM & VIM
   OTHERS --> LOOK & NOTES
   LOOK --> UI & DIAGRAM & PAGE

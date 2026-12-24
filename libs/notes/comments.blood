@@ -143,6 +143,12 @@ pub fn Comments.resolve(mut c: Comments, id: u64) -> Option<Comment> {
     .None
 }
 
+/// Comment `id`, while it is there.
+pub fn Comments.with(c: Comments, id: u64) -> Option<Comment> {
+    for o in c.open { if o.id == id { return .Some(o.clone()) } }
+    .None
+}
+
 /// Those on `note`, lost ones too.
 pub fn Comments.on(c: Comments, note: str) -> Vec<Comment> {
     let out: Vec<Comment> = []

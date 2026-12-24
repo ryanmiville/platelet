@@ -32,6 +32,7 @@ pub fn view(w: Win, a: App, now_ms: u64, mut v: ui.View<Msg>) needs { page.Type,
     v.scope("switcher", { move ev => .Switcher { ev } }) { mut v => switcher.view(a.switcher, look.popover_w(a.window.w), now_ms, a.prefs.shortcut("delete"), a.prefs.shortcut("new"), caret, a.half, over, mut v) }
     v.scope("palette", { move ev => .Palette { ev } }) { mut v => palette.view(a.palette, look.popover_w(a.window.w), caret, a.half, over, mut v) }
     if a.comment_bar() is .Some(bar) { v.scope("comment", { move ev => .Comment { ev } }) { mut v => comment.view(a.comment, bar, caret, a.half, over, mut v) } }
+    v.scope("agent", { move ev => .Agent { ev } }) { mut v => errand.view(a.errand, a.errand_place(), a.window.w, a.window.h, over, mut v) }
     v.scope("confirm", { move ev => .Confirm { ev } }) { mut v => confirm.view(a.confirm, over, mut v) }
     if a.tip_in is .Notes { a.tip.draw(a.window.w, a.window.h, p, mut v) }
     v.end(move g)

@@ -16,6 +16,7 @@ pub enum Msg {
     Palette { ev: palette.Event }
     Confirm { ev: confirm.Event }
     Comment { ev: comment.Event }
+    Agent { ev: errand.Event }
     Settings { ev: settings.Event }
     /// A key or a wheel turn on the Settings window.
     SettingsInput { ev: ui.InputEvent }
@@ -59,6 +60,9 @@ pub struct App {
     pub palette: palette.Phase = .Closed
     pub confirm: confirm.Phase = .Closed
     pub comment: comment.Phase = .Closed
+    /// The agent Platelet asks itself, and what goes between them.
+    pub errand: errand.Phase = .Idle
+    pub errands: Errands
     /// A Mac's window waits hidden for its first summon; elsewhere it opens at launch.
     pub shown: Shown = .Shown
     /// Where the window was when Platelet last ran, and where it is as far as is written down.
@@ -101,10 +105,12 @@ pub fn App.load() -> App needs { std.sys.Env, std.sys.Fs } {
     let prefs = notes.Prefs.load(base.data)
     let paths = base.with_folder(prefs.notes_folder)
     let frame = Frame.load(paths.data)
+    let comments = notes.Comments.load(paths.data)
     App {
         store: notes.Store.open(paths.notes)
         journal: notes.Journal.open(paths.data)
-        comments: notes.Comments.load(paths.data)
+        errands: Errands { asked: comments.last }
+        comments
         paths
         prefs
         editor: editor.Editor.new()
@@ -154,6 +160,7 @@ pub fn App.update(mut a: App, move m: Msg) needs { Ground } {
         .Palette { ev } => a.send_palette(move ev)
         .Confirm { ev } => a.send_confirm(move ev)
         .Comment { ev } => a.send_comment(move ev)
+        .Agent { ev } => a.send_errand(move ev)
         .Settings { ev } => match move ev {
             .Pointed { ev } => {
                 a.tip_in = .Settings

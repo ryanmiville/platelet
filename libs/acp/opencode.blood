@@ -1,0 +1,74 @@
+/// Finding OpenCode, which speaks ACP as `opencode acp`. An app opened from the Dock doesn't have the
+/// environment a terminal does (where programs are, the keys for models), so that is asked of the
+/// person's shell, once.
+namespace acp
+
+/// A program to run instead of the `opencode` that is found.
+pub const OVERRIDE: str = "PLATELET_OPENCODE"
+
+priv const MARK: str = "--- platelet ---"
+
+/// What the app's own environment says of where to look. Read before the worker starts, which may not.
+pub struct Surroundings { path: str, home: str, shell: str, program: Option<str>, in_terminal: bool }
+
+pub fn surroundings() -> Surroundings needs { std.sys.Env } {
+    Surroundings {
+        path: std.sys.Env.var("PATH") ?? ""
+        home: std.sys.Env.var("HOME") ?? ""
+        shell: std.sys.Env.var("SHELL") ?? "/bin/zsh"
+        program: std.sys.Env.var(OVERRIDE)
+        in_terminal: std.sys.Env.var("TERM").is_some()
+    }
+}
+
+/// The command that starts it, or `None` when it isn't installed.
+pub fn opencode(s: Surroundings) -> Option<std.sys.Command> needs { std.sys.Fs, std.sys.Process } {
+    // In a terminal the environment is the shell's already.
+    let env: Option<Vec<str>> = if s.in_terminal { .None } else { shell_env(s.shell) }
+    let path = s.path.clone()
+    if env is .Some(vars) { for v in vars { if v.starts_with("PATH=") { path = v["PATH=".len()..].clone() } } }
+    let program = s.program.clone() ?? find(path, s.home)?
+    .Some(.{ env, stdout: .Capture, stderr: .Null, timeout_ns: 86_400_000_000_000, ..std.sys.argv_command([program, "acp"]) })
+}
+
+priv fn find(path: str, home: str) -> Option<str> needs { std.sys.Fs } {
+    let dirs = path.split(":")
+    for d in ["$home/.opencode/bin", "$home/.local/bin", "$home/.bun/bin", "/opt/homebrew/bin", "/usr/local/bin"] { dirs.push(d.clone()) }
+    for d in dirs {
+        let at = std.path.join(d, "opencode")
+        if !d.is_empty() && (std.sys.Fs.exists(at) ?? false) { return .Some(at) }
+    }
+    .None
+}
+
+/// The environment of the person's own shell, as if they had opened a terminal.
+priv fn shell_env(shell: str) -> Option<Vec<str>> needs { std.sys.Process } {
+    let ran = try { std.sys.Process.run(.{ stdout: .Capture, stderr: .Null, timeout_ns: 5_000_000_000, ..std.sys.argv_command([shell.clone(), "-ilc", "echo '$MARK'; env"]) })? } catch { _ => return .None }
+    let vars = env_of(std.text.from_utf8_lossy(ran.stdout))
+    if vars.is_empty() { .None } else { .Some(vars) }
+}
+
+/// The variables `env` printed after the mark: what a shell's own files print comes before it. A value
+/// of several lines keeps them.
+fn env_of(printed: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let parts = printed.split("$MARK\n")
+    if parts.len() < 2 { return out }
+    for l in parts[parts.len() - 1].split("\n") {
+        if names_one(l) { out.push(l.clone()) } else if !out.is_empty() && !l.is_empty() {
+            let last = out.len() - 1
+            out[last] = "${out[last]}\n$l"
+        }
+    }
+    out
+}
+
+/// Whether a line starts a variable: `NAME=`.
+priv fn names_one(l: str) -> bool {
+    for i in 0..l.len() {
+        let b = l.byte(i)
+        if b == '=' { return i > 0 }
+        if !(b == '_' || b >= 'A' && b <= 'Z' || b >= 'a' && b <= 'z' || i > 0 && b >= '0' && b <= '9') { return false }
+    }
+    false
+}

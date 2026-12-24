@@ -1,0 +1,9 @@
+Package {
+    name: "errand"
+    deps: [
+        Dep { name: "ui", allow_ffi: true }
+        Dep { name: "look", allow_ffi: true }
+        Dep { name: "acp" }
+        Dep { name: "page" }
+    ]
+}

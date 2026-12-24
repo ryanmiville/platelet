@@ -6,7 +6,13 @@ namespace app
 /// ⌘/: a comment on what is selected, or on the cursor's line. In a comment already there, opens that
 /// one again.
 pub fn App.open_comment(mut a: App) needs { Ground } {
+    // While an agent waits for leave, the key answers it.
+    if a.errand is .Asking { .. } {
+        a.send_errand(.Hold)
+        return
+    }
     let .Some(on) = a.to_comment() else { return }
+    a.send_errand(.Dismiss)
     a.switcher = .Closed
     a.palette = .Closed
     a.send_comment(.Open { on })
