@@ -16,6 +16,8 @@ pub enum Event {
     /// A key or text for the field.
     Typed { ev: ui.InputEvent }
     Pasted { text: str }
+    /// ↑ or ↓ among the field's rows, `w` wide; with Shift, selecting.
+    Row { down: bool, extend: bool, w: f32 }
     /// Its note became `text` by `splices`.
     Moved { splices: Vec<notes.merge.Splice>, text: str }
     Submit
@@ -38,7 +40,7 @@ pub fn Phase.on(p: Phase) -> Option<notes.Span> { if p is .Open(o) { .Some(o.on.
 /// The field typed into, while it is open.
 pub fn field(p: Phase) -> Option<ui.TextField> { if p is .Open(o) { .Some(o.field.clone()) } else { .None } }
 
-pub fn step(mut p: Phase, move ev: Event) -> Vec<Effect> {
+pub fn step(mut p: Phase, move ev: Event) -> Vec<Effect> needs { page.Type } {
     if ev is .Open { on } {
         let o = Open { on: on.clone() }
         o.field.set(on.text)
@@ -57,7 +59,7 @@ pub fn step(mut p: Phase, move ev: Event) -> Vec<Effect> {
 }
 
 /// While open: what to do, and whether it stays open.
-priv fn Open.step(mut o: Open, ev: Event) -> (Vec<Effect>, bool) {
+priv fn Open.step(mut o: Open, ev: Event) -> (Vec<Effect>, bool) needs { page.Type } {
     match ev {
         .Typed { ev } => {
             let fx: Vec<Effect> = []
@@ -74,6 +76,10 @@ priv fn Open.step(mut o: Open, ev: Event) -> (Vec<Effect>, bool) {
         }
         .Pasted { text } => {
             let _ = o.field.paste(text)
+            ([], true)
+        }
+        .Row { down, extend, w } => {
+            look.area_move(mut o.field, down, extend, w, look.ROW_TEXT)
             ([], true)
         }
         .Moved { splices, text } => {

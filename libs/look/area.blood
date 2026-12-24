@@ -1,0 +1,111 @@
+/// A text field that wraps: the same editing as [[field]], on as many rows as its text takes. What
+/// draws it gives it the height; when that is less than all its rows, those around the caret show.
+namespace look
+
+/// A row of a wrapped field: these bytes of its text, with the spaces it broke at.
+@derive(Copy, Eq, Show)
+pub struct Row { pub from: u64, pub to: u64 }
+
+/// How tall a row is.
+pub fn row_h(font: page.Font) -> f32 { page.leading(font.size) }
+
+/// `text` in rows `w` wide: broken after spaces, which may hang past the end, and inside a word that is
+/// too long for a row. There is always one.
+pub fn area_rows(text: str, w: f32, font: page.Font) -> Vec<Row> needs { page.Type } {
+    let rows: Vec<Row> = []
+    let from: u64 = 0
+    let at: u64 = 0
+    while at < text.len() {
+        // The next word, then the spaces after it.
+        let end = at
+        while end < text.len() && text.byte(end) != ' ' { end += 1 }
+        let next = end
+        while next < text.len() && text.byte(next) == ' ' { next += 1 }
+        if at > from && end > at && page.wide(text, from, end, font) > w {
+            rows.push(.{ from, to: at })
+            from = at
+        }
+        while page.wide(text, from, end, font) > w {
+            let cut = std.text.next_grapheme(text, from)
+            while cut < end {
+                let more = std.text.next_grapheme(text, cut)
+                if page.wide(text, from, more, font) > w { break }
+                cut = more
+            }
+            if cut >= end { break }
+            rows.push(.{ from, to: cut })
+            from = cut
+        }
+        at = next
+    }
+    rows.push(.{ from, to: text.len() })
+    rows
+}
+
+/// The row the place `at` is on: between two, the later.
+priv fn row_of(rows: [Row], at: u64) -> u64 {
+    let i = rows.len - 1
+    while i > 0 && rows[i].from > at { i -= 1 }
+    i
+}
+
+/// How far along its row the place `at` is.
+priv fn along(text: str, r: Row, at: u64, w: f32, font: page.Font) -> f32 needs { page.Type } { std.f32.min(page.wide(text, r.from, at, font), w) }
+
+/// The first row to show when only `most` do: the caret's is the last of them, or before.
+priv fn first_shown(rows: [Row], caret: u64, most: u64) -> u64 {
+    let i = row_of(rows, caret)
+    if i < most { 0 } else { i + 1 - most }
+}
+
+/// Moves the caret a row up or down, as near under or over where it was as there is a place. Past the
+/// first row it goes to the start, past the last to the end. `extend` keeps the selection's other end.
+pub fn area_move(mut f: ui.TextField, down: bool, extend: bool, w: f32, font: page.Font) needs { page.Type } {
+    let rows = area_rows(f.value, w, font)
+    let (text, caret) = (f.value.clone(), f.selection.caret)
+    let i = row_of(rows, caret)
+    let to: u64 = if down && i + 1 == rows.len() { text.len() } else if !down && i == 0 { 0 } else {
+        let r = rows[if down { i + 1 } else { i - 1 }]
+        let x = along(text, rows[i], caret, w, font)
+        // The place after the last row's end is on it; after any other's, on the next.
+        let last = if r.to == text.len() { r.to } else { std.text.prev_grapheme(text, r.to) }
+        let at = r.from
+        while at < last {
+            let next = std.text.next_grapheme(text, at)
+            if (along(text, r, at, w, font) + along(text, r, next, w, font)) / 2.0 > x { break }
+            at = next
+        }
+        at
+    }
+    f.select(if extend { f.selection.anchor } else { to }, to)
+}
+
+/// Where the caret of an [[area]] drawn so stands.
+pub fn area_caret(f: ui.TextField, x: f32, top: f32, w: f32, most: u64, font: page.Font) -> ui.Rect needs { page.Type } {
+    let rows = area_rows(f.value, w, font)
+    let i = row_of(rows, f.selection.caret)
+    let h = row_h(font)
+    caret_at(x + along(f.value, rows[i], f.selection.caret, w, font), x, top + (i - first_shown(rows, f.selection.caret, most)).to_f32() * h, h)
+}
+
+/// Draws it `w` wide from `x` and `top`, `most` rows of it. `half` is what an input method is putting
+/// together at the caret.
+pub fn area<Msg>(mut v: ui.View<Msg>, f: ui.TextField, x: f32, top: f32, w: f32, most: u64, font: page.Font, hint: str, caret: Caret, half: str, p: Palette) needs { page.Type } {
+    let rows = area_rows(f.value, w, font)
+    let h = row_h(font)
+    let first = first_shown(rows, f.selection.caret, most)
+    if f.value.is_empty() { let _ = words(mut v, x, top + h / 2.0, cut(hint, w, font), font, p.tertiary) }
+    for i in first..std.num.min(first + most, rows.len()) {
+        let r = rows[i]
+        let y = top + (i - first).to_f32() * h
+        let (from, to) = (std.num.max(f.selection.start(), r.from), std.num.min(f.selection.end(), r.to))
+        if from < to {
+            let left = along(f.value, r, from, w, font)
+            let _ = v.paint_rect(.{ at: ui.Rect.new(x + left, y, along(f.value, r, to, w, font) - left, h), fill: p.tint(p.accent, 0.3) })
+        }
+        let _ = words(mut v, x, y + h / 2.0, f.value[r.from..r.to].trim_end().clone(), font, p.text)
+    }
+    let at = area_caret(f, x, top, w, most, font)
+    composing(mut v, half, at, font, p)
+    if caret is .Lit && half.is_empty() { let _ = v.paint_rect(.{ at, fill: p.text }) }
+}

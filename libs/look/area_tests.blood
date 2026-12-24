@@ -1,0 +1,22 @@
+namespace look
+
+/// Whether `rows` are all of `text`, in order, each fitting in `w` (or one letter that can't).
+fn covers(rows: [Row], text: str, w: f32) -> bool needs { page.Type } {
+    let at: u64 = 0
+    for r in rows {
+        if r.from != at || r.to < r.from { return false }
+        let shown = text[r.from..r.to].trim_end().clone()
+        if page.Type.width(shown, BODY) > w && std.text.next_grapheme(shown, 0) != shown.len() { return false }
+        at = r.to
+    }
+    at == text.len()
+}
+
+test "a wrapped field shows all of any text, in rows that fit" {
+    verify.property(seed: 41, trials: 400) { mut t =>
+        let text = ""
+        for _ in 0..t.pick(60) { text.push(match t.pick(5) { 0 | 1 => " ", 2 => "é", 3 => "日", _ => "ab" }) }
+        let w = 10.0 + t.pick(120).to_f32()
+        provide { page.Type.Even } { covers(area_rows(text, w, BODY), text, w) }
+    }
+}
