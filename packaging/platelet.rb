@@ -1,4 +1,4 @@
-# The Homebrew cask, `brew install --cask ryanmiville/tap/platelet`: scripts/release.sh fills in
+# The Homebrew cask, `brew install --cask ryanmiville/tap/platelet`: scripts/publish.sh fills in
 # the version and the checksum and puts it in the tap's Casks/.
 cask "platelet" do
   version "@VERSION@"

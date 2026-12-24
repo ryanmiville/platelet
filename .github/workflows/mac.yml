@@ -63,7 +63,9 @@ jobs:
           .github/mac/tour.sh out/pictures/tour "/Applications/Platelet.app"
       - name: Package
         if: always()
-        run: PLATELET_DRY_RUN=1 scripts/release.sh
+        run: |
+          scripts/release.sh --zip
+          PLATELET_DRY_RUN=1 scripts/publish.sh out/platelet.zip
       # For who can read a run's log and not its artifacts: .github/mac/pictures.py takes them out.
       - name: Pictures, in the log
         if: always()
