@@ -123,7 +123,7 @@ Notes, settings and the socket are in `~/Library/Application Support/platelet` o
 
 ## Install
 
-On an Apple Silicon Mac with macOS 13 or newer, with [Homebrew](https://brew.sh):
+On an Apple Silicon Mac with macOS 15 or newer, with [Homebrew](https://brew.sh):
 
 ```sh
 brew install --cask ryanmiville/tap/platelet

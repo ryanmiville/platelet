@@ -47,9 +47,18 @@ cp "$OUT/platelet" "$APP/Contents/MacOS/platelet"
 cp -R assets LICENSE "$APP/Contents/Resources/"
 
 # One Icon Composer source supplies the appearance variants and the older Mac .icns.
-xcrun actool "packaging/$NAME.icon" --platform macosx --minimum-deployment-target 13.0 \
-  --app-icon "$NAME" --standalone-icon-behavior all --compile "$APP/Contents/Resources" \
-  --output-partial-info-plist "$OUT/icon.plist" --output-format human-readable-text
+# Xcode 26's actool often crashes on macOS 15 (its AssetCatalogAgent goes away), and works when asked
+# again, so it gets a few tries.
+icons() {
+  xcrun actool "packaging/$NAME.icon" --platform macosx --minimum-deployment-target 13.0 \
+    --app-icon "$NAME" --standalone-icon-behavior all --compile "$APP/Contents/Resources" \
+    --output-partial-info-plist "$OUT/icon.plist" --output-format human-readable-text
+}
+for try in 1 2 3 4 5 6 7 8; do
+  if icons 2>"$OUT/actool.log"; then break; fi
+  if [ "$try" = 8 ]; then cat "$OUT/actool.log" >&2; exit 1; fi
+  echo "actool failed (try $try of 8); again" >&2
+done
 
 # LSUIElement: an agent app: the window comes and goes with the hotkey.
 cat > "$APP/Contents/Info.plist" <<PLIST
@@ -64,7 +73,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$BUILD</string>
-  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>LSUIElement</key><true/>
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
   <key>NSHighResolutionCapable</key><true/>
