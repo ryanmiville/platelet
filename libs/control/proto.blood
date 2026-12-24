@@ -77,6 +77,10 @@ pub enum Command {
     Agent
     /// The MCP server for agents, on stdin and stdout. Run by the CLI, never sent.
     Mcp
+    /// Draws a note into PNG files, as it reads in the window, or only what is on some of its lines.
+    /// Run by the CLI ([[Darkroom]]), never sent. `theme` is the Settings' unless given; `out` is an
+    /// absolute path.
+    Render { note: Option<str>, lines: Option<Lines>, theme: Option<notes.Appearance>, out: Option<str> }
     /// Adds a line (or lines) at the end of a note.
     Append { note: Option<str>, text: str }
     /// Copies an image file into the notes folder's `attachments/` and adds its image line at the
@@ -121,6 +125,23 @@ pub fn Command.needs_app(c: Command) -> bool {
         _ => false
     }
 }
+
+/// Lines of a note, from 1, both ends included.
+@derive(Copy, Eq, Show, std.Json)
+pub struct Lines { pub from: u64, pub to: u64 }
+
+/// `40-60`, or `12` for one line.
+pub fn Lines.parse(w: str) -> Option<Lines> {
+    let (from, to) = if (try w.find("-")) is .Ok(at) { (w[..at].trim(), w[at + 1..].trim()) } else { (w.trim(), w.trim()) }
+    let l = Lines { from: std.text.parse_u64(from) ?? return .None, to: std.text.parse_u64(to) ?? return .None }
+    if l.from == 0 || l.to < l.from { .None } else { .Some(l) }
+}
+
+pub fn Lines.words(l: Lines) -> str { if l.from == l.to { "line ${l.from}" } else { "lines ${l.from}-${l.to}" } }
+
+/// A drawn part of a note: the file, and the lines it shows.
+@derive(Eq, std.Json)
+pub struct Drawing { pub path: str, pub lines: Lines }
 
 /// A note's changes by hand since an agent's last edit.
 @derive(Eq, std.Json)
@@ -208,6 +229,8 @@ pub enum Reply {
     Unchanged { id: str, version: str }
     Changes { changes: Vec<NoteChanges> }
     Comments { comments: Vec<Remark> }
+    /// [[Command.Render]]: the pictures from the top down, and what in them can't be right.
+    Drawn { id: str, version: str, drawings: Vec<Drawing>, problems: Vec<str> }
     Tasks { id: str, tasks: Vec<notes.edit.Task> }
     Config {
         hotkey: str

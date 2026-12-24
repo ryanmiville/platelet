@@ -25,7 +25,7 @@ pub enum Agents {
     No
 }
 
-pub const COMMANDS: [Row; 37] = [
+pub const COMMANDS: [Row; 38] = [
     Row { name: "status", usage: "platelet status", summary: "What the window shows: note, Vim mode, theme, counts.", example: "platelet status", agents: .No },
     Row { name: "show", usage: "platelet show", summary: "Shows the notes window (starting Platelet if it isn't running).", example: "platelet show", agents: .No },
     Row { name: "hide", usage: "platelet hide", summary: "Hides the window.", example: "platelet hide", agents: .No },
@@ -34,6 +34,7 @@ pub const COMMANDS: [Row; 37] = [
     Row { name: "list", usage: "platelet list", summary: "Every note, most recently changed first.", example: "platelet list", agents: .Read },
     Row { name: "search", usage: "platelet search <query…>", summary: "Notes whose title fuzzily matches, then notes whose text contains the query.", example: "platelet search groceries", agents: .Read },
     Row { name: "read", usage: "platelet read [note…]", summary: "Prints a note's Markdown (the open note by default), as typed when it's open. `--json` adds its version.", example: "platelet read Groceries", agents: .Read },
+    Row { name: "render", usage: "platelet render [--lines <from>-<to>] [--theme light|dark] [--out <file.png>] [note…]", summary: "Draws a note into PNG files as it reads in the window, without showing anything, and prints their paths with the lines each shows: how an agent checks that a diagram or a table came out right. Says so when a diagram can't be read or is wider than the page, or a picture can't be shown. A long note makes several files. Without --out they are kept for a day in the data folder's `renders/`.", example: "platelet render --lines 12-30 Ideas", agents: .Read },
     Row { name: "new", usage: "platelet new [--title <title>] [--hidden] [text…|-]", summary: "Creates a note (Untitled, titled by its first line, unless --title) and shows it if Platelet runs, unless --hidden. `-` reads stdin.", example: "platelet new --title Ideas \"# Ideas\"", agents: .Act },
     Row { name: "write", usage: "platelet write [--note <note>] [--base <version>] [text…|-]", summary: "Replaces a note's text; with no text, reads stdin. With --base (the version `platelet --json read` gave), only your change from that text is made, keeping edits made since; where the note changed at the same place, it refuses.", example: "platelet write --note Ideas \"# Ideas\"", agents: .Act },
     Row { name: "edit", usage: "platelet edit [--note <note>] --replace <old> --with <new>", summary: "Replaces text that appears exactly once in a note, as typed when it's open: the smallest edit, and safe while someone types elsewhere in it.", example: "platelet edit --note Groceries --replace eggs --with \"a dozen eggs\"", agents: .Act },

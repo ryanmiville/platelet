@@ -19,6 +19,9 @@ pub struct Sheet {
     pub h: f32 = 596.0
     pub size: f32 = 15.0
     pub scroll: f32 = 0.0
+    /// Being drawn into a picture: the cursor is nowhere, so every line shows as it reads, and the
+    /// edges, which nothing scrolls past, don't fade.
+    pub still: bool = false
     /// How far it may be scrolled past the text's end, for a line that was held still there.
     slack: f32 = 0.0
     /// The cursor when it was last scrolled to, or left to wait behind something that fills the view.
@@ -69,7 +72,7 @@ fn Editor.lay_after(mut e: Editor, shifts: [Shift]) needs { page.Type } {
     e.follow(m.text, shifts)
     let old = move std.mem.replace(mut e.sheet.rest, .None) ?? move std.mem.replace(mut e.sheet.page, page.Page {})
     let was = page.Was { text: m.text.clone(), live: move std.mem.replace(mut e.sheet.live, notes.live.Live {}), inks: move std.mem.replace(mut e.sheet.inks, []) }
-    e.sheet.live = notes.live.of(v.text, .Some(line))
+    e.sheet.live = notes.live.of(v.text, if e.sheet.still { .None } else { .Some(line) })
     e.sheet.make_blocks(v.text, w)
     e.sheet.inks = code.inks(v.text, e.sheet.live.code)
     let set: page.Setting = .{ size: e.sheet.size, w }

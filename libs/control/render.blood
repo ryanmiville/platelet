@@ -1,0 +1,64 @@
+/// `platelet render`: a note drawn into files, for whoever can't look at the window. The text is the
+/// note's as typed, from the running app; the drawing is always done in a process of its own, so the
+/// window neither waits for it nor shows any of it.
+namespace control
+
+/// What draws. The app has the toolkit; this package doesn't.
+pub service Darkroom {
+    fn draw(s: Sitting) -> Reply
+}
+
+/// A note to draw.
+pub struct Sitting {
+    pub id: str
+    pub text: str
+    pub version: str
+    pub lines: Option<Lines>
+    pub theme: Option<notes.Appearance>
+    /// The file to write. With several, each gets a number before its extension.
+    pub out: str
+}
+
+/// How long drawings nobody named a file for are kept.
+priv const KEPT_MS: i64 = 86_400_000
+/// How long one drawing may take, and how much it may say.
+priv const DRAW_NS: u64 = 60_000_000_000
+priv const DRAW_WORDS: u64 = 1_000_000
+
+priv fn render(note: Option<str>, lines: Option<Lines>, theme: Option<notes.Appearance>, out: Option<str>, by: Option<str>, paths: notes.Paths) -> Reply needs { std.sys.Host, std.Log, Darkroom } {
+    match dispatch(.Read { note: note.clone() }, by, paths) {
+        .Note { id, text, version, .. } => {
+            let file = out.clone() ?? {
+                let dir = std.path.join(paths.data, "renders")
+                sweep(dir)
+                std.path.join(dir, "${notes.wall_ms()}-${std.sys.Process.pid()}.png")
+            }
+            if (try std.sys.Fs.make_dir_all(std.path.parent(file) ?? "/")).is_err() { return .Error { code: .Failed, message: "can't write to $file" } }
+            Darkroom.draw(.{ id: id.clone(), text: text.clone(), version: version.clone(), lines, theme, out: file })
+        }
+        other => other.clone()
+    }
+}
+
+priv fn sweep(dir: str) needs { std.sys.Fs, std.sys.Clock } {
+    for f in std.sys.Fs.list(dir) ?? [] {
+        let path = std.path.join(dir, f.name)
+        let s = std.sys.Fs.stat(path) ?? { continue }
+        if path.ends_with(".png") && s.modified.ns / 1_000_000 + KEPT_MS < notes.wall_ms().to_i64() { let _ = try std.sys.Fs.remove(path) }
+    }
+}
+
+/// The same for the MCP server, by running `platelet render`: the server lives as long as its client,
+/// and holds no window toolkit all that while.
+fn render_apart(note: Option<str>, lines: Option<Lines>, theme: Option<notes.Appearance>, by: Option<str>) -> Reply needs { std.sys.Process } {
+    let args: Vec<str> = [std.sys.Process.self_path() ?? PROGRAM, "--json"]
+    if by is .Some(name) { for a in ["--as", name.clone()] { args.push(a.clone()) } }
+    args.push("render")
+    if note is .Some(n) { for a in ["--note", n.clone()] { args.push(a.clone()) } }
+    if lines is .Some(l) { for a in ["--lines", "${l.from}-${l.to}"] { args.push(a.clone()) } }
+    if theme is .Some(t) { for a in ["--theme", t.word()] { args.push(a.clone()) } }
+    try {
+        let ran = std.sys.run_bytes(.{ stdout: .Capture, timeout_ns: DRAW_NS, ..std.sys.argv_command(args) }, DRAW_WORDS)?
+        std.json.decode_bytes<Reply>(ran.stdout.view_of())?
+    } catch { _ => .Error { code: .Failed, message: "can't draw the note here" } }
+}

@@ -50,7 +50,7 @@ pub fn docs() -> str needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } {
 priv fn cell(s: str) -> str { s.replace("|", "\\|") }
 
 /// Runs the command line. Returns the exit code.
-pub fn run(args: [str], version: str) -> u8 needs { std.sys.Host, std.Log } {
+pub fn run(args: [str], version: str) -> u8 needs { std.sys.Host, std.Log, Darkroom } {
     let parsed = try { parse(args)? } catch { e => {
         std.sys.Stdio.eprintln("$PROGRAM: ${e.why}")
         return 2
@@ -64,6 +64,7 @@ pub fn run(args: [str], version: str) -> u8 needs { std.sys.Host, std.Log } {
         .Mcp => return serve(paths, p.by, version)
         .Watch { note, version } => watch(note, version, p.wait_ms, p.by, paths)
         .Comments { note, after } => wait_for_comments(note, after, p.wait_ms, p.by, paths)
+        .Render { note, lines, theme, out } => render(note, lines, theme, out, p.by, paths)
         c => dispatch(c, p.by, paths)
     }
     if p.json {
@@ -204,6 +205,10 @@ priv fn print(r: Reply) -> u8 needs { std.sys.Stdio } {
                 lines.push("   on “${c.on}” [${c.note}, line ${c.line}]${if c.taken is .Some(by) { ", read by $by" } else { "" }}")
                 for path in c.images { lines.push("   with the image $path") }
             }
+        }
+        .Drawn { drawings, problems, .. } => {
+            for d in drawings { lines.push("${d.path}  (${d.lines.words()})") }
+            for p in problems { lines.push(p.clone()) }
         }
         .Tasks { tasks, .. } => for i in 0..tasks.len() { lines.push("${i + 1}. [${if tasks[i].done { "x" } else { " " }}] ${tasks[i].text}") }
         .Config { hotkey, hotkey_refused, shortcuts, theme, accent, text_size, counts, vim, notes_folder, notes_folder_default } => {

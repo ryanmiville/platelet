@@ -20,7 +20,7 @@ const META: str = "io.modelcontextprotocol"
 /// The versions before it that this server speaks, newest first.
 const PROTOCOLS: [str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 
-const INSTRUCTIONS: str = "Platelet is the user's Markdown notes app: one note per file, edited with Vim motions in a floating window. These tools read and change the notes while the user works in them. Notes are named by their id (from list_notes), their title, or a search that finds only one; leave `note` out for the note open in the user's window. read_note returns the note as the user has typed it, even before it is saved, with its version. For a small change, edit_note with `old` (text that appears exactly once) and `new`. To rewrite a note, edit_note with `text` and the `base` version you read: only your change is made, and what the user typed meanwhile is kept. If an edit is refused because the user changed the same place, read the note again and redo it. Mermaid blocks are drawn in the note: colour them by name (`style api fill:blue`), not with hex codes, as red, orange, yellow, green, teal, blue, purple and pink follow the user's theme. Your edits are marked as yours in the user's window, and the user can undo them. note_changes shows what the user wrote since your last edit; watch_note waits for the user to change a note. The user can leave comments on a note's text for you, each a short request, some with pictures: list_comments has those waiting and shows you the pictures, and the comment.added event brings new ones if your client supports MCP events (without them, list_comments with `wait_seconds` waits for the next). When the user asks you to act on their comments, do what each one says, no more: editing the text a comment is on takes the comment away, and resolve_comment does when the change was elsewhere or none was needed."
+const INSTRUCTIONS: str = "Platelet is the user's Markdown notes app: one note per file, edited with Vim motions in a floating window. These tools read and change the notes while the user works in them. Notes are named by their id (from list_notes), their title, or a search that finds only one; leave `note` out for the note open in the user's window. read_note returns the note as the user has typed it, even before it is saved, with its version. For a small change, edit_note with `old` (text that appears exactly once) and `new`. To rewrite a note, edit_note with `text` and the `base` version you read: only your change is made, and what the user typed meanwhile is kept. If an edit is refused because the user changed the same place, read the note again and redo it. Mermaid blocks are drawn in the note: colour them by name (`style api fill:blue`), not with hex codes, as red, orange, yellow, green, teal, blue, purple and pink follow the user's theme. After you write or change a diagram, a table or an image, look at it with render_note, and fix what came out wrong or ugly. Your edits are marked as yours in the user's window, and the user can undo them. note_changes shows what the user wrote since your last edit; watch_note waits for the user to change a note. The user can leave comments on a note's text for you, each a short request, some with pictures: list_comments has those waiting and shows you the pictures, and the comment.added event brings new ones if your client supports MCP events (without them, list_comments with `wait_seconds` waits for the next). When the user asks you to act on their comments, do what each one says, no more: editing the text a comment is on takes the comment away, and resolve_comment does when the change was elsewhere or none was needed."
 
 /// The text `platelet agent` prints: how to add this server to agents.
 pub fn setup() -> str needs { std.sys.Process } {
@@ -64,10 +64,11 @@ pub struct Tool {
 const NOTE_ARG: str = r#""note":{"type":"string","description":"The note: its id, title, or a search that finds only it; or the absolute path of a Markdown file anywhere, to work on that file in place. Leave out for the note open in the user's window."}"#
 
 /// `$NOTE` stands for the argument every tool about one note has.
-pub const TOOLS: [Tool; 12] = [
+pub const TOOLS: [Tool; 13] = [
     Tool { name: "list_notes", rows: ["list", ""], description: "Every note, most recently changed first: id and title.", args: "", required: "" },
     Tool { name: "search_notes", rows: ["search", ""], description: "Notes whose title fuzzily matches the query, then notes whose text contains it.", args: r#""query":{"type":"string"}"#, required: r#""query""# },
     Tool { name: "read_note", rows: ["read", ""], description: "A note's Markdown as the user has typed it, with its id and version (for edit_note's `base`).", args: r#"$NOTE"#, required: "" },
+    Tool { name: "render_note", rows: ["render", ""], description: "Shows you a note as the user sees it, as pictures: Mermaid diagrams, tables, images and all. Look after you write or change a diagram, table or image, and fix what came out wrong. Says so when a diagram can't be read or is wider than the page, or a picture can't be shown. Nothing changes in the user's window.", args: r#"$NOTE,"lines":{"type":"string","description":"Only what is on these lines of the Markdown, such as 12-30: a diagram's own lines show just the diagram. The whole note if left out."},"theme":{"type":"string","enum":["light","dark"],"description":"The user's own if left out."}"#, required: "" },
     Tool { name: "create_note", rows: ["new", ""], description: "Creates a note. It doesn't open in the user's window. Its first line titles it unless `title` is given.", args: r#""text":{"type":"string","description":"The Markdown."},"title":{"type":"string"}"#, required: r#""text""# },
     Tool {
         name: "edit_note"
@@ -131,6 +132,13 @@ fn tool_command(tool: str, args: std.json.Value) -> Command fails { Refusal } {
             .Write { note, text, base: .Some(arg(args, "base") ?? fail Refusal { why: "`base` (the version you read) is needed with `text`" }) }
         }
         "append_to_note" => .Append { note, text: arg(args, "text") ?? fail Refusal { why: "`text` is needed" } }
+        "render_note" => {
+            let lines: Option<Lines> = .None
+            if arg(args, "lines") is .Some(l) { lines = .Some(Lines.parse(l) ?? fail Refusal { why: "`lines` is like 12-30" }) }
+            let theme: Option<notes.Appearance> = .None
+            if arg(args, "theme") is .Some(t) { theme = .Some(notes.Appearance.parse(t) ?? fail Refusal { why: "`theme` is light or dark" }) }
+            .Render { note, lines, theme, out: .None }
+        }
         "list_tasks" => .Tasks { note }
         "check_task" => {
             let n: Option<u64> = if args.get_view("number") is .Some(at) { at.as_u64() } else { .None }
@@ -164,6 +172,11 @@ fn text_of(r: Reply) -> str {
             for i in 0..tasks.len() { lines.push("${i + 1}. [${if tasks[i].done { "x" } else { " " }}] ${tasks[i].text}") }
             if lines.is_empty() { lines.push("no tasks") }
         }
+        .Drawn { id, version, drawings, problems } => {
+            lines.push("$id, version $version, as the user sees it")
+            for p in problems { lines.push(p.clone()) }
+            if drawings.len() > SHOWN { lines.push("only the first $SHOWN of ${drawings.len()} pictures are here: for the rest, give `lines` from ${drawings[SHOWN].lines.from} to ${drawings[drawings.len() - 1].lines.to}") }
+        }
         .Changes { changes } => {
             for c in changes {
                 lines.push(if c.diff.is_empty() { "${c.id}: nothing written since ${c.agent}'s last edit (version ${c.version})" } else { "${c.id} (now version ${c.version}):\n${c.diff}" })
@@ -187,22 +200,34 @@ priv fn pictured(c: Remark) -> str {
     }
 }
 
-/// The pictures of a reply's comments, each after words that say whose it is, for the model to see.
+/// The most pictures of one note to send at once.
+const SHOWN: u64 = 6
+
+/// The pictures of a reply, a note's or its comments', each after words that say what it is, for the
+/// model to see. A drawn note's files are done with then.
 priv fn pictures_of(r: Reply) -> Vec<str> needs { std.sys.Fs } {
     let out: Vec<str> = []
-    let .Comments { comments } = r else { return out }
-    for c in comments {
-        for path in c.images {
-            match pictures.read_to_send(path) {
-                .Some(p) => {
-                    out.push(text_block("The picture $path, of comment ${c.id}:"))
-                    out.push(object([("type", json("image")), ("data", json(p.base64)), ("mimeType", json(p.mime))]))
-                }
-                .None => out.push(text_block("The picture $path, of comment ${c.id}, can't be read."))
-            }
+    match r {
+        .Comments { comments } => for c in comments { for path in c.images { show_picture(path, "The picture $path, of comment ${c.id}", mut out) } }
+        .Drawn { drawings, .. } => for i in 0..drawings.len() {
+            let d = drawings[i]
+            let words = d.lines.words()
+            if i < SHOWN { show_picture(d.path, "${std.text.upper(words[..1])}${words[1..]}", mut out) }
+            let _ = try std.sys.Fs.remove(d.path)
         }
+        _ => {}
     }
     out
+}
+
+priv fn show_picture(path: str, what: str, mut out: Vec<str>) needs { std.sys.Fs } {
+    match pictures.read_to_send(path) {
+        .Some(p) => {
+            out.push(text_block("$what:"))
+            out.push(object([("type", json("image")), ("data", json(p.base64)), ("mimeType", json(p.mime))]))
+        }
+        .None => out.push(text_block("$what, can't be read."))
+    }
 }
 
 priv fn text_block(words: str) -> str { object([("type", json("text")), ("text", json(words))]) }
@@ -404,6 +429,7 @@ priv fn Session.call(s: Session, c: Command, wait_ms: u64) -> Reply needs { std.
             .Error { code: .Timeout, .. } => .Comments { comments: [] }
             r => r
         }
+        .Render { note, lines, theme, .. } => render_apart(note, lines, theme, s.by)
         c => dispatch(c, s.by, s.paths)
     }
 }

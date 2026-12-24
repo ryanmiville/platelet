@@ -127,6 +127,16 @@ pub fn parse(args: [str]) -> Option<Parsed> needs { std.sys.Stdio, std.sys.Env, 
             if w.rest() is .Some(extra) { fail Usage { why: "“$extra” isn't part of `$PROGRAM edit`: quote the text" } }
             .Edit { note, old: unescape(old), new: unescape(new) }
         }
+        "render" => {
+            let lines: Option<Lines> = .None
+            if w.flag("--lines")? is .Some(l) { lines = .Some(Lines.parse(l) ?? fail Usage { why: "“$l” isn't lines of a note: 40-60, or 12" }) }
+            let theme: Option<notes.Appearance> = .None
+            if w.flag("--theme")? is .Some(t) { theme = .Some(notes.Appearance.parse(t) ?? fail Usage { why: "“$t” isn't system, light or dark" }) }
+            let out: Option<str> = .None
+            if w.flag("--out")? is .Some(path) { out = .Some(notes.absolute(path)) }
+            let note = w.flag("--note")?
+            .Render { note: if note.is_some() { note } else { w.rest() }, lines, theme, out }
+        }
         "changes" => .Changes { note: w.rest() }
         "watch" => {
             let note = w.flag("--note")?
@@ -211,6 +221,7 @@ priv fn named_by_path(c: Command) -> Command needs { std.sys.Env, std.sys.Fs } {
         .Write { note, text, base } => .Write { note: real(note), text: text.clone(), base: base.clone() }
         .Edit { note, old, new } => .Edit { note: real(note), old: old.clone(), new: new.clone() }
         .Changes { note } => .Changes { note: real(note) }
+        .Render { note, lines, theme, out } => .Render { note: real(note), lines, theme, out: out.clone() }
         .Watch { note, version } => .Watch { note: real(note), version: version.clone() }
         .Comment { note, on, at, text, images } => .Comment { note: real(note), on: on.clone(), at, text: text.clone(), images: images.clone() }
         .Comments { note, after } => .Comments { note: real(note), after }
