@@ -60,6 +60,13 @@ shot 11-again
 say "kind of app with Settings open: $(lsappinfo info -only ApplicationType "Platelet")"
 "$drive" key 13 cmd; sleep 1; shot 12b-settings-closed
 say "kind of app with Settings closed: $(lsappinfo info -only ApplicationType "Platelet")"
+menu() { osascript -e 'tell application "System Events" to tell process "Platelet"' -e "$1" -e 'end tell'; }
+say "menu bar item: $(menu 'get {description, position, size} of menu bar items of menu bar 2' 2>&1)"
+(menu 'click menu bar item 1 of menu bar 2' >/dev/null 2>&1 &); sleep 2; shot 12c-menu
+say "menu rows: $(menu 'get name of menu items of menu 1 of menu bar item 1 of menu bar 2' 2>&1)"
+"$drive" key 125; "$drive" key 125; "$drive" key 125; "$drive" key 36; sleep 1.5; shot 12d-menu-find-note
+"$drive" key 53; "$exe" set menu-bar off; sleep 1; shot 12e-no-menu-bar-item
+"$exe" set menu-bar on; sleep 1; shot 12f-menu-bar-item-again
 "$exe" hide; sleep 1; shot 13-hidden-after-settings
 "$drive" key 11 cmd,alt; sleep 1; shot 13b-summoned-after-settings
 "$drive" key 13 cmd; sleep 1; seen "after cmd-w"

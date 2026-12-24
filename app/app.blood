@@ -22,6 +22,8 @@ pub enum Msg {
     SettingsInput { ev: ui.InputEvent }
     /// The global hotkey.
     Summon
+    /// A row of the menu bar item's menu.
+    Menu { choice: Choice }
     /// A command may have come: the event loop looks.
     Socket
     /// A frame of something moving.
@@ -105,6 +107,7 @@ pub struct App {
     pub system_dark: bool = true
     pub life: Life = .Running
     pub hotkey: Hotkey = .Pending
+    pub menu_bar: MenuBar = .Off
     pub watch: Watch = .Idle
     /// When the files others may write were last looked at.
     looked_ms: u64 = 0
@@ -188,6 +191,7 @@ pub fn App.update(mut a: App, move m: Msg) needs { Ground } {
         }
         .SettingsInput { ev } => a.settings_input(ev)
         .Summon => a.summon(.Toggle)
+        .Menu { choice } => a.choose(choice)
         .Tick => a.frame()
         .Socket => {}
         .Quit => a.life = .Leaving
@@ -199,7 +203,7 @@ priv fn App.is_sign(a: App, m: Msg) -> bool {
     match m {
         .Input { ev } => !(ev.kind is .Leave)
         .Window { win: .Notes, info } => info.focused && !a.window.focused
-        .Summon | .Button { .. } | .Switcher { .. } | .Palette { .. } | .Confirm { .. } | .Comment { .. } => true
+        .Summon | .Menu { .. } | .Button { .. } | .Switcher { .. } | .Palette { .. } | .Confirm { .. } | .Comment { .. } => true
         _ => false
     }
 }

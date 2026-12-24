@@ -255,6 +255,7 @@ pub enum Reply {
         text_size: notes.TextSize
         counts: bool
         vim: bool = true
+        menu_bar: bool = true
         notes_folder: str
         /// Whether the notes folder is the default one.
         notes_folder_default: bool
