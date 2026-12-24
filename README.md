@@ -92,6 +92,10 @@ It then gets each one first. The underline is dashed while the
 comment waits and solid once the agent has read it, and it goes when the agent edits those words. `⌘/` on
 the underlined words changes the comment, and emptying it takes it back.
 
+Paste an image into a comment with `⌘V` and the agent sees it too: a photo of a whiteboard with "turn this into a
+diagram", say. It shows as a thumbnail, a click takes it out again, and it never goes in the note. Your agent's
+model has to be one that takes images.
+
 Those comments arrive as [MCP events](https://modelcontextprotocol.io/extensions/events/overview), which few
 clients have yet: OpenCode 2.4 or later, and Claude Code as an experiment, started with
 `CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1 claude`. With any other, leave your comments and ask it to do what they

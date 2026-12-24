@@ -23,6 +23,8 @@ pub struct Comment {
     pub sent_ms: u64
     /// The agent that read it.
     @std.Json(omit_empty: true) pub taken: Option<str> = .None
+    /// The pictures that go with it, as paths ([[keep_image]]).
+    @std.Json(omit_empty: true) pub images: Vec<str> = []
 }
 
 @derive(Eq, std.Json)
@@ -131,9 +133,9 @@ pub fn comments_stamp(data: str) -> i64 needs { std.sys.Fs } {
 }
 
 /// Leaves one. Returns its id.
-pub fn Comments.leave(mut c: Comments, note: str, text: str, on: str, from: u64, sent_ms: u64) -> u64 {
+pub fn Comments.leave(mut c: Comments, note: str, text: str, on: str, from: u64, sent_ms: u64, images: Vec<str> = []) -> u64 {
     c.last += 1
-    c.open.push(Comment { id: c.last, note: note.clone(), text: text.clone(), on: on.clone(), from, to: from + on.len(), sent_ms })
+    c.open.push(Comment { id: c.last, note: note.clone(), text: text.clone(), on: on.clone(), from, to: from + on.len(), sent_ms, images: images.clone() })
     c.last
 }
 

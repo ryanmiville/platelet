@@ -167,7 +167,7 @@ priv fn live(l: Launch, move a: App, move server: Option<control.Server>) -> u8 
         a.resized(r.window(.Notes) ?? ui.WindowInfo { w: a.opened_at.w, h: a.opened_at.h })
         if !l.keys.is_empty() { a.type_keys(l.keys) }
         r.invalidate_all()
-        let jobs = std.sync.Channel.unbounded<str>()
+        let jobs = std.sync.Channel.unbounded<Print>()
         let done = std.sync.Channel.unbounded<Developed>()
         let (ask, tell) = (jobs.sink(), done.sink())
         let errands = std.sync.Channel.unbounded<acp.Job>()
@@ -218,8 +218,8 @@ priv fn live(l: Launch, move a: App, move server: Option<control.Server>) -> u8 
 }
 
 /// What a turn asked of the windows themselves.
-priv fn App.settle(mut a: App, mut r: ui.app.Runner<Win, Msg>, ask: std.sync.Sink<str>, done: std.sync.Channel<Developed>) needs { Ground, ui.WindowHost } {
-    for path in move std.mem.replace(mut a.pictures.jobs, []) { let _ = ask.send(move path) }
+priv fn App.settle(mut a: App, mut r: ui.app.Runner<Win, Msg>, ask: std.sync.Sink<Print>, done: std.sync.Channel<Developed>) needs { Ground, ui.WindowHost } {
+    for p in move std.mem.replace(mut a.pictures.jobs, []) { let _ = ask.send(move p) }
     let developed: Vec<Developed> = []
     let _ = done.drain(mut developed)
     for d in move developed {
@@ -265,7 +265,7 @@ priv fn snap(l: Launch) -> u8 needs { std.sys.Host, std.Log, ui.WindowHost } {
         if !l.keys.is_empty() { a.type_keys(l.keys) }
         a.resized(r.window(.Notes) ?? ui.WindowInfo { w: look.WINDOW_W, h: look.WINDOW_H })
         if l.focused { a.window.focused = true }
-        for path in move std.mem.replace(mut a.pictures.jobs, []) { let _ = r.with_window(.Notes) { mut w => a.pictured(develop(path), mut w) } }
+        for p in move std.mem.replace(mut a.pictures.jobs, []) { let _ = r.with_window(.Notes) { mut w => a.pictured(develop(p), mut w) } }
         r.invalidate_all()
         for _ in 0..3 { let _ = turn(mut r, mut a) }
         let ok = false

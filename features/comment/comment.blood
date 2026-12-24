@@ -1,12 +1,18 @@
 /// Leaving a comment for an agent (⌘/): a small field under what is selected in the note, or under the
 /// cursor's line. ↵ sends it, Esc or a press outside doesn't. On a comment that is still waiting, it
-/// opens with that one's words, to change them; emptied, ↵ takes the comment away.
+/// opens with that one's words, to change them; emptied, ↵ takes the comment away. Pictures pasted into it
+/// go with it, and show under its words.
 namespace comment
+
+/// The most pictures one comment has.
+pub const MOST_IMAGES: u64 = 5
 
 pub struct Open {
     /// What it is on, kept on its words if the note changes meanwhile. Its id is 0 until it is left.
     pub on: notes.Comment
     pub field: ui.TextField = ui.TextField {}
+    /// The pictures' files.
+    pub images: Vec<str> = []
 }
 
 pub enum Phase { Closed, Open { box: Open } }
@@ -16,6 +22,10 @@ pub enum Event {
     /// A key or text for the field.
     Typed { ev: ui.InputEvent }
     Pasted { text: str }
+    /// Pictures were pasted: their files.
+    Pictured { paths: Vec<str> }
+    /// Take picture `i` out.
+    Unpicture { i: u64 }
     /// ↑ or ↓ among the field's rows, `w` wide; with Shift, selecting.
     Row { down: bool, extend: bool, w: f32 }
     /// Its note became `text` by `splices`.
@@ -37,12 +47,15 @@ pub fn Phase.is_open(p: Phase) -> bool { p is .Open(_) }
 /// The part of the note being commented on.
 pub fn Phase.on(p: Phase) -> Option<notes.Span> { if p is .Open(o) { .Some(o.on.range()) } else { .None } }
 
+/// The pictures' files, while it is open.
+pub fn Phase.images(p: Phase) -> Vec<str> { if p is .Open(o) { o.images.clone() } else { [] } }
+
 /// The field typed into, while it is open.
 pub fn field(p: Phase) -> Option<ui.TextField> { if p is .Open(o) { .Some(o.field.clone()) } else { .None } }
 
 pub fn step(mut p: Phase, move ev: Event) -> Vec<Effect> needs { page.Type } {
     if ev is .Open { on } {
-        let o = Open { on: on.clone() }
+        let o = Open { on: on.clone(), images: on.images.clone() }
         o.field.set(on.text)
         p = .Open { box: o }
         return []
@@ -62,6 +75,11 @@ pub fn step(mut p: Phase, move ev: Event) -> Vec<Effect> needs { page.Type } {
 priv fn Open.step(mut o: Open, ev: Event) -> (Vec<Effect>, bool) needs { page.Type } {
     match ev {
         .Typed { ev } => {
+            // Backspace with nothing left before it takes the last picture.
+            if ev.kind is .Key { key: .Backspace, .. } && o.field.selection.anchor == 0 && o.field.selection.caret == 0 && !o.images.is_empty() {
+                let _ = try o.images.pop()
+                return ([], true)
+            }
             let fx: Vec<Effect> = []
             match look.typed(mut o.field, ev) {
                 .Copy => fx.push(.Clip { copy: .Some(o.field.selected()) })
@@ -78,6 +96,14 @@ priv fn Open.step(mut o: Open, ev: Event) -> (Vec<Effect>, bool) needs { page.Ty
             let _ = o.field.paste(text)
             ([], true)
         }
+        .Pictured { paths } => {
+            for path in paths { if o.images.len() < MOST_IMAGES { o.images.push(path.clone()) } }
+            ([], true)
+        }
+        .Unpicture { i } => {
+            if i < o.images.len() { let _ = try o.images.remove(i) }
+            ([], true)
+        }
         .Row { down, extend, w } => {
             look.area_move(mut o.field, down, extend, w, look.ROW_TEXT)
             ([], true)
@@ -88,8 +114,11 @@ priv fn Open.step(mut o: Open, ev: Event) -> (Vec<Effect>, bool) needs { page.Ty
         }
         .Submit => {
             let text = o.field.value.trim().clone()
-            let changed = text != o.on.text
+            // A picture alone doesn't say what to do with it.
+            if text.is_empty() && !o.images.is_empty() { return ([], true) }
+            let changed = text != o.on.text || o.images != o.on.images
             o.on.text = text.clone()
+            o.on.images = o.images.clone()
             // Sent again as it is: no agent has it, so one is asked again.
             if !text.is_empty() && o.on.id > 0 && o.on.taken.is_none() { changed = true }
             if text.is_empty() { (if o.on.id > 0 { [.Withdraw { id: o.on.id }] } else { [] }, false) } else if changed { ([.Leave { on: o.on.clone() }], false) } else { ([], false) }

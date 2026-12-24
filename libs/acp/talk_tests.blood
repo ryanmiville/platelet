@@ -24,6 +24,18 @@ test "the answer is the last message, whole" {
     assert line(mut t, says("c", "more")).is_empty()
 }
 
+test "pictures go with the request, as links to an agent that doesn't take them" {
+    for sees in [true, false] {
+        let t = Talk.new("/notes", "draw this", "1")
+        t.pictures.push(.{ path: "/a b.png", sent: .Some(.{ mime: "image/png", base64: "QUJD" }) })
+        let _ = step(mut t, .Started)
+        let _ = line(mut t, "{\"id\":0,\"result\":{\"agentCapabilities\":{\"promptCapabilities\":{\"image\":$sees}}}}")
+        let sent = line(mut t, "{\"id\":1,\"result\":{\"sessionId\":\"s\"}}")
+        let block = if sees { "{\"type\":\"image\",\"mimeType\":\"image/png\",\"data\":\"QUJD\"}" } else { "{\"type\":\"resource_link\",\"name\":\"a b.png\",\"uri\":\"file:///a%20b.png\"}" }
+        assert sent.len() == 1 && sent[0] is .Write { line } && line.contains("\"text\":\"draw this\"},$block]")
+    }
+}
+
 priv const LEAVE: str = "{\"id\":7,\"method\":\"session/request_permission\",\"params\":{\"toolCall\":{\"title\":\"x\",\"kind\":\"execute\",\"rawInput\":{\"command\":\"rm a\"}},\"options\":[{\"optionId\":\"y\",\"kind\":\"allow_once\"},{\"optionId\":\"n\",\"kind\":\"reject_once\"}]}}"
 
 test "leave is the person's to give, one request at a time" {

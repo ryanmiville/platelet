@@ -79,7 +79,7 @@ Add your own keys in `~/.config/blood-vim/config.toml`. Rather not use Vim? **Tu
 
 Connect Claude Code, OpenCode or any MCP client with **Copy Agent Setup** in `⌘K`. Agents read, search and edit your notes while you type: their edits merge into yours, what they change glows for a moment while the line you're on stays put, and each of their changes is one step for `u`. A badge beside the title says one is here. They never move your cursor or switch your note.
 
-To ask for something, select it and press `⌘/`: *make this a table*, or *add the weather for Saturday*. [OpenCode](https://opencode.ai), if you have it, does it right here with your own tools. An agent that's already open does it instead if you tell it to *subscribe to my Platelet comments and do what each one asks*.
+To ask for something, select it and press `⌘/`: *make this a table*, or *add the weather for Saturday*. Paste a photo of a whiteboard there and it can become a diagram. [OpenCode](https://opencode.ai), if you have it, does it right here with your own tools. An agent that's already open does it instead if you tell it to *subscribe to my Platelet comments and do what each one asks*.
 
 ## From the terminal
 

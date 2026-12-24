@@ -134,13 +134,19 @@ pub fn Editor.has_selection(e: Editor) -> bool {
     e.is_open() && (v.mode.is_visual() || v.mode.is_typing() && !v.selection().is_empty())
 }
 
-/// What a comment would be on: what is selected, else the cursor's line; without the blanks around it.
-/// `None` where that is all there is.
+/// What a comment would be on: what is selected, else the cursor's line, or on an empty one the nearest
+/// with words, before it if there is one; without the blanks around it. `None` in a note with no words.
 pub fn Editor.picked(e: Editor) -> Option<vim.text.Range> {
     if !e.is_open() { return .None }
     let v = e.vim.engine
     let r = if e.has_selection() { v.selection() } else { vim.text.Range { from: vim.text.line_start(v.text, v.cursor), to: vim.text.line_end(v.text, v.cursor) } }
     let (from, to) = (r.from, std.num.min(r.to, v.text.len()))
+    if !e.has_selection() && v.text[from..to].trim().is_empty() {
+        let before = v.text[..from].trim_end().len()
+        let at = if before > 0 { before } else { v.text.len() - v.text.trim_start().len() }
+        from = vim.text.line_start(v.text, at)
+        to = vim.text.line_end(v.text, at)
+    }
     while from < to && is_blank(v.text.byte(from)) { from += 1 }
     while to > from && is_blank(v.text.byte(to - 1)) { to -= 1 }
     if from == to { .None } else { .Some(.{ from, to }) }

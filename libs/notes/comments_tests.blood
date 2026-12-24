@@ -55,3 +55,24 @@ test "an agent's edit deals with a comment that was read there, the closest one"
     assert c.answered("n", edit) == .Some(line)
     assert c.answered("n", [notes.merge.Splice { at: text.len(), del: 0, ins: "x" }]).is_none()
 }
+
+test "a comment's pictures are kept as long as it is, then a day" {
+    provide { std.sys.MemFs } {
+        save_file("/tmp/board.jpg", b"123")?
+        let kept = keep_image_file("/data", "/tmp/board.jpg")?
+        assert keep_image_file("/data", kept)? == kept && kept != keep_image("/data", "board.jpg", b"4")?
+        assert (try keep_image_file("/data", "/tmp/notes.txt")).is_err()
+        let c = Comments {}
+        let _ = c.leave("n", "draw this", "words", 0, 0, [kept.clone()])
+        c.save("/data")?
+        assert Comments.load("/data") == c
+        let later = (std.sys.Fs.stat(kept)?.modified.ns / 1_000_000).to_u64() + 90_000_000
+        c.sweep_images("/data", later)
+        assert std.sys.Fs.list("/data/comments")?.len() == 1 && std.sys.Fs.exists(kept)?
+        let _ = c.resolve(1)
+        c.sweep_images("/data", later - 80_000_000)
+        assert std.sys.Fs.exists(kept)?
+        c.sweep_images("/data", later)
+        assert !std.sys.Fs.exists(kept)?
+    }
+}

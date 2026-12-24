@@ -12,6 +12,7 @@ pub fn App.open_comment(mut a: App) needs { Ground } {
         return
     }
     let .Some(on) = a.to_comment() else { return }
+    a.comments.sweep_images(a.paths.data, notes.wall_ms())
     a.send_errand(.Dismiss)
     a.switcher = .Closed
     a.palette = .Closed
@@ -34,13 +35,48 @@ pub fn App.send_comment(mut a: App, move ev: comment.Event) needs { Ground } {
             .Leave { on } => {
                 // A changed one is a new one, so that an agent hears of it.
                 if on.id > 0 { a.say(.Resolve { id: on.id }) }
-                a.say(.Comment { note: .Some(on.note.clone()), on: on.on.clone(), at: .Some(on.from), text: on.text.clone() })
+                a.say(.Comment { note: .Some(on.note.clone()), on: on.on.clone(), at: .Some(on.from), text: on.text.clone(), images: on.images.clone() })
                 a.send(.Unselect)
             }
             .Withdraw { id } => a.say(.Resolve { id })
-            .Clip { copy } => if copy is .Some(text) { vim.Clipboard.write(text) } else if vim.Clipboard.read() is .Some(text) { a.send_comment(.Pasted { text }) }
+            .Clip { copy } => if copy is .Some(text) { vim.Clipboard.write(text) } else { a.paste_in_comment() }
         }
     }
+    a.find_thumbs()
+}
+
+/// Pictures on the clipboard go with the comment; text goes in its words.
+priv fn App.paste_in_comment(mut a: App) needs { Ground } {
+    let paths: Vec<str> = []
+    try {
+        match Desk.clipped() {
+            .Files { paths: files } => for f in files { paths.push(notes.keep_image_file(a.paths.data, f)?) }
+            .Png { bytes } => paths.push(notes.keep_image(a.paths.data, notes.pasted_name(notes.wall_ms(), "png"), bytes)?)
+            .Nothing => if vim.Clipboard.read() is .Some(text) { a.send_comment(.Pasted { text }) }
+        }
+    } catch { e => std.Log.warn(e.message()) }
+    if !paths.is_empty() { a.send_comment(.Pictured { paths }) }
+}
+
+/// Has the pictures of the open comment decoded that aren't yet.
+fn App.find_thumbs(mut a: App) { 
+    for path in a.comment.images() {
+        let print = Print { path: path.clone(), size: .Thumb }
+        if a.pictures.shot(print).is_none() { a.pictures.ask(print, "") }
+    }
+}
+
+/// The open comment's pictures as they stand.
+pub fn App.thumbs(a: App) -> Vec<comment.Thumb> {
+    let out: Vec<comment.Thumb> = []
+    for path in a.comment.images() {
+        out.push(match a.pictures.shot(Print { path: path.clone(), size: .Thumb }) {
+            .Some(.Ready { image, w, h }) => .Ready { image, w, h }
+            .Some(.Broken) => .Broken
+            _ => .Loading
+        })
+    }
+    out
 }
 
 priv fn App.say(mut a: App, c: control.Command) needs { Ground } {
@@ -81,7 +117,7 @@ pub fn App.drafted(a: App) -> Option<vim.text.Range> { if a.comment.on() is .Som
 
 /// Where the open field is in the window.
 pub fn App.comment_bar(a: App) -> Option<ui.Rect> needs { page.Type } {
-    let (.Some(r), .Some(f)) = (a.comment.on(), comment.field(a.comment)) else { return .None }
+    let .Some(r) = a.comment.on() else { return .None }
     let at = a.editor.place_of(.{ from: r.from, to: r.to }) ?? ui.Rect.new(look.PAGE, 0.0, 0.0, 0.0)
-    .Some(comment.place(f, ui.Rect.new(at.x, look.HEADER + at.y, at.w, at.h), a.window.w, a.window.h))
+    comment.place(a.comment, ui.Rect.new(at.x, look.HEADER + at.y, at.w, at.h), a.window.w, a.window.h)
 }

@@ -66,8 +66,8 @@ pub enum Command {
     /// else [[Reply.Unchanged]]. `watch` and MCP's `watch_note` ask until it has.
     Watch { note: Option<str>, version: Option<str> }
     /// Leaves a comment for an agent on the words `on`, which must appear once in the note unless
-    /// `at` says where they are (as the window does).
-    Comment { note: Option<str>, on: str, at: Option<u64>, text: str }
+    /// `at` says where they are (as the window does). `images` are the image files to go with it.
+    Comment { note: Option<str>, on: str, at: Option<u64>, text: str, images: Vec<str> = [] }
     /// The comments waiting for an agent, on one note or on all of them; with `after`, only those
     /// newer than that one. An agent that asks has read them, and the window shows it.
     Comments { note: Option<str>, after: Option<u64> }
@@ -148,6 +148,8 @@ pub struct Remark {
     /// When it was left, and the agent that has read it.
     pub at_ms: u64
     pub taken: Option<str>
+    /// The image files that go with it.
+    pub images: Vec<str> = []
 }
 
 /// One mapping, in Vim's notation (`gl` to `$`).

@@ -137,7 +137,9 @@ pub fn parse(args: [str]) -> Option<Parsed> needs { std.sys.Stdio, std.sys.Env, 
         "comment" => {
             let note = w.flag("--note")?
             let on = w.flag("--on")? ?? fail Usage { why: "a comment on what? `--on <text in the note>`" }
-            .Comment { note, on: unescape(on), at: .None, text: w.need("what should the agent do?")? }
+            let images: Vec<str> = []
+            while w.flag("--image")? is .Some(path) { images.push(notes.absolute(path)) }
+            .Comment { note, on: unescape(on), at: .None, text: w.need("what should the agent do?")?, images }
         }
         "comments" => {
             let after: Option<u64> = .None
@@ -210,7 +212,7 @@ priv fn named_by_path(c: Command) -> Command needs { std.sys.Env, std.sys.Fs } {
         .Edit { note, old, new } => .Edit { note: real(note), old: old.clone(), new: new.clone() }
         .Changes { note } => .Changes { note: real(note) }
         .Watch { note, version } => .Watch { note: real(note), version: version.clone() }
-        .Comment { note, on, at, text } => .Comment { note: real(note), on: on.clone(), at, text: text.clone() }
+        .Comment { note, on, at, text, images } => .Comment { note: real(note), on: on.clone(), at, text: text.clone(), images: images.clone() }
         .Comments { note, after } => .Comments { note: real(note), after }
         .Append { note, text } => .Append { note: real(note), text: text.clone() }
         .Attach { note, path } => .Attach { note: real(note), path: path.clone() }

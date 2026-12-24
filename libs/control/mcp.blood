@@ -20,7 +20,7 @@ const META: str = "io.modelcontextprotocol"
 /// The versions before it that this server speaks, newest first.
 const PROTOCOLS: [str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"]
 
-const INSTRUCTIONS: str = "Platelet is the user's Markdown notes app: one note per file, edited with Vim motions in a floating window. These tools read and change the notes while the user works in them. Notes are named by their id (from list_notes), their title, or a search that finds only one; leave `note` out for the note open in the user's window. read_note returns the note as the user has typed it, even before it is saved, with its version. For a small change, edit_note with `old` (text that appears exactly once) and `new`. To rewrite a note, edit_note with `text` and the `base` version you read: only your change is made, and what the user typed meanwhile is kept. If an edit is refused because the user changed the same place, read the note again and redo it. Mermaid blocks are drawn in the note: colour them by name (`style api fill:blue`), not with hex codes, as red, orange, yellow, green, teal, blue, purple and pink follow the user's theme. Your edits are marked as yours in the user's window, and the user can undo them. note_changes shows what the user wrote since your last edit; watch_note waits for the user to change a note. The user can leave comments on a note's text for you, each a short request: list_comments has those waiting, and the comment.added event brings new ones if your client supports MCP events (without them, list_comments with `wait_seconds` waits for the next). When the user asks you to act on their comments, do what each one says, no more: editing the text a comment is on takes the comment away, and resolve_comment does when the change was elsewhere or none was needed."
+const INSTRUCTIONS: str = "Platelet is the user's Markdown notes app: one note per file, edited with Vim motions in a floating window. These tools read and change the notes while the user works in them. Notes are named by their id (from list_notes), their title, or a search that finds only one; leave `note` out for the note open in the user's window. read_note returns the note as the user has typed it, even before it is saved, with its version. For a small change, edit_note with `old` (text that appears exactly once) and `new`. To rewrite a note, edit_note with `text` and the `base` version you read: only your change is made, and what the user typed meanwhile is kept. If an edit is refused because the user changed the same place, read the note again and redo it. Mermaid blocks are drawn in the note: colour them by name (`style api fill:blue`), not with hex codes, as red, orange, yellow, green, teal, blue, purple and pink follow the user's theme. Your edits are marked as yours in the user's window, and the user can undo them. note_changes shows what the user wrote since your last edit; watch_note waits for the user to change a note. The user can leave comments on a note's text for you, each a short request, some with pictures: list_comments has those waiting and shows you the pictures, and the comment.added event brings new ones if your client supports MCP events (without them, list_comments with `wait_seconds` waits for the next). When the user asks you to act on their comments, do what each one says, no more: editing the text a comment is on takes the comment away, and resolve_comment does when the change was elsewhere or none was needed."
 
 /// The text `platelet agent` prints: how to add this server to agents.
 pub fn setup() -> str needs { std.sys.Process } {
@@ -81,7 +81,7 @@ pub const TOOLS: [Tool; 12] = [
     Tool { name: "check_task", rows: ["task", ""], description: "Checks a task item, or unchecks it if checked, by its number from list_tasks.", args: r#"$NOTE,"number":{"type":"integer","minimum":1}"#, required: r#""number""# },
     Tool { name: "note_changes", rows: ["changes", ""], description: "What the user wrote by hand since an agent's last edit of a note (or of every note an agent edited), as a unified diff.", args: r#"$NOTE"#, required: "" },
     Tool { name: "watch_note", rows: ["watch", ""], description: "Waits until a note changes from `version` (the version it has now, if left out), then returns it. Use it to follow what the user does next.", args: r#"$NOTE,"version":{"type":"string"},"timeout_seconds":{"type":"number","description":"How long to wait (60 by default, at most 300)."}"#, required: "" },
-    Tool { name: "list_comments", rows: ["comments", ""], description: "The comments the user left for you on their notes, on one note or on all: what each asks, and the text it is on.", args: r#""note":{"type":"string","description":"Only this note's: its id, title, or a search that finds only it."},"wait_seconds":{"type":"number","description":"With no comment waiting, how long to wait for one (0 by default, at most 300)."}"#, required: "" },
+    Tool { name: "list_comments", rows: ["comments", ""], description: "The comments the user left for you on their notes, on one note or on all: what each asks, the text it is on, and the pictures the user put with it.", args: r#""note":{"type":"string","description":"Only this note's: its id, title, or a search that finds only it."},"wait_seconds":{"type":"number","description":"With no comment waiting, how long to wait for one (0 by default, at most 300)."}"#, required: "" },
     Tool { name: "resolve_comment", rows: ["resolve", ""], description: "Takes a comment away once what it asks is done. Not needed after an edit to the text it is on, which does that by itself.", args: r#""id":{"type":"integer","description":"The comment's number."}"#, required: r#""id""# }
 ]
 
@@ -171,13 +171,41 @@ fn text_of(r: Reply) -> str {
             if lines.is_empty() { lines.push("nothing was written by hand since the agents' last edits") }
         }
         .Comments { comments } => {
-            for c in comments { lines.push("comment ${c.id} on ${if c.title == c.note { c.note.clone() } else { "${c.title} (id: ${c.note})" }}, line ${c.line}\non the text: ${c.on}\nasks: ${c.text}\n") }
+            for c in comments { lines.push("comment ${c.id} on ${if c.title == c.note { c.note.clone() } else { "${c.title} (id: ${c.note})" }}, line ${c.line}\non the text: ${c.on}\nasks: ${c.text}\n${pictured(c)}") }
             if lines.is_empty() { lines.push("no comments waiting") }
         }
         other => return std.json.encode(other)
     }
     std.text.join(lines, "\n")
 }
+
+priv fn pictured(c: Remark) -> str {
+    match c.images.len() {
+        0 => ""
+        1 => "with a picture: ${c.images[0]}\n"
+        n => "with $n pictures: ${std.text.join(c.images, ", ")}\n"
+    }
+}
+
+/// The pictures of a reply's comments, each after words that say whose it is, for the model to see.
+priv fn pictures_of(r: Reply) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    let .Comments { comments } = r else { return out }
+    for c in comments {
+        for path in c.images {
+            match pictures.read_to_send(path) {
+                .Some(p) => {
+                    out.push(text_block("The picture $path, of comment ${c.id}:"))
+                    out.push(object([("type", json("image")), ("data", json(p.base64)), ("mimeType", json(p.mime))]))
+                }
+                .None => out.push(text_block("The picture $path, of comment ${c.id}, can't be read."))
+            }
+        }
+    }
+    out
+}
+
+priv fn text_block(words: str) -> str { object([("type", json("text")), ("text", json(words))]) }
 
 fn note_uri(id: str) -> str { "platelet://note/${id.replace("%", "%25").replace(" ", "%20")}" }
 
@@ -350,11 +378,17 @@ priv fn Session.tool(s: Session, params: std.json.Value) -> Outcome needs { std.
     let args = child(params, "arguments")
     let seconds = child(args, "timeout_seconds").as_f64() ?? child(args, "wait_seconds").as_f64() ?? (if arg(params, "name") == .Some("list_comments") { 0.0 } else { 60.0 })
     let wait = (std.f64.min(std.f64.max(seconds, 0.0), 300.0) * 1000.0).to_u64()
-    let (text, failed) = try {
+    let content: Vec<str> = []
+    let failed = try {
         let r = s.call(tool_command(arg(params, "name") ?? "", args)?, wait)
-        (text_of(r), r.is_error())
-    } catch { e => (e.why, true) }
-    .Result { json: object([("content", "[${object([("type", json("text")), ("text", json(text))])}]"), ("isError", if failed { "true" } else { "false" })]) }
+        content.push(text_block(text_of(r)))
+        for block in pictures_of(r) { content.push(block.clone()) }
+        r.is_error()
+    } catch { e => {
+        content.push(text_block(e.why))
+        true
+    } }
+    .Result { json: object([("content", list(content)), ("isError", if failed { "true" } else { "false" })]) }
 }
 
 priv fn Session.call(s: Session, c: Command, wait_ms: u64) -> Reply needs { std.sys.Host, std.Log } {

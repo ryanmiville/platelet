@@ -1,8 +1,8 @@
 /// Runs an agent for one [[Talk]], on a thread of its own.
 namespace acp
 
-/// A request for an agent; `id` is the asker's.
-pub struct Job { pub id: u64, pub cwd: str, pub prompt: str }
+/// A request for an agent, and the image files that go with it; `id` is the asker's.
+pub struct Job { pub id: u64, pub cwd: str, pub prompt: str, pub images: Vec<str> = [] }
 
 /// What the person says to the agent at job `id`.
 @derive(Copy)
@@ -24,8 +24,9 @@ priv const LOOK: u64 = 100_000_000
 priv const SILENCE: u64 = 300_000_000_000
 
 /// Starts `command` and sees `job` through, telling `tell` of it. Stopped by a word, or by `heard` closing.
-pub fn converse(command: std.sys.Command, job: Job, version: str, heard: std.sync.Channel<Word>, tell: |move News| -> ()) needs { std.sys.Process, std.sys.Clock } {
+pub fn converse(command: std.sys.Command, job: Job, version: str, heard: std.sync.Channel<Word>, tell: |move News| -> ()) needs { std.sys.Process, std.sys.Clock, std.sys.Fs } {
     let t = Talk.new(job.cwd, job.prompt, version)
+    for path in job.images { t.pictures.push(Picture { path: path.clone(), sent: pictures.read_to_send(path) }) }
     // An agent that is gone fails a write to it, and doesn't end Platelet.
     std.sys.Process.ignore_sigpipe()
     let child = try { std.sys.spawn_stdin(command)? } catch { e => {

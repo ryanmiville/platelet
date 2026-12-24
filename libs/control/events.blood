@@ -36,10 +36,10 @@ fn event_kinds() -> str {
     let args = object([("type", json("object")), ("properties", "{$NOTE_ARG}")])
     let payload = object([
         ("type", json("object"))
-        ("properties", "{\"id\":$number,\"note\":$text,\"title\":$text,\"line\":$number,\"on\":$text,\"comment\":$text}")
+        ("properties", "{\"id\":$number,\"note\":$text,\"title\":$text,\"line\":$number,\"on\":$text,\"comment\":$text,\"images\":${object([("type", json("array")), ("items", text)])}}")
         ("required", list([json("id"), json("note"), json("on"), json("comment")]))
     ])
-    let about = "The user left a comment on a note for you: a short request (`comment`) about some of its text (`on`, on line `line` of `note`). Do what it asks with edit_note, whose edit to that text takes the comment away; otherwise call resolve_comment when it is done. Leave out the `note` argument for comments on every note. Comments left before are in list_comments."
+    let about = "The user left a comment on a note for you: a short request (`comment`) about some of its text (`on`, on line `line` of `note`). Do what it asks with edit_note, whose edit to that text takes the comment away; otherwise call resolve_comment when it is done. Leave out the `note` argument for comments on every note. `images`, when there are any, are the paths of pictures that go with the request, such as a photo of a whiteboard: list_comments shows you them. Comments left before are in list_comments."
     object([("events", list([object([
         ("name", json(COMMENT_ADDED))
         ("description", json(about))
@@ -100,7 +100,7 @@ fn Session.stream(mut s: Session) needs { std.sys.Host, std.Log } {
                     ("eventId", json("comment-${c.id}"))
                     ("name", json(COMMENT_ADDED))
                     ("timestamp", json(at))
-                    ("data", object([("id", "${c.id}"), ("note", json(c.note)), ("title", json(c.title)), ("line", "${c.line}"), ("on", json(c.on)), ("comment", json(c.text))]))
+                    ("data", object([("id", "${c.id}"), ("note", json(c.note)), ("title", json(c.title)), ("line", "${c.line}"), ("on", json(c.on)), ("comment", json(c.text)), ("images", std.json.encode(c.images))]))
                     ("cursor", json("${c.id}"))
                 ]))
             }

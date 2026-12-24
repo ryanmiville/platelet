@@ -7,19 +7,49 @@ const KEPT: u64 = 64
 
 /// What the app knows of the pictures it was asked for.
 pub struct Pictures {
-    /// Ready or broken, by file.
+    /// Ready or broken.
     kept: Vec<Kept> = []
-    /// Being decoded: what the note calls each, and its file.
+    /// Being decoded: what the note calls each, and what of it.
     waiting: Vec<Waiting> = []
-    /// Files to hand the worker.
-    jobs: Vec<str> = []
+    /// What to hand the worker.
+    jobs: Vec<Print> = []
 }
 
-struct Kept { path: str, shot: editor.Shot }
-struct Waiting { src: str, path: str }
+/// The picture in a file, made to be shown so large.
+@derive(Eq)
+pub struct Print { path: str, size: PrintSize }
+
+@derive(Copy, Eq)
+pub enum PrintSize {
+    /// As wide as the window first opens.
+    Page
+    /// A comment's thumbnail: a large picture drawn that small would be ragged.
+    Thumb
+}
+
+struct Kept { print: Print, shot: editor.Shot }
+struct Waiting { src: str, print: Print }
+
+/// A picture, once the worker is done with it.
+fn Pictures.shot(p: Pictures, print: Print) -> Option<editor.Shot> {
+    for k in p.kept { if k.print == print { return .Some(k.shot) } }
+    .None
+}
+
+/// Has the worker make `print`, which the note calls `src`.
+fn Pictures.ask(mut p: Pictures, print: Print, src: str) {
+    let asked = false
+    for w in p.waiting {
+        if w.print != print { continue }
+        if w.src == src { return }
+        asked = true
+    }
+    if !asked { p.jobs.push(print.clone()) }
+    p.waiting.push(Waiting { src: src.clone(), print: print.clone() })
+}
 
 /// A file the worker is done with; no photo when it can't be shown.
-pub struct Developed { path: str, photo: Option<pictures.Photo> }
+pub struct Developed { print: Print, photo: Option<pictures.Photo> }
 
 /// Wakes the window's loop from any thread: unlike the rest of `ui.WindowHost`, its queue of posted
 /// events may be used off the window's own (as crypt's `client/bridge.blood` does).
@@ -28,19 +58,20 @@ pub shareable extern service Wake {
 }
 
 /// Decodes files until the app closes `jobs`.
-fn work(jobs: std.sync.Channel<str>, done: std.sync.Sink<Developed>, host: u64) needs { std.sys.Fs, Wake } {
+fn work(jobs: std.sync.Channel<Print>, done: std.sync.Sink<Developed>, host: u64) needs { std.sys.Fs, Wake } {
     loop {
-        let path = try { jobs.recv()? } catch { std.sync.ChannelClosed {} => break }
-        if done.send(develop(path)) is .Err(_) { break }
+        let print = try { jobs.recv()? } catch { std.sync.ChannelClosed {} => break }
+        if done.send(develop(print)) is .Err(_) { break }
         let _ = Wake.post(host, ui.engine.EV_TICK.to_u64(), 0, 0, 0)
     }
 }
 
-/// The picture at `path`, no wider than the window as it first opens, at two pixels a point.
-fn develop(path: str) -> Developed needs { std.sys.Fs } {
-    let widest = (look.WINDOW_W * 2.0).to_u32()
-    let photo: Option<pictures.Photo> = try { .Some(pictures.develop(std.sys.Fs.read(path)?, widest)?) } catch { _ => .None }
-    Developed { path: path.clone(), photo }
+/// Decodes a picture, at two pixels a point.
+fn develop(print: Print) -> Developed needs { std.sys.Fs } {
+    let wide = match print.size { .Page => look.WINDOW_W, .Thumb => comment.THUMB.w }
+    let widest = (wide * 2.0).to_u32()
+    let photo: Option<pictures.Photo> = try { .Some(pictures.develop(std.sys.Fs.read(print.path)?, widest)?) } catch { _ => .None }
+    Developed { print: print.clone(), photo }
 }
 
 /// The file an image line's source names: a path from the note's folder, or absolute, or
@@ -62,16 +93,12 @@ fn App.find_pictures(mut a: App) needs { Ground } {
             let _ = editor.step(mut a.editor, .Pictured { src, shot: .Broken })
             continue
         }
-        let ready: Option<editor.Shot> = .None
-        for k in a.pictures.kept { if k.path == path { ready = .Some(k.shot) } }
-        if ready is .Some(shot) {
+        let print = Print { path, size: .Page }
+        if a.pictures.shot(print) is .Some(shot) {
             let _ = editor.step(mut a.editor, .Pictured { src, shot })
             continue
         }
-        let asked = false
-        for w in a.pictures.waiting { if w.path == path { asked = true } }
-        if !asked { a.pictures.jobs.push(path.clone()) }
-        a.pictures.waiting.push(Waiting { src, path })
+        a.pictures.ask(print, src)
     }
 }
 
@@ -89,12 +116,14 @@ fn App.pictured(mut a: App, d: Developed, mut w: ui.Window) needs { Ground, ui.W
         }
         .None => .Broken
     }
-    a.pictures.kept.push(Kept { path: d.path.clone(), shot })
+    a.pictures.kept.push(Kept { print: d.print.clone(), shot })
     let rest: Vec<Waiting> = []
     for w in move std.mem.replace(mut a.pictures.waiting, []) {
-        if w.path == d.path { let _ = editor.step(mut a.editor, .Pictured { src: w.src, shot }) } else { rest.push(move w) }
+        if w.print == d.print { let _ = editor.step(mut a.editor, .Pictured { src: w.src, shot }) } else { rest.push(move w) }
     }
     a.pictures.waiting = rest
+    // Those let go of above.
+    a.find_thumbs()
 }
 
 /// Saves a pasted PNG beside the open note, and adds it under the cursor.
