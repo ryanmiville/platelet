@@ -37,7 +37,7 @@ pub fn view(p: Phase, w: f32, now_ms: u64, delete: str, new: str, caret: look.Ca
             look.list(mut v, entries, o.scroll, w, c) { mut v, n =>
                 let s = o.results[n]
                 let i: look.Icon = if notes.is_file_id(s.id) { .File } else { .FileText }
-                look.row(mut v, n, i, s.title, .None, n == o.picked, w - 12.0, .Words { text: ago(now_ms, s.modified_ms) }, c, .Pick { n })
+                look.row(mut v, n, i, s.title, .None, n == o.picked, w - 12.0, .Words { text: ago(now_ms, s.modified_ms) }, c, .Pick { n }, o.unread.contains(s.id))
             }
             look.rule(mut v, "foot-rule", c)
             v.row("foot", ui.Box { w: .Fill, h: .Fixed { pt: look.FOOT }, gap: 6.0, align: .Center, justify: .End, pad: ui.Insets { left: 8.0, top: 0.0, right: 8.0, bottom: 0.0 } }) { mut v =>

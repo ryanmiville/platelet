@@ -93,6 +93,13 @@ pub fn Journal.authors(j: Journal, id: str, text: str) -> Authors needs { std.sy
     if a.version == notes.merge.version(text) { a.authors } else { Authors {} }
 }
 
+/// Whether note `id` has lines the person hasn't read yet, as [[Journal.authors]] knows them: its text
+/// is only read when there are some.
+pub fn Journal.is_unread(j: Journal, id: str, store: Store) -> bool needs { std.sys.Fs } {
+    let .Some(a) = j.decoded<Authored>("authors", id) else { return false }
+    a.authors.is_unread() && a.version == notes.merge.version(store.read(id) ?? { return false })
+}
+
 pub fn Journal.set_authors(j: Journal, id: str, text: str, authors: Authors) needs { std.sys.Fs, std.Log } {
     let .Some(path) = j.file("authors", id, "json") else { return }
     if authors.is_empty() {

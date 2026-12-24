@@ -8,6 +8,8 @@ namespace switcher
 pub struct Open {
     pub query: ui.TextField = ui.TextField {}
     pub results: Vec<notes.Summary> = []
+    /// The notes, by id, with something an agent wrote that the person hasn't read yet.
+    pub unread: Vec<str> = []
     pub picked: u64 = 0
     pub scroll: look.Scroller = look.Scroller {}
 }
@@ -22,6 +24,8 @@ pub enum Event {
     Pasted { text: str }
     /// What a search found.
     Results { found: Vec<notes.Summary> }
+    /// The answer to [[Effect.LookUnread]].
+    Unread { ids: Vec<str> }
     /// Up (-1) or down (+1).
     Move { by: i64 }
     Wheel { dy: f32 }
@@ -37,6 +41,8 @@ pub enum Event {
 
 pub enum Effect {
     Search { query: str }
+    /// Which notes are unread? Asked once as it opens, not for every key typed.
+    LookUnread
     Open { id: str }
     Delete { id: str, title: str }
     /// Copy or paste, in the field.
@@ -52,7 +58,7 @@ pub fn step(mut p: Phase, move ev: Event) -> Vec<Effect> {
         let o = Open {}
         o.query.set(query)
         p = .Open { on: o }
-        return [.Search { query: query.clone() }]
+        return [.LookUnread, .Search { query: query.clone() }]
     }
     match std.mem.replace(mut p, .Closed) {
         .Closed => []
@@ -93,6 +99,10 @@ priv fn Open.step(mut o: Open, ev: Event) -> (Vec<Effect>, bool) {
             o.results = found.clone()
             // Where it was, for the same search over fewer notes (the row after a deleted one).
             o.picked = std.num.min(o.picked, std.num.max(o.results.len(), 1) - 1)
+            ([], true)
+        }
+        .Unread { ids } => {
+            o.unread = ids.clone()
             ([], true)
         }
         .Move { by } => {
