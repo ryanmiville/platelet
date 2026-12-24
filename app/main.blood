@@ -102,6 +102,8 @@ priv fn shell(a: App, mut sh: ui.app.Shell<Win, Msg>) {
     for fd in a.sockets { sh.fd(fd, .Socket) }
     // A command that stops halfway is given up on in time.
     if a.reading { sh.every("command", std.time.millis(100), .Socket) }
+    if a.has_errand() { sh.every("errand", std.time.millis(250), .Socket) }
+    if a.errand.due() is .Some(at) { sh.at("agent", at, .Agent { ev: .Due { now: at } }) }
     // Hidden, nothing moves: what an agent changes meanwhile comes in when the window shows.
     if a.shown is .Shown {
         match a.editor.due() {
@@ -168,31 +170,49 @@ priv fn live(l: Launch, move a: App, move server: Option<control.Server>) -> u8 
         let jobs = std.sync.Channel.unbounded<str>()
         let done = std.sync.Channel.unbounded<Developed>()
         let (ask, tell) = (jobs.sink(), done.sink())
-        scope(max_concurrency = 1) {
+        let errands = std.sync.Channel.unbounded<acp.Job>()
+        let words = std.sync.Channel.unbounded<acp.Word>()
+        let news = std.sync.Channel.unbounded<acp.News>()
+        let heard = news.sink()
+        let around = acp.surroundings()
+        scope(max_concurrency = 2) {
             let worker = fork { work(jobs, tell, host) }
+            let runner = fork { run_errands(errands, words, heard, around, host) }
             match move server {
                 .Some(s) => {
                     let s = s
                     a.sockets = s.fds()
                     while a.life is .Running && turn(mut r, mut a) {
                         a.settle(mut r, ask, done)
+                        if a.trade(errands, words, news) { r.invalidate_all() }
                         if s.turn({ req => a.answer(req) }) { r.invalidate_all() }
                         a.sockets = s.fds()
                         a.reading = s.is_reading()
                     }
                     s.close()
                 }
-                .None => while a.life is .Running && turn(mut r, mut a) { a.settle(mut r, ask, done) }
+                .None => while a.life is .Running && turn(mut r, mut a) {
+                    a.settle(mut r, ask, done)
+                    if a.trade(errands, words, news) { r.invalidate_all() }
+                }
             }
             a.keep_frame()
             ask.close()
             done.close()
+            errands.close()
+            words.close()
+            news.close()
             let _ = worker.join()
+            let _ = runner.join()
         }
+        heard.release()
         ask.release()
         tell.release()
         let _ = std.sync.Channel.into_vec(move jobs)
         let _ = std.sync.Channel.into_vec(move done)
+        let _ = std.sync.Channel.into_vec(move errands)
+        let _ = std.sync.Channel.into_vec(move words)
+        let _ = std.sync.Channel.into_vec(move news)
     }
     0
 }

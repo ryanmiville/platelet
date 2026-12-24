@@ -35,6 +35,13 @@ pub fn App.input(mut a: App, ev: ui.InputEvent) needs { Ground } {
 
 priv fn App.text(mut a: App, text: str, ev: ui.InputEvent) needs { Ground } {
     if a.confirm is .Asking { .. } { return }
+    if a.errand.is_held() {
+        if text == "a" && a.errand is .Asking { always: true, .. } {
+            a.send_errand(.Choose { choice: .Always })
+            return
+        }
+        a.send_errand(.Let)
+    }
     if a.switcher.is_open() { a.send_switcher(.Typed { ev: ev.clone() }) } else if a.palette.is_open() { a.send_palette(.Typed { ev: ev.clone() }) } else if a.comment.is_open() { a.send_comment(.Typed { ev: ev.clone() }) } else {
         let keys: Vec<vim.Key> = []
         for c in text.chars() { keys.push(if c == '\n' || c == '\r' { .Enter } else if c == '\t' { .Tab } else { .Char { c } }) }
@@ -46,6 +53,15 @@ priv fn App.key(mut a: App, key: ui.KeyIn, repeat: bool, ev: ui.InputEvent) need
     if a.confirm is .Asking { .. } {
         if confirm.key(key, repeat) is .Some(e) { a.send_confirm(move e) }
         return
+    }
+    if a.errand.is_held() && bare(ev.mods) {
+        if errand.key(key, repeat) is .Some(e) {
+            a.send_errand(move e)
+            return
+        }
+        // Its letter comes as text.
+        if !(key is .Char { .. } | .Enter) { a.send_errand(.Let) }
+        if key is .Enter { return }
     }
     if a.palette.is_recording() {
         if !repeat { a.send_palette(.Key { key, mods: ev.mods }) }

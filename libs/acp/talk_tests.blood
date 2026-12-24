@@ -1,0 +1,50 @@
+namespace acp
+
+priv fn line(mut t: Talk, text: str) -> Vec<Effect> { step(mut t, .Line { text: text.clone() }) }
+
+/// A talk whose agent is at work.
+priv fn working() -> Talk {
+    let t = Talk.new("/notes", "make a table", "1")
+    let _ = step(mut t, .Started)
+    let _ = line(mut t, "{\"id\":0,\"result\":{\"agentInfo\":{\"name\":\"OpenCode\"}}}")
+    let _ = line(mut t, "{\"id\":1,\"result\":{\"sessionId\":\"s\"}}")
+    assert t.stage == .Working { session: "s" } && t.agent == "OpenCode"
+    t
+}
+
+priv fn says(message: str, text: str) -> str { "{\"method\":\"session/update\",\"params\":{\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"messageId\":\"$message\",\"content\":{\"type\":\"text\",\"text\":\"$text\"}}}}" }
+
+test "the answer is the last message, whole" {
+    let t = working()
+    let _ = line(mut t, says("a", "Let me look."))
+    let _ = line(mut t, "{\"method\":\"session/update\",\"params\":{\"update\":{\"sessionUpdate\":\"tool_call\",\"title\":\"websearch\"}}}")
+    let _ = line(mut t, says("b", "It is "))
+    let _ = line(mut t, says("b", "sunny"))
+    assert line(mut t, "{\"id\":2,\"result\":{\"stopReason\":\"end_turn\"}}") == [.Done { said: "It is sunny" }]
+    assert line(mut t, says("c", "more")).is_empty()
+}
+
+priv const LEAVE: str = "{\"id\":7,\"method\":\"session/request_permission\",\"params\":{\"toolCall\":{\"title\":\"x\",\"kind\":\"execute\",\"rawInput\":{\"command\":\"rm a\"}},\"options\":[{\"optionId\":\"y\",\"kind\":\"allow_once\"},{\"optionId\":\"n\",\"kind\":\"reject_once\"}]}}"
+
+test "leave is the person's to give, one request at a time" {
+    let t = working()
+    assert line(mut t, LEAVE) == [.Ask { doing: "run rm a", always: false }]
+    assert line(mut t, LEAVE.replace("\"id\":7", "\"id\":\"b\"")).is_empty()
+    let first = step(mut t, .Chosen { choice: .Once })
+    assert first.len() == 2 && first[0] == .Write { line: "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"outcome\":{\"outcome\":\"selected\",\"optionId\":\"y\"}}}" }
+    // It didn't offer Always: that allows nothing.
+    assert step(mut t, .Chosen { choice: .Always }) == [.Write { line: "{\"jsonrpc\":\"2.0\",\"id\":\"b\",\"result\":{\"outcome\":{\"outcome\":\"cancelled\"}}}" }]
+    assert step(mut t, .Chosen { choice: .Once }).is_empty()
+}
+
+test "what isn't the protocol is passed over, and a refusal says why" {
+    let t = Talk.new("/", "p", "1")
+    let _ = step(mut t, .Started)
+    assert line(mut t, "Welcome back!").is_empty() && line(mut t, "[1]").is_empty() && line(mut t, "").is_empty()
+    assert line(mut t, "{\"id\":0,\"error\":{\"message\":\"sign in\"}}") == [.Failed { why: "sign in" }]
+}
+
+test "a shell's environment, whatever its files print" {
+    assert env_of("hi\nA=no\n--- platelet ---\nPATH=/a:/b\nKEY=x=y\nTWO=one\ntwo lines\n") == ["PATH=/a:/b", "KEY=x=y", "TWO=one\ntwo lines"]
+    assert env_of("nothing").is_empty()
+}

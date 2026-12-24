@@ -1,0 +1,84 @@
+/// The agent Platelet asks itself, when a comment is left and none is listening: whether it is at one,
+/// what it wants leave for, and why it couldn't. One comment at a time; the others wait.
+///
+/// Its question never takes a key by surprise: someone may be typing as it comes up. ⌘/ gives it the
+/// keyboard ([[Phase.Asking]]'s `held`), or its buttons are pressed.
+namespace errand
+
+pub enum Phase {
+    Idle
+    /// At comment `id`.
+    Working { id: u64 }
+    /// It wants to do something, and waits.
+    Asking { id: u64, agent: str, doing: str, always: bool, held: bool }
+    /// Something the person should know of comment `id`, until a time.
+    Telling { id: u64, words: str, until: u64 }
+}
+
+pub enum Event {
+    Begin { id: u64 }
+    Asks { agent: str, doing: str, always: bool }
+    /// ⌘/ while it asks: it has the keyboard, or no longer.
+    Hold
+    Let
+    Choose { choice: acp.Choice }
+    Tell { id: u64, words: str, now: u64 }
+    Due { now: u64 }
+    /// It is done, or its comment was taken back.
+    End
+    Dismiss
+}
+
+@derive(Eq, Show)
+pub enum Effect { Answer { id: u64, choice: acp.Choice } }
+
+/// How long it tells something for.
+priv const TELLING: u64 = 15_000_000_000
+
+pub fn step(mut p: Phase, move ev: Event) -> Vec<Effect> {
+    match (p.clone(), move ev) {
+        (.Idle | .Telling { .. }, .Begin { id }) => p = .Working { id }
+        (.Working { id }, .Asks { agent, doing, always }) => p = .Asking { id, agent, doing, always, held: false }
+        (.Asking { id, agent, doing, always, held }, .Hold) => p = .Asking { id, agent, doing, always, held: !held }
+        (.Asking { id, agent, doing, always, .. }, .Let) => p = .Asking { id, agent, doing, always, held: false }
+        (.Asking { id, always, .. }, .Choose { choice }) => if always || !(choice is .Always) {
+            p = .Working { id }
+            return [.Answer { id, choice }]
+        }
+        (_, .Tell { id, words, now }) => p = .Telling { id, words, until: now + TELLING }
+        (.Telling { until, .. }, .Due { now }) => if now >= until { p = .Idle }
+        (.Telling { .. }, .Dismiss) => p = .Idle
+        (_, .End) => p = .Idle
+        _ => {}
+    }
+    []
+}
+
+/// The comment it is at.
+pub fn Phase.at(p: Phase) -> Option<u64> {
+    match p {
+        .Working { id } | .Asking { id, .. } => .Some(id)
+        _ => .None
+    }
+}
+
+/// The comment its bar is about.
+pub fn Phase.about(p: Phase) -> Option<u64> {
+    match p {
+        .Asking { id, .. } | .Telling { id, .. } => .Some(id)
+        _ => .None
+    }
+}
+
+pub fn Phase.due(p: Phase) -> Option<u64> { if p is .Telling { until, .. } { .Some(until) } else { .None } }
+
+pub fn Phase.is_held(p: Phase) -> bool { p is .Asking { held: true, .. } }
+
+/// A key while it is held: `None` for one that is the note's, which lets it go.
+pub fn key(k: ui.KeyIn, repeat: bool) -> Option<Event> {
+    match k {
+        .Enter if !repeat => .Some(.Choose { choice: .Once })
+        .Escape => .Some(.Choose { choice: .Reject })
+        _ => .None
+    }
+}

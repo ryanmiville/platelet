@@ -84,6 +84,8 @@ priv fn Open.step(mut o: Open, ev: Event) -> (Vec<Effect>, bool) {
             let text = o.field.value.trim().clone()
             let changed = text != o.on.text
             o.on.text = text.clone()
+            // Sent again as it is: no agent has it, so one is asked again.
+            if !text.is_empty() && o.on.id > 0 && o.on.taken.is_none() { changed = true }
             if text.is_empty() { (if o.on.id > 0 { [.Withdraw { id: o.on.id }] } else { [] }, false) } else if changed { ([.Leave { on: o.on.clone() }], false) } else { ([], false) }
         }
         .Close => ([], false)

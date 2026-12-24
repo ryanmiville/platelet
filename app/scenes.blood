@@ -3,7 +3,7 @@
 namespace app
 
 /// All of them, as scripts/look.sh reads them.
-priv const SCENES: [str; 46] = ["note", "comment", "comment-sent", "comment-taken", "comment-light", "iris", "replace", "agent", "agent-light", "arriving", "landed", "landed-light", "landed-table", "table", "table-off", "table-light", "code", "code-cursor", "code-light",
+priv const SCENES: [str; 50] = ["note", "comment", "comment-sent", "comment-taken", "comment-light", "leave", "leave-held", "leave-light", "errand-failed", "iris", "replace", "agent", "agent-light", "arriving", "landed", "landed-light", "landed-table", "table", "table-off", "table-light", "code", "code-cursor", "code-light",
     "diagram", "diagram-source", "diagram-light", "image", "image-cursor",
     "task", "insert", "visual", "switcher", "palette", "palette-search", "palette-light", "rename", "record", "record-refused", "delete", "light", "dark",
     "no-counts", "plain", "plain-find", "select-all", "settings", "settings-shortcuts", "settings-appearance", "settings-light", "large-text"]
@@ -87,6 +87,20 @@ pub fn App.scene(mut a: App, name: str) needs { Ground } {
             let now = std.sys.Clock.now()
             a.send(.Frame { now: now - 1_200_000_000 })
             a.send(.Frame { now })
+        }
+        // Platelet's own agent wants leave for something; ⌘/ gives that the keyboard. Then one that couldn't.
+        "leave" | "leave-held" | "leave-light" | "errand-failed" => {
+            a.write_sample(TRIP, "3jwwwv$")
+            a.open_comment()
+            a.send_comment(.Pasted { text: "add the weather for Saturday" })
+            a.send_comment(.Submit)
+            let id = a.comments.last
+            if name == "errand-failed" { a.send_errand(.Tell { id, words: "OpenCode: you need to sign in to a provider first", now: std.sys.Clock.now() }) } else {
+                let _ = a.exec(.Comments { note: .None, after: .None }, .Some("OpenCode"))
+                a.send_errand(.Begin { id })
+                a.send_errand(.Asks { agent: "OpenCode", doing: "run curl -s 'https://wttr.in/Atlanta?format=j1' | jq '.weather[2]'", always: true })
+                if name == "leave-held" { a.send_errand(.Hold) }
+            }
         }
         "dark" => a.prefs.appearance = .Dark
         "note" | "light" => {}

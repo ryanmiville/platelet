@@ -1,0 +1,211 @@
+/// One request to an agent over the Agent Client Protocol (https://agentclientprotocol.com): JSON
+/// lines on the agent's stdin and stdout. [[Talk]] is the client's side as a state machine: it is told
+/// what the agent wrote and what the person chose, and says what to write back. [[converse]] runs the
+/// agent itself.
+///
+/// The agent keeps its own tools, model and permissions. When it wants leave for something, the person
+/// is asked ([[Effect.Ask]]); nothing is ever allowed on their behalf.
+namespace acp
+
+/// How far the request is. Each stage waits for the answer to the request of the same place in line:
+/// 0, 1, then 2.
+@derive(Eq, Show)
+enum Stage {
+    /// Said hello.
+    Greeting
+    /// Asked for a session.
+    Opening
+    /// The agent is at it.
+    Working { session: str }
+    Over
+}
+
+pub struct Talk {
+    cwd: str
+    prompt: str
+    version: str
+    stage: Stage = .Greeting
+    /// What the agent calls itself.
+    pub agent: str = "The agent"
+    /// The message it is writing: only its last counts, once it is done with its tools.
+    message: str = ""
+    said: str = ""
+    /// What it waits for leave to do, oldest first.
+    asks: Vec<Ask> = []
+    /// A web search was called off, as OpenCode does until someone has picked who searches.
+    pub search_off: bool = false
+}
+
+/// A request for leave: its id as JSON, what it is for, and the agent's name for each answer.
+struct Ask { id: str, doing: str, once: Option<str>, always: Option<str>, reject: Option<str> }
+
+@derive(Copy, Eq, Show)
+pub enum Choice { Once, Always, Reject }
+
+pub enum Event {
+    Started
+    /// A line the agent wrote.
+    Line { text: str }
+    /// The person's answer to the request for leave last shown.
+    Chosen { choice: Choice }
+}
+
+@derive(Eq, Show)
+pub enum Effect {
+    /// Write this line to the agent.
+    Write { line: str }
+    /// Ask the person whether it may do this (`run rm notes.md`).
+    Ask { doing: str, always: bool }
+    /// It is done, and this was the last thing it said.
+    Done { said: str }
+    Failed { why: str }
+}
+
+pub fn Talk.new(cwd: str, prompt: str, version: str) -> Talk { Talk { cwd: cwd.clone(), prompt: prompt.clone(), version: version.clone() } }
+
+priv fn json(s: str) -> str { std.json.encode(s) }
+
+/// The value along `path`, or null.
+priv fn at(v: std.json.Value, path: [str]) -> std.json.Value {
+    let here = v.clone()
+    for key in path {
+        let next: std.json.Value = if here.get_view(key) is .Some(n) { n.to_owned() } else { .Null }
+        here = next
+    }
+    here
+}
+
+priv fn words(v: std.json.Value, path: [str]) -> str { at(v, path).as_str() ?? "" }
+
+priv fn request(id: u64, method: str, params: str) -> Effect { .Write { line: "{\"jsonrpc\":\"2.0\",\"id\":$id,\"method\":${json(method)},\"params\":$params}" } }
+
+priv fn reply(id: str, result: str) -> Effect { .Write { line: "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":$result}" } }
+
+pub fn step(mut t: Talk, ev: Event) -> Vec<Effect> {
+    if t.stage is .Over { return [] }
+    match ev {
+        .Started => [request(0, "initialize", "{\"protocolVersion\":1,\"clientCapabilities\":{},\"clientInfo\":{\"name\":\"platelet\",\"title\":\"Platelet\",\"version\":${json(t.version)}}}")]
+        .Line { text } => {
+            // A program may print something else first.
+            let msg = std.json.Value.parse(text) ?? { return [] }
+            if msg.is_object() { t.heard(msg) } else { [] }
+        }
+        .Chosen { choice } => t.chosen(choice)
+    }
+}
+
+priv fn Talk.heard(mut t: Talk, msg: std.json.Value) -> Vec<Effect> {
+    let method = words(msg, ["method"])
+    let id: Option<str> = if msg.get_view("id") is .Some(i) { .Some(i.encode()) } else { .None }
+    if method.is_empty() { return t.answered(id ?? "", msg) }
+    if id is .Some(i) {
+        if method == "session/request_permission" { return t.asked(i, at(msg, ["params"])) }
+        // Nothing else was offered: no files, no terminal, no questions.
+        return [.Write { line: "{\"jsonrpc\":\"2.0\",\"id\":$i,\"error\":{\"code\":-32601,\"message\":\"not supported\"}}" }]
+    }
+    if method == "session/update" { t.update(at(msg, ["params", "update"])) }
+    []
+}
+
+/// The answer to one of our requests.
+priv fn Talk.answered(mut t: Talk, id: str, msg: std.json.Value) -> Vec<Effect> {
+    let place = match t.stage { .Greeting => "0", .Opening => "1", _ => "2" }
+    if id != place { return [] }
+    let fault = at(msg, ["error"])
+    if !fault.is_null() {
+        t.stage = .Over
+        let why = words(fault, ["message"])
+        return [.Failed { why: if why.is_empty() { "it gave up without saying why" } else { why } }]
+    }
+    match t.stage.clone() {
+        .Greeting => {
+            let name = words(msg, ["result", "agentInfo", "title"])
+            if name.is_empty() { name = words(msg, ["result", "agentInfo", "name"]) }
+            if !name.is_empty() { t.agent = name }
+            t.stage = .Opening
+            [request(1, "session/new", "{\"cwd\":${json(t.cwd)},\"mcpServers\":[]}")]
+        }
+        .Opening => {
+            let session = words(msg, ["result", "sessionId"])
+            t.stage = .Working { session: session.clone() }
+            [request(2, "session/prompt", "{\"sessionId\":${json(session)},\"prompt\":[{\"type\":\"text\",\"text\":${json(t.prompt)}}]}")]
+        }
+        _ => {
+            t.stage = .Over
+            match words(msg, ["result", "stopReason"]) {
+                "end_turn" => [.Done { said: t.said.clone() }]
+                "refusal" => [.Failed { why: "it wouldn't do this" }]
+                "cancelled" => [.Failed { why: "it stopped, as it wasn't allowed to do that" }]
+                _ => [.Failed { why: "it ran out of room before it was done" }]
+            }
+        }
+    }
+}
+
+/// What it is doing: its words, and its tools.
+priv fn Talk.update(mut t: Talk, u: std.json.Value) {
+    match words(u, ["sessionUpdate"]) {
+        "agent_message_chunk" => {
+            let message = words(u, ["messageId"])
+            if message != t.message {
+                t.message = message
+                t.said = ""
+            }
+            t.said.push(words(u, ["content", "text"]))
+        }
+        // What it said before using a tool was about using it.
+        "tool_call" => t.said = ""
+        "tool_call_update" => if words(u, ["status"]) == "failed" && u.encode().contains("Web search cancelled") { t.search_off = true }
+        _ => {}
+    }
+}
+
+priv fn Talk.asked(mut t: Talk, id: str, params: std.json.Value) -> Vec<Effect> {
+    let ask = Ask { id: id.clone(), doing: doing(at(params, ["toolCall"])), once: .None, always: .None, reject: .None }
+    let options = at(params, ["options"])
+    for i in 0..options.len() {
+        let .Some(o) = options.at_view(i) else { continue }
+        let name = words(o, ["optionId"])
+        match words(o, ["kind"]) {
+            "allow_once" => ask.once = .Some(name)
+            "allow_always" => ask.always = .Some(name)
+            "reject_once" => ask.reject = .Some(name)
+            _ => {}
+        }
+    }
+    t.asks.push(ask)
+    if t.asks.len() == 1 { [t.show()] } else { [] }
+}
+
+priv fn Talk.show(t: Talk) -> Effect requires !t.asks.is_empty() { .Ask { doing: t.asks[0].doing.clone(), always: t.asks[0].always.is_some() } }
+
+/// What a tool call does, after "wants to". A command shows whole: it is what is being allowed.
+priv fn doing(call: std.json.Value) -> str {
+    let command = words(call, ["rawInput", "command"])
+    if !command.is_empty() { return "run $command" }
+    let title = words(call, ["title"])
+    let verb = match words(call, ["kind"]) {
+        "execute" => "run"
+        "edit" => "edit"
+        "delete" => "delete"
+        "move" => "move"
+        "read" => "read"
+        "fetch" => "fetch"
+        "search" => "search"
+        _ => "use"
+    }
+    let place = words(call, ["rawInput", "url"])
+    if place.is_empty() && at(call, ["locations"]).at_view(0) is .Some(l) { place = words(l, ["path"]) }
+    if place.is_empty() || title.contains(place) { "$verb $title" } else { "$verb $title ($place)" }
+}
+
+priv fn Talk.chosen(mut t: Talk, choice: Choice) -> Vec<Effect> {
+    if t.asks.is_empty() { return [] }
+    let ask = t.asks.remove(0) ?? { return [] }
+    let option = match choice { .Once => ask.once, .Always => ask.always, .Reject => ask.reject }
+    // An answer it didn't offer is a no.
+    let outcome = if option is .Some(o) { "{\"outcome\":\"selected\",\"optionId\":${json(o)}}" } else { "{\"outcome\":\"cancelled\"}" }
+    let out = [reply(ask.id, "{\"outcome\":$outcome}")]
+    if !t.asks.is_empty() { out.push(t.show()) }
+    out
+}

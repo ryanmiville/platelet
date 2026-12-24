@@ -70,15 +70,27 @@ Setup** in `⌘K`). It works with the window closed too.
 
 ### Comments
 
-Once a session, tell your agent:
+`⌘/` on a selection, or on the line you're on, asks for something there: "make this a table", "add the
+weather for Saturday in Atlanta". If you have [OpenCode](https://opencode.ai), that's all there is to set
+up. Platelet runs it in the background, and the answer takes the place of what you selected, or is added
+to it. One `u` takes it back.
+
+- It is OpenCode as you've set it up: your model, tools, MCP servers and permissions. It gets the whole
+  note, and works in the note's folder, so it can read your other notes.
+- When it needs your permission for something, Platelet asks beside your words. `⌘/` then answers with
+  the keyboard. Nothing is allowed for you.
+- To let it search the web, pick a search provider once in OpenCode: ask it there to search for something.
+- If OpenCode is installed somewhere unusual, set `PLATELET_OPENCODE` to its path.
+
+An agent you already have open can take your comments instead. Once a session, tell it:
 
 > Subscribe to my Platelet comments and do what each one asks.
 
-Then `⌘/` on a selection, or on the line you're on, leaves it a comment. The underline is dashed while the
+It then gets each one first. The underline is dashed while the
 comment waits and solid once the agent has read it, and it goes when the agent edits those words. `⌘/` on
 the underlined words changes the comment, and emptying it takes it back.
 
-Comments arrive as [MCP events](https://modelcontextprotocol.io/extensions/events/overview), which few
+Those comments arrive as [MCP events](https://modelcontextprotocol.io/extensions/events/overview), which few
 clients have yet: OpenCode 2.4 or later, and Claude Code as an experiment, started with
 `CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1 claude`. With any other, leave your comments and ask it to do what they
 say.

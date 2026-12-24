@@ -1,0 +1,70 @@
+/// Its bar, by the words the comment is on: what it asks, whole, over the answers to it.
+namespace errand
+
+const WIDTH: f32 = 420.0
+const GAP: f32 = 7.0
+const MARGIN: f32 = 14.0
+const INDENT: f32 = 38.0
+const LINE: f32 = 19.0
+const PAD: f32 = 11.0
+const FOOT: f32 = 34.0
+/// The most lines it shows, the last saying how many more there are.
+const MOST: u64 = 9
+
+priv fn says(p: Phase) -> str {
+    match p {
+        .Asking { agent, doing, .. } => "$agent wants to $doing"
+        .Telling { words, .. } => words.clone()
+        _ => ""
+    }
+}
+
+/// An answer's key, once the keys are its own.
+priv fn caps(held: bool, key: str) -> Vec<str> { if held { [key.clone()] } else { [] } }
+
+priv fn rows(p: Phase, wide: f32) -> Vec<str> needs { page.Type } {
+    let out: Vec<str> = []
+    for l in says(p).split("\n") { for row in look.wrap(l, wide - INDENT - 14.0, look.ROW_TEXT) { out.push(row.clone()) } }
+    if out.len() <= MOST { return out }
+    let more = out.len() - MOST + 1
+    let shown = out.slice(0, MOST - 1)
+    shown.push("… and $more more lines")
+    shown
+}
+
+/// Draws it in a window `w` by `h`, by the words at `at` there; at the foot when they don't show.
+pub fn view(p: Phase, at: Option<ui.Rect>, w: f32, h: f32, c: look.Palette, mut v: ui.View<Event>) needs { page.Type } {
+    if p.about().is_none() { return }
+    let wide = std.f32.min(WIDTH, w - 2.0 * MARGIN)
+    let lines = rows(p, wide)
+    let tall = lines.len().to_f32() * LINE + PAD + FOOT + 4.0
+    let (top, foot) = (look.HEADER, h - look.STATUS)
+    let (x, y) = match at {
+        .Some(r) => {
+            let below = r.y + r.h + GAP
+            (std.f32.max(MARGIN, std.f32.min(r.x - 10.0, w - MARGIN - wide)), if below + tall <= foot { below } else { r.y - GAP - tall })
+        }
+        .None => (MARGIN, foot - tall)
+    }
+    let y = std.f32.max(top, std.f32.min(y, foot - tall))
+    let held = p.is_held()
+    let raised = v.style(ui.Style { bg: .Some(c.raised), radius: look.BAR_RADIUS, border_w: 1.0, border: .Some(if held { c.flash } else { c.border }) })
+    let outer = v.open_col("beside", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: look.snap(x), top: look.snap(y), right: 0.0, bottom: 0.0 } })
+    let inner = v.open_col("bar", ui.Box { w: .Fixed { pt: wide }, h: .Fixed { pt: tall }, justify: .End, style: raised })
+    look.icon(mut v, .Bot, 12.0, PAD + LINE / 2.0, 17.0, c.flash)
+    for i in 0..lines.len() { let _ = look.words(mut v, INDENT, PAD + (i.to_f32() + 0.5) * LINE, lines[i], look.ROW_TEXT, c.text) }
+    v.row("answers", ui.Box { w: .Fill, h: .Fixed { pt: FOOT }, align: .Center, justify: .End, gap: 2.0, pad: ui.Insets { left: 0.0, top: 0.0, right: 8.0, bottom: 0.0 } }) { mut v =>
+        match p {
+            .Asking { always, .. } => {
+                if !held { look.hint(mut v, "hold", "Answer", ["⌘", "/"], c, .Hold) }
+                look.hint(mut v, "reject", "Don't allow", caps(held, "Esc"), c, .Choose { choice: .Reject })
+                if always { look.hint(mut v, "always", "Always", caps(held, "A"), c, .Choose { choice: .Always }) }
+                look.hint(mut v, "once", "Allow", caps(held, "↵"), c, .Choose { choice: .Once })
+            }
+            _ => look.hint(mut v, "dismiss", "OK", [], c, .Dismiss)
+        }
+    }
+    v.end(move inner)
+    v.on_input { move e => if e.kind is .Down { .. } | .Up { .. } { .Take } else { .Pass } }
+    v.end(move outer)
+}

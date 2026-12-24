@@ -1,0 +1,100 @@
+/// Runs an agent for one [[Talk]], on a thread of its own.
+namespace acp
+
+/// A request for an agent; `id` is the asker's.
+pub struct Job { pub id: u64, pub cwd: str, pub prompt: str }
+
+/// What the person says to the agent at job `id`.
+@derive(Copy)
+pub struct Word { pub id: u64, pub say: Say }
+@derive(Copy, Eq, Show)
+pub enum Say { Choose { choice: Choice }, Stop }
+
+/// What came of job `id`, or is asked about it.
+pub struct News { pub id: u64, pub agent: str, pub what: What }
+pub enum What {
+    Asks { doing: str, always: bool }
+    Done { said: str, search_off: bool }
+    Failed { why: str }
+}
+
+/// How often it looks whether the person said something, and how long an agent may say nothing at all
+/// (while nobody is asked) before it is given up on.
+priv const LOOK: u64 = 100_000_000
+priv const SILENCE: u64 = 300_000_000_000
+
+/// Starts `command` and sees `job` through, telling `tell` of it. Stopped by a word, or by `heard` closing.
+pub fn converse(command: std.sys.Command, job: Job, version: str, heard: std.sync.Channel<Word>, tell: |move News| -> ()) needs { std.sys.Process, std.sys.Clock } {
+    let t = Talk.new(job.cwd, job.prompt, version)
+    // An agent that is gone fails a write to it, and doesn't end Platelet.
+    std.sys.Process.ignore_sigpipe()
+    let child = try { std.sys.spawn_stdin(command)? } catch { e => {
+        tell(News { id: job.id, agent: t.agent.clone(), what: .Failed { why: "it didn't start: ${e.kind.message()}" } })
+        return
+    } }
+    let why: Option<str> = try { t.carry(mut child, job.id, heard, tell)?; .None } catch { e => .Some("it stopped: ${e.kind.message()}") }
+    child.abort()
+    if why is .Some(why) { tell(News { id: job.id, agent: t.agent.clone(), what: .Failed { why } }) }
+}
+
+priv fn Talk.carry(mut t: Talk, mut child: std.sys.PipeChild, id: u64, heard: std.sync.Channel<Word>, tell: |move News| -> ()) needs { std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+    let held = std.bytes.Bytes.new()
+    let quiet = std.sys.Clock.now()
+    let events: Vec<Event> = [.Started]
+    loop {
+        for ev in move std.mem.replace(mut events, []) {
+            let fx = step(mut t, ev)
+            for f in move fx {
+                match move f {
+                    .Write { line } => child.write_all(std.bytes.of_str("$line\n"))?
+                    .Ask { doing, always } => tell(News { id, agent: t.agent.clone(), what: .Asks { doing, always } })
+                    .Done { said } => {
+                        tell(News { id, agent: t.agent.clone(), what: .Done { said, search_off: t.search_off } })
+                        return
+                    }
+                    .Failed { why } => {
+                        tell(News { id, agent: t.agent.clone(), what: .Failed { why } })
+                        return
+                    }
+                }
+            }
+        }
+        match heard.try_recv() {
+            .Ok(w) => if w.id == id {
+                match w.say {
+                    .Stop => return
+                    .Choose { choice } => events.push(.Chosen { choice })
+                }
+                quiet = std.sys.Clock.now()
+                continue
+            }
+            .Err(.Closed) => return
+            .Err(.Empty) => {}
+        }
+        let n = try { child.read_within(mut held, LOOK)? } catch { e => {
+            if !(e.kind is .TimedOut) { fail e }
+            if t.asks.is_empty() && std.sys.Clock.now() - quiet > SILENCE { fail e }
+            continue
+        } }
+        if n == 0 { fail std.sys.IoError { kind: .UnexpectedEof, path: "" } }
+        quiet = std.sys.Clock.now()
+        let wrote = lines(mut held)
+        for text in move wrote { events.push(.Line { text }) }
+    }
+}
+
+/// Takes the whole lines out of `held`.
+fn lines(mut held: std.bytes.Bytes) -> Vec<str> {
+    let out: Vec<str> = []
+    let done: u64 = 0
+    for i in 0..held.len() {
+        if held.byte(i) != 0x0a { continue }
+        out.push(std.text.from_utf8_lossy(held.view_of()[done..i]))
+        done = i + 1
+    }
+    if done == 0 { return out }
+    let rest = std.bytes.Bytes.new()
+    rest.push_bytes(held.view_of()[done..held.len()])
+    held = rest
+    out
+}

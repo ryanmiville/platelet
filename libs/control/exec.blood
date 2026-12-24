@@ -71,6 +71,26 @@ priv fn Ctx.change(mut cx: Ctx, id: str, now: str, splices: Vec<notes.merge.Spli
     .Wrote { id: id.clone(), version, message: "$done $id" }
 }
 
+/// Puts `text` where comment `id`'s words are, which were `base` when it was asked for, and takes the
+/// comment away. What was typed in those words since stays, unless both changed the same of them.
+pub fn Ctx.land(mut cx: Ctx, id: u64, base: str, text: str) -> Reply needs { std.sys.Fs, std.sys.Clock, std.Log } {
+    try { cx.landed(id, base, text)? } catch { e => refused(e) }
+}
+
+priv fn Ctx.landed(mut cx: Ctx, id: u64, base: str, text: str) -> Reply needs { std.sys.Fs, std.sys.Clock, std.Log } fails { notes.Error } {
+    let .Some(c) = cx.comments.with(id) else { fail .Invalid("the comment is gone") }
+    let now = cx.text(c.note)?
+    let c = c
+    if !cx.is_open(c.note) { c.find(now) }
+    if c.is_lost() { fail .Invalid("the words it was about are gone") }
+    let splices = try { notes.merge.merge(base, now[c.from..c.to], text)? } catch {
+        notes.merge.Clash {} => fail .Invalid("you changed those words meanwhile, so its answer was left out")
+    }
+    for s in mut splices { s.at += c.from }
+    let _ = cx.comments.resolve(id)
+    cx.change(c.note, now, splices, "edited")?
+}
+
 /// `text` at the end of `now`, on a line of its own, ending with a line break.
 fn appended(now: str, text: str) -> Vec<notes.merge.Splice> ensures { r => notes.merge.fits(r, now) } {
     let before = if now.is_empty() || now.ends_with("\n") { "" } else { "\n" }
