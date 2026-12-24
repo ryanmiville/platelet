@@ -39,7 +39,8 @@ pub fn setup() -> str needs { std.sys.Process } {
     Claude Desktop, Cursor and other clients (mcpServers):
       "$PROGRAM": { "command": $quoted, "args": ["mcp"] }
 
-    To hand an agent work from a note, select text there and press ⌘/. First tell the agent, once a session:
+    To hand an agent work from a note, select text there and press ⌘/. The box says who gets it: OpenCode, which
+    Platelet runs itself, or an agent that listens. For one to listen, tell the agent, once a session:
       Subscribe to my Platelet comments and do what each one asks.
     It then hears of each comment as you leave it, through MCP events: in OpenCode 2.4 or later, and in Claude Code
     started with CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1. With any other client, ask it to do what your comments say.
@@ -104,6 +105,7 @@ pub fn tool_problems() -> Vec<str> {
 
 /// Words in a client's name, capitalised: `claude-code` is "Claude Code".
 fn display_name(name: str) -> str {
+    if name == "opencode" { return "OpenCode" }
     let words: Vec<str> = []
     for w in name.replace("-", " ").replace("_", " ").split(" ") {
         if w.is_empty() { continue }
@@ -424,7 +426,7 @@ priv fn Session.tool(s: Session, params: std.json.Value) -> Outcome needs { std.
 priv fn Session.call(s: Session, c: Command, wait_ms: u64) -> Reply needs { std.sys.Host, std.Log } {
     match c {
         .Watch { note, version } => watch(note, version, wait_ms, s.by, s.paths)
-        .Comments { note, after } => match wait_for_comments(note, after, wait_ms, s.by, s.paths) {
+        .Comments { note, after, .. } => match wait_for_comments(note, after, wait_ms, s.by, s.paths) {
             // None came: no failure, to an agent.
             .Error { code: .Timeout, .. } => .Comments { comments: [] }
             r => r
@@ -465,16 +467,21 @@ fn Session.line(mut s: Session, text: str) -> Option<str> needs { std.sys.Host, 
 }
 
 /// Runs the server until stdin closes. Returns the exit code. With notes to follow, it looks at
-/// them twice a second while nothing is asked, and with comments to, four times.
+/// them twice a second while nothing is asked. With comments to, the app says when there is one, or
+/// with the app closed, it looks four times a second.
 pub fn serve(paths: notes.Paths, by: Option<str>, version: str) -> u8 needs { std.sys.Host, std.Log } {
     let s = Session { paths: paths.clone(), by: by.clone(), version: version.clone() }
     let held = std.bytes.Bytes.new()
+    let lines = std.Vec.new_linear<Line>()
+    defer hang_up(move lines)
     loop {
-        if !s.streams.is_empty() { s.stream() }
+        if !s.streams.is_empty() || !lines.is_empty_linear() { s.stream(mut lines) }
         for n in move std.mem.replace(mut s.out, []) { say(n) }
         if !s.subscribed.is_empty() { for n in s.news() { say(n) } }
         if !s.streams.is_empty() || !s.subscribed.is_empty() {
-            if !stdin_ready(if s.streams.is_empty() { 500_000_000 } else { 250_000_000 }) { continue }
+            let fds: Vec<i32> = []
+            for l in lines.view_linear() { fds.push(l.ear.fd.borrow().raw_fd()) }
+            if !wait_ready(.Some(0), fds, s.rest(fds.len())) { continue }
         }
         let from = held.len()
         let n = std.sys.Stdio.read_in(mut held) ?? { return 1 }
@@ -496,12 +503,18 @@ pub fn serve(paths: notes.Paths, by: Option<str>, version: str) -> u8 needs { st
 
 priv fn say(line: str) needs { std.sys.Stdio } { let _ = try std.sys.Stdio.write_out(std.bytes.of_str("$line\n")) }
 
-priv fn stdin_ready(ns: u64) -> bool needs { std.sys.Poll } {
-    try {
-        let poller = std.sys.Poll.open()?
-        defer { let _ = try std.sys.Poll.close(mut poller) }
-        std.sys.Poll.register(mut poller, 0, std.sys.Token { raw: 0 }, std.sys.Interest.of(.Readable))?
-        let ready: Vec<std.sys.PollEvent> = []
-        std.sys.Poll.wait(mut poller, mut ready, .Some(ns))? > 0
-    } catch { std.sys.IoError { .. } => true }
+/// How long nothing needs looking at, with `connected` of the streams connected to the app.
+priv fn Session.rest(s: Session, connected: u64) -> u64 needs { std.sys.Clock } {
+    let now = std.sys.Clock.now()
+    let ns = if s.subscribed.is_empty() { BEATS.1 * 1_000_000 } else { 500_000_000 }
+    if connected < s.streams.len() { ns = std.num.min(ns, LOOK_NS) }
+    for t in s.streams { ns = std.num.min(ns, std.num.max(t.due(), now) - now) }
+    ns
+}
+
+priv fn hang_up(move lines: Vec<Line>) needs { std.sys.Net } {
+    lines.drain_with { move l =>
+        let Line { ear, .. } = move l
+        ear.close()
+    }
 }

@@ -14,6 +14,8 @@ const REPLY_NS: u64 = 6_000_000_000
 /// How long a client that stops reading may hold up the app, which waits for it.
 const WRITE_NS: u64 = 500_000_000
 const MAX_CLIENTS: u64 = 4
+/// The most agents that listen for comments at once.
+const MAX_LISTENERS: u64 = 32
 
 /// The socket's path inside the data folder.
 pub fn socket_path(data: str) -> str { std.path.join(data, "control.sock") }
@@ -25,12 +27,33 @@ linear struct Client {
     since: u64
 }
 
+/// An agent waiting for comments ([[Command.Listen]]): there until its end closes, as it does when that
+/// process ends in any way.
+linear struct Listener {
+    fd: std.os.Fd
+    who: Listening
+}
+
+/// Who a [[Listener]] is.
+@derive(Eq)
+pub struct Listening {
+    /// Tells it from others with its name.
+    pub id: u64
+    /// The agent's name.
+    pub by: str
+    /// The only note whose comments it wants.
+    pub note: Option<str>
+}
+
 /// The bound socket, and the lock that says this is the one Platelet of its data folder.
 pub linear struct Server {
     priv listener: std.os.Fd
     priv lock: std.os.Fd
     priv path: str
     priv clients: Vec<Client>
+    priv listeners: Vec<Listener>
+    /// The newest listener's id.
+    priv last: u64 = 0
 }
 
 /// What came of [[bind]].
@@ -58,7 +81,7 @@ pub fn bind(data: str) -> Bind needs { std.sys.Fs, std.sys.Unix, std.sys.Net } {
     match (try std.sys.Unix.listen(path, 16)) {
         .Ok(listener) => {
             let _ = try std.sys.Net.set_nonblocking(listener, true)
-            .Bound { server: Server { listener, lock, path, clients: std.Vec.new_linear<Client>() } }
+            .Bound { server: Server { listener, lock, path, clients: std.Vec.new_linear<Client>(), listeners: std.Vec.new_linear<Listener>() } }
         }
         .Err(e) => {
             std.sys.Fs.close_quiet(move lock)
@@ -78,13 +101,27 @@ priv fn keep_private(dir: str) needs { std.sys.Fs } {
 pub fn Server.fds(s: Server) -> Vec<i32> {
     let out: Vec<i32> = [s.listener.borrow().raw_fd()]
     for c in s.clients.view_linear() { out.push(c.fd.borrow().raw_fd()) }
+    for l in s.listeners.view_linear() { out.push(l.fd.borrow().raw_fd()) }
     out
+}
+
+/// The agents that listen, the newest first.
+pub fn Server.listening(s: Server) -> Vec<Listening> {
+    let out: Vec<Listening> = []
+    for l in s.listeners.view_linear() { out.push(l.who.clone()) }
+    out.reverse()
+    out
+}
+
+/// Tells `listener` that comment `id` was left for it.
+pub fn Server.tell(s: Server, listener: u64, id: u64) needs { std.sys.Net, std.sys.Clock } {
+    for l in s.listeners.view_linear() { if l.who.id == listener { put(l.fd, .Left { id }) } }
 }
 
 pub fn Server.is_reading(s: Server) -> bool { s.clients.len_linear() > 0 }
 
 /// Takes new connections, reads what has come, and answers every whole request with `answer`.
-/// True when it answered any.
+/// True when it answered any, or an agent began or stopped listening.
 pub fn Server.turn(mut s: Server, answer: |Request| -> Reply) -> bool needs { std.sys.Unix, std.sys.Net, std.sys.Clock } {
     let now = std.sys.Clock.now()
     loop {
@@ -99,6 +136,14 @@ pub fn Server.turn(mut s: Server, answer: |Request| -> Reply) -> bool needs { st
         }
     }
     let answered = false
+    let listening = std.mem.replace(mut s.listeners, std.Vec.new_linear<Listener>())
+    listening.drain_with { move l =>
+        if is_closed(l.fd) {
+            let Listener { fd, .. } = move l
+            std.sys.Net.close_quiet(move fd)
+            answered = true
+        } else { s.listeners.push_linear(l) }
+    }
     let reading = std.mem.replace(mut s.clients, std.Vec.new_linear<Client>())
     reading.drain_with { move c =>
         let c = c
@@ -107,13 +152,21 @@ pub fn Server.turn(mut s: Server, answer: |Request| -> Reply) -> bool needs { st
             .More => c.close_with(.Error { code: .Invalid, message: "the command didn't come in time" })
             .TooLarge => c.close_with(.Error { code: .Invalid, message: "the command is too large" })
             .Whole => {
-                let reply: Reply = match (try decode_request(c.line.view_of())) {
+                let asked = try decode_request(c.line.view_of())
+                answered = true
+                if asked is .Ok(Request { envelope: Envelope { by: .Some(by), protocol }, command: .Listen { note } }) && protocol == VERSION && s.listeners.len_linear() < MAX_LISTENERS {
+                    let Client { fd, .. } = move c
+                    put(fd, .Ok { message: "listening" })
+                    s.last += 1
+                    s.listeners.push_linear(Listener { fd, who: Listening { id: s.last, by: by.clone(), note: note.clone() } })
+                    return
+                }
+                let reply: Reply = match asked {
                     .Ok(r) => if r.envelope.protocol == VERSION { answer(r) } else {
                         .Error { code: .Outdated, message: "this Platelet speaks control protocol $VERSION, the command sent ${r.envelope.protocol}" }
                     }
                     .Err(_) => .Error { code: .Invalid, message: "not a control request" }
                 }
-                answered = true
                 c.close_with(reply)
             }
         }
@@ -143,8 +196,22 @@ fn Client.close_with(move c: Client, reply: Reply) needs { std.sys.Net, std.sys.
     reply_and_close(move fd, reply)
 }
 
-/// The other end only waits for this, so it takes no time, unless the client is stuck.
+/// Whether the other end is gone. What it says, if anything, is let go.
+fn is_closed(fd: std.os.Fd) -> bool needs { std.sys.Net } {
+    let said = std.bytes.Bytes.new()
+    match (try std.sys.Net.recv_upto(fd, mut said, 1024)) {
+        .Ok(n) => n == 0
+        .Err(e) => !(e.kind is .WouldBlock)
+    }
+}
+
 fn reply_and_close(move fd: std.os.Fd, reply: Reply) needs { std.sys.Net, std.sys.Clock } {
+    put(fd, reply)
+    std.sys.Net.close_quiet(move fd)
+}
+
+/// Sends one line. The other end waits for it, so it takes no time, unless that is stuck.
+fn put(fd: std.os.Fd, reply: Reply) needs { std.sys.Net, std.sys.Clock } {
     let line = std.bytes.Bytes.new()
     line.push_str(std.json.encode(reply))
     line.push_byte('\n')
@@ -159,13 +226,16 @@ fn reply_and_close(move fd: std.os.Fd, reply: Reply) needs { std.sys.Net, std.sy
             }
         }
     }
-    std.sys.Net.close_quiet(move fd)
 }
 
 /// Lets the socket and the lock go as the app leaves.
 pub fn Server.close(move s: Server) needs { std.sys.Fs, std.sys.Net, std.sys.Clock } {
-    let Server { listener, lock, path, clients } = move s
+    let Server { listener, lock, path, clients, listeners, .. } = move s
     clients.drain_with { move c => c.close_with(.Error { code: .NotRunning, message: "Platelet is quitting" }) }
+    listeners.drain_with { move l =>
+        let Listener { fd, .. } = move l
+        std.sys.Net.close_quiet(move fd)
+    }
     std.sys.Net.close_quiet(move listener)
     let _ = try std.sys.Fs.remove(path)
     std.sys.Fs.close_quiet(move lock)

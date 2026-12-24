@@ -102,7 +102,7 @@ priv fn shell(a: App, mut sh: ui.app.Shell<Win, Msg>) {
     for fd in a.sockets { sh.fd(fd, .Socket) }
     // A command that stops halfway is given up on in time.
     if a.reading { sh.every("command", std.time.millis(100), .Socket) }
-    if a.has_errand() { sh.every("errand", std.time.millis(250), .Socket) }
+    if a.post.due() is .Some(at) { sh.at("unread", at, .Socket) }
     if a.errand.due() is .Some(at) { sh.at("agent", at, .Agent { ev: .Due { now: at } }) }
     // Hidden, nothing moves: what an agent changes meanwhile comes in when the window shows.
     if a.shown is .Shown {
@@ -188,8 +188,11 @@ priv fn live(l: Launch, move a: App, move server: Option<control.Server>) -> u8 
                     a.sockets = s.fds()
                     while a.life is .Running && turn(mut r, mut a) {
                         a.settle(mut r, ask, done)
-                        if a.trade(errands, words, news) { r.invalidate_all() }
+                        // First, so that a comment left by a command is sent on in the same turn.
                         if s.turn({ req => a.answer(req) }) { r.invalidate_all() }
+                        a.post.listeners = s.listening()
+                        if a.trade(errands, words, news) { r.invalidate_all() }
+                        for c in move std.mem.replace(mut a.post.calls, []) { s.tell(c.listener, c.comment) }
                         a.sockets = s.fds()
                         a.reading = s.is_reading()
                     }

@@ -1,0 +1,112 @@
+/// Who gets a comment: an agent that listens (`control.Server` holds a connection for each), the newest
+/// first, or OpenCode, which Platelet runs itself (errands.blood). It goes to that one alone, at once. The
+/// field says who before it is sent, and ⇥ there picks another, kept until Platelet quits.
+namespace app
+
+/// How long an agent that was told of a comment has to read it, before OpenCode is asked: its connection
+/// is there, but it may be stuck.
+priv const READS_NS: u64 = 1_000_000_000
+
+pub struct Post {
+    /// The newest comment that was sent on, or that was there when Platelet started.
+    seen: u64
+    /// Who listens, the newest first.
+    pub listeners: Vec<control.Listening> = []
+    /// Who the person picked last. It counts while that one is there.
+    pick: Option<str> = .None
+    /// Comments an agent was told of and hasn't read yet.
+    told: Vec<Told> = []
+    /// What the listeners are to be told this turn.
+    pub calls: Vec<Call> = []
+}
+
+struct Told { comment: u64, listener: u64, until: u64 }
+
+pub struct Call { pub listener: u64, pub comment: u64 }
+
+/// The names of those who listen, each once.
+pub fn Post.names(p: Post) -> Vec<str> {
+    let out: Vec<str> = []
+    for l in p.listeners { if !out.contains(l.by) { out.push(l.by.clone()) } }
+    out
+}
+
+/// When to look again, if an agent hasn't read what it was told of by then.
+pub fn Post.due(p: Post) -> Option<u64> {
+    let at: Option<u64> = .None
+    for t in p.told { at = .Some(std.num.min(at ?? t.until, t.until)) }
+    at
+}
+
+/// Everyone who can get a comment on `note`, as they are named: OpenCode is always the last.
+pub fn App.readers(a: App, note: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for l in a.post.listeners { if l.is_for(note) && !out.contains(l.by) { out.push(l.by.clone()) } }
+    // One the person has open themselves may listen too.
+    out.push(if out.any({ n => std.text.eq_fold(n, NAME) }) { "new $NAME" } else { NAME.clone() })
+    out
+}
+
+priv fn control.Listening.is_for(l: control.Listening, note: str) -> bool { if l.note is .Some(only) { only == note } else { true } }
+
+/// Who gets the next one on `note`.
+priv fn App.reader(a: App, note: str) -> str {
+    let there = a.readers(note)
+    if a.post.pick is .Some(p) && there.contains(p) { p.clone() } else { there[0].clone() }
+}
+
+/// Who gets the one being written.
+pub fn App.to(a: App) -> comment.To {
+    let .Some(d) = a.editor.doc() else { return .{ name: NAME } }
+    .{ name: a.reader(d.id), choice: a.readers(d.id).len() > 1 }
+}
+
+/// ⇥ in the field: the one after.
+fn App.next_reader(mut a: App) {
+    let .Some(d) = a.editor.doc() else { return }
+    let (there, now) = (a.readers(d.id), a.reader(d.id))
+    for i in 0..there.len() { if there[i] == now { a.post.pick = .Some(there[(i + 1) % there.len()].clone()) } }
+}
+
+/// Sends each new comment on to who gets it, and to OpenCode what an agent was told of and didn't read.
+fn App.sort_post(mut a: App) needs { Ground } {
+    let now = std.sys.Clock.now()
+    for c in a.comments.open.clone() {
+        if c.id <= a.post.seen { continue }
+        a.post.seen = c.id
+        if c.taken.is_some() { continue }
+        let name = a.reader(c.note)
+        if c.agent is .Some(asked) && a.readers(c.note).contains(asked) { name = asked.clone() }
+        a.address(c.id, name)
+        let to: Option<u64> = .None
+        for l in a.post.listeners { if to.is_none() && l.by == name && l.is_for(c.note) { to = .Some(l.id) } }
+        if to is .Some(listener) {
+            a.post.calls.push(.{ listener, comment: c.id })
+            a.post.told.push(.{ comment: c.id, listener, until: now + READS_NS })
+        } else { a.errands.queue.push(c.id) }
+    }
+    let waiting: Vec<Told> = []
+    for t in move std.mem.replace(mut a.post.told, []) {
+        let .Some(c) = a.comments.with(t.comment) else { continue }
+        if c.taken.is_some() { continue }
+        if now < t.until && a.post.listeners.any({ l => l.id == t.listener }) { waiting.push(t) } else {
+            a.address(c.id, NAME)
+            a.errands.queue.push(c.id)
+        }
+    }
+    a.post.told = waiting
+}
+
+/// Comment `id` is for `name` alone.
+priv fn App.address(mut a: App, id: u64, name: str) needs { Ground } {
+    let comments = a.comments.clone()
+    for c in mut comments.open { if c.id == id { c.agent = .Some(name.clone()) } }
+    a.set_comments(comments)
+}
+
+/// The id of the note a command names, or the open one's.
+fn App.noted(a: App, note: Option<str>) -> str needs { std.sys.Fs } fails { notes.Error } {
+    if note is .Some(n) { return a.store.resolve(n)? }
+    let .Some(d) = a.editor.doc() else { fail .Invalid("no note is open") }
+    d.id.clone()
+}

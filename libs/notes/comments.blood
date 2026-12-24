@@ -21,6 +21,8 @@ pub struct Comment {
     pub from: u64
     pub to: u64
     pub sent_ms: u64
+    /// The agent it is for: no other gets it. `None` is for whichever asks first.
+    @std.Json(omit_empty: true) pub agent: Option<str> = .None
     /// The agent that read it.
     @std.Json(omit_empty: true) pub taken: Option<str> = .None
     /// The pictures that go with it, as paths ([[keep_image]]).
@@ -36,6 +38,9 @@ pub struct Comments {
 }
 
 pub fn Comment.is_lost(c: Comment) -> bool { c.from == c.to }
+
+/// Whether the agent `by` may have it.
+pub fn Comment.is_for(c: Comment, by: str) -> bool { if c.agent is .Some(name) { std.text.eq_fold(name, by) } else { true } }
 
 pub fn Comment.range(c: Comment) -> Span { .{ from: c.from, to: c.to } }
 
@@ -133,9 +138,9 @@ pub fn comments_stamp(data: str) -> i64 needs { std.sys.Fs } {
 }
 
 /// Leaves one. Returns its id.
-pub fn Comments.leave(mut c: Comments, note: str, text: str, on: str, from: u64, sent_ms: u64, images: Vec<str> = []) -> u64 {
+pub fn Comments.leave(mut c: Comments, note: str, text: str, on: str, from: u64, sent_ms: u64, images: Vec<str> = [], agent: Option<str> = .None) -> u64 {
     c.last += 1
-    c.open.push(Comment { id: c.last, note: note.clone(), text: text.clone(), on: on.clone(), from, to: from + on.len(), sent_ms, images: images.clone() })
+    c.open.push(Comment { id: c.last, note: note.clone(), text: text.clone(), on: on.clone(), from, to: from + on.len(), sent_ms, agent: agent.clone(), images: images.clone() })
     c.last
 }
 

@@ -4,8 +4,11 @@
 /// (`events/stream`) and gets a notification for each comment until it cancels the request.
 ///
 /// A stream's cursor is the last comment's id it has seen, as text. Opened with none it starts from now;
-/// with "0", from the oldest comment still waiting. A stream looks at the comments' file four times
-/// a second, and asks for the comments only when that changed.
+/// with "0", from the oldest comment still waiting.
+///
+/// While the app runs, a stream has a connection to it ([[Ear]]): the app says when a comment is for
+/// this agent, and nothing is looked at meanwhile. With the app closed, a stream looks at the comments'
+/// file four times a second, and asks for the comments only when that changed.
 namespace control
 
 const COMMENT_ADDED: str = "comment.added"
@@ -19,12 +22,15 @@ priv const BEATS: (u64, u64) = (1_000, 300_000)
 struct Stream {
     /// The request's id, as JSON: every notification names it.
     id: str
-    /// Only comments on this note.
+    /// Only comments on this note, by its id.
     note: Option<str>
     /// The last comment seen.
     cursor: u64
     beat_ms: u64
-    /// When it last said anything, and the comments' file as it was then ([[notes.comments_stamp]]).
+    /// It was opened at a cursor, whose comments it hasn't sent yet: those this agent has read count too.
+    replays: bool
+    /// When it last said anything, and the comments' file as it was when last looked at
+    /// ([[notes.comments_stamp]]): `None` to look again.
     said: u64
     seen: Option<i64> = .None
 }
@@ -53,18 +59,15 @@ fn event_kinds() -> str {
 fn Session.open_stream(mut s: Session, id: str, params: std.json.Value) -> Outcome needs { std.sys.Host, std.Log } {
     let name = arg(params, "name") ?? ""
     if name != COMMENT_ADDED { return .Fault { code: -32023, why: "no event “$name”", data: .Some(object([("kind", json("event"))])) } }
-    let note = arg(child(params, "arguments"), "note")
-    if note.is_some() {
-        let found = dispatch(.Comments { note: note.clone(), after: .Some(std.u64.MAX) }, .None, s.paths)
-        if found.is_error() { return .Fault { code: -32602, why: text_of(found) } }
-    }
+    let note = try { note_id(arg(child(params, "arguments"), "note"), s.paths)? } catch { e => return .Fault { code: -32602, why: e.why } }
     let cursor: u64 = 0
+    let replays = arg(params, "cursor").is_some()
     if arg(params, "cursor") is .Some(c) {
         let .Some(n) = (try std.text.parse_u64(c)).ok() else { return .Fault { code: -32602, why: "“$c” isn't a cursor from this server" } }
         cursor = n
     } else { cursor = notes.Comments.load(s.paths.data).last }
     let beat = child(params, "heartbeatMs").as_u64() ?? BEAT_MS
-    let stream = Stream { id: id.clone(), note, cursor, beat_ms: std.num.clamp(beat, BEATS.0, BEATS.1), said: std.sys.Clock.now() }
+    let stream = Stream { id: id.clone(), note, cursor, replays, beat_ms: std.num.clamp(beat, BEATS.0, BEATS.1), said: std.sys.Clock.now() }
     s.out.push(stream.notice("active", [("cursor", json("$cursor")), ("truncated", "false"), ("heartbeatMs", "${stream.beat_ms}")]))
     s.streams.push(stream)
     .Silence
@@ -84,31 +87,82 @@ priv fn Stream.notice(t: Stream, kind: str, fields: [(str, str)]) -> str {
     object([("jsonrpc", json("2.0")), ("method", json("notifications/events/$kind")), ("params", object(all))])
 }
 
-/// Puts out what the streams have to say: the comments left since, and that they are still there.
-fn Session.stream(mut s: Session) needs { std.sys.Host, std.Log } {
-    let now = std.sys.Clock.now()
+/// The connection of a stream, by the request's id.
+linear struct Line {
+    stream: str
+    ear: Ear
+}
+
+/// Connects the streams that aren't, lets go of what is over, and puts out what the streams have to say:
+/// the comments left since, and that they are still there.
+fn Session.stream(mut s: Session, mut lines: Vec<Line>) needs { std.sys.Host, std.Log } {
+    let told: Vec<(str, Vec<u64>)> = []
+    let were = std.mem.replace(mut lines, std.Vec.new_linear<Line>())
+    were.drain_with { move l =>
+        let l = l
+        if s.streams.any({ t => t.id == l.stream }) && l.ear.read() {
+            told.push((l.stream.clone(), l.ear.told()))
+            lines.push_linear(l)
+        } else {
+            let Line { ear, .. } = move l
+            ear.close()
+        }
+    }
     for i in 0..s.streams.len() {
         let t = s.streams[i].clone()
-        let stamp = notes.comments_stamp(s.paths.data)
-        if t.seen != .Some(stamp) && dispatch(.Comments { note: t.note.clone(), after: .Some(t.cursor) }, s.by, s.paths) is .Comments { comments } {
-            t.seen = .Some(stamp)
-            for c in comments {
-                t.cursor = c.id
-                t.said = now
-                let at = std.time.format_rfc3339(std.time.Timestamp { ns: c.at_ms.to_i64() * 1_000_000 })
-                s.out.push(t.notice("event", [
-                    ("eventId", json("comment-${c.id}"))
-                    ("name", json(COMMENT_ADDED))
-                    ("timestamp", json(at))
-                    ("data", object([("id", "${c.id}"), ("note", json(c.note)), ("title", json(c.title)), ("line", "${c.line}"), ("on", json(c.on)), ("comment", json(c.text)), ("images", std.json.encode(c.images))]))
-                    ("cursor", json("${c.id}"))
-                ]))
+        let ids: Option<Vec<u64>> = .None
+        for (id, which) in told { if id == t.id { ids = .Some(which.clone()) } }
+        if ids is .Some(which) { for id in which { s.send_comment(mut t, id) } } else {
+            // What came with no connection, and as one begins: from then on the app says.
+            if s.by is .Some(by) && Ear.open(s.paths, by, t.note) is .Some(ear) {
+                lines.push_linear(Line { stream: t.id.clone(), ear })
+                t.seen = .None
             }
+            s.catch_up(mut t)
         }
-        if now - std.num.min(t.said, now) >= t.beat_ms * 1_000_000 {
+        let now = std.sys.Clock.now()
+        if now >= t.due() {
             t.said = now
             s.out.push(t.notice("heartbeat", [("cursor", json("${t.cursor}"))]))
         }
         s.streams[i] = t
     }
+}
+
+/// When it has to say that it is still there.
+fn Stream.due(t: Stream) -> u64 { t.said + t.beat_ms * 1_000_000 }
+
+/// The comments since the cursor that nobody has read, if the file changed since it was looked at.
+priv fn Session.catch_up(mut s: Session, mut t: Stream) needs { std.sys.Host, std.Log } {
+    let stamp = notes.comments_stamp(s.paths.data)
+    if t.seen == .Some(stamp) { return }
+    // As nobody, which marks none of them read.
+    let .Comments { comments } = dispatch(.Comments { note: t.note.clone(), after: .Some(t.cursor) }, .None, s.paths) else { return }
+    t.seen = .Some(stamp)
+    for c in comments { s.send_comment(mut t, c.id) }
+    t.replays = false
+}
+
+/// Sends comment `id` to the client, if it is for this agent and wasn't read before.
+priv fn Session.send_comment(mut s: Session, mut t: Stream, id: u64) needs { std.sys.Host, std.Log } {
+    let .Some(before) = s.comment(id, .None) else { return }
+    if before.taken.is_some() && !(t.replays && before.taken == s.by) { return }
+    let .Some(c) = s.comment(id, s.by) else { return }
+    t.cursor = std.num.max(t.cursor, c.id)
+    t.said = std.sys.Clock.now()
+    let at = std.time.format_rfc3339(std.time.Timestamp { ns: c.at_ms.to_i64() * 1_000_000 })
+    s.out.push(t.notice("event", [
+        ("eventId", json("comment-${c.id}"))
+        ("name", json(COMMENT_ADDED))
+        ("timestamp", json(at))
+        ("data", object([("id", "${c.id}"), ("note", json(c.note)), ("title", json(c.title)), ("line", "${c.line}"), ("on", json(c.on)), ("comment", json(c.text)), ("images", std.json.encode(c.images))]))
+        ("cursor", json("${t.cursor}"))
+    ]))
+}
+
+/// Comment `id` as `by` gets it, which marks it read by that agent.
+priv fn Session.comment(s: Session, id: u64, by: Option<str>) -> Option<Remark> needs { std.sys.Host, std.Log } {
+    let .Comments { comments } = dispatch(.Comments { note: .None, after: .None, only: .Some(id) }, by, s.paths) else { return .None }
+    for c in comments { if c.id == id { return .Some(c.clone()) } }
+    .None
 }

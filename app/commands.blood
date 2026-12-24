@@ -84,6 +84,14 @@ pub fn App.answer(mut a: App, r: control.Request) -> control.Reply needs { Groun
             if show { a.summon(.Show) }
             reply
         }
+        .Comment { note, on, at, text, images, to: .Some(name) } => {
+            let id = try { a.noted(note)? } catch { e => return control.refused(e) }
+            let there = a.readers(id)
+            for who in there {
+                if std.text.eq_fold(who, name) { return a.exec(.Comment { note: .Some(id.clone()), on: on.clone(), at, text: text.clone(), images: images.clone(), to: .Some(who.clone()) }, r.envelope.by) }
+            }
+            .Error { code: .NotFound, message: "“$name” isn't listening: there is ${std.text.join(there, ", ")}" }
+        }
         c => a.exec(c, r.envelope.by)
     }
 }
@@ -189,5 +197,6 @@ priv fn App.status(a: App) -> control.Reply needs { Ground } {
         notes: list.len()
         words: if doc.is_some() { notes.edit.word_count(v.text) } else { 0 }
         folder: a.store.dir.clone()
+        listening: a.post.names()
     }
 }

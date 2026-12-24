@@ -1,0 +1,79 @@
+/// The agent's end of listening for comments: a connection to the running app, open for as long as the
+/// agent waits. The app knows from it who listens ([[Server.listening]]), and says on it when a comment
+/// is left for this agent. With the app closed there is none, and whoever waits looks at the comments'
+/// file instead ([[notes.comments_stamp]]).
+namespace control
+
+/// How often to look at the file, and whether the app runs, without a connection.
+const LOOK_NS: u64 = 250_000_000
+
+linear struct Ear {
+    fd: std.os.Fd
+    /// What has come and isn't read: whole lines, and perhaps part of one.
+    held: std.bytes.Bytes
+}
+
+/// Begins to listen as `by`, for comments on note `note` (its id), or on all. `None`: the app is closed,
+/// or won't have it.
+fn Ear.open(paths: notes.Paths, by: str, note: Option<str>) -> Option<Ear> needs { std.sys.Unix, std.sys.Net, std.sys.Poll, std.sys.Clock } {
+    let fd = std.sys.Unix.connect(socket_path(paths.data)) ?? { return .None }
+    let e = Ear { fd, held: std.bytes.Bytes.new() }
+    let sent = try {
+        std.sys.Net.send(e.fd, std.bytes.of_str("${encode_request(.Listen { note: note.clone() }, .Some(by.clone()))}\n"))?
+        std.sys.Net.set_nonblocking(e.fd, true)?
+        true
+    } catch { std.sys.IoError { .. } => false }
+    if sent && wait_ready(.Some(e.fd.borrow().raw_fd()), [], REPLY_NS) && e.read() && e.line() is .Some(.Ok { .. }) { return .Some(e) }
+    e.close()
+    .None
+}
+
+fn Ear.close(move e: Ear) needs { std.sys.Net } {
+    let Ear { fd, .. } = move e
+    std.sys.Net.close_quiet(move fd)
+}
+
+/// Takes in what has come. False: the app is gone.
+fn Ear.read(mut e: Ear) -> bool needs { std.sys.Net } {
+    loop {
+        match (try std.sys.Net.recv_upto(e.fd, mut e.held, 4096)) {
+            .Ok(0) => return false
+            .Ok(_) => {}
+            .Err(err) => return err.kind is .WouldBlock
+        }
+    }
+}
+
+/// The next whole line of what has come.
+priv fn Ear.line(mut e: Ear) -> Option<Reply> {
+    let held = e.held.view_of()
+    for i in 0..held.len {
+        if held[i] != 0x0a { continue }
+        let reply: Reply = std.json.decode_bytes<Reply>(held[..i]) ?? .Error { code: .Outdated, message: "" }
+        let rest = std.bytes.Bytes.new()
+        rest.push_bytes(held[i + 1..held.len])
+        e.held = rest
+        return .Some(reply)
+    }
+    .None
+}
+
+/// The comments it was told of since it was last asked.
+fn Ear.told(mut e: Ear) -> Vec<u64> {
+    let out: Vec<u64> = []
+    while e.line() is .Some(r) { if r is .Left { id } { out.push(id) } }
+    out
+}
+
+/// Waits until `first` or one of `fds` has something to read, or for `ns`. True: `first` has.
+fn wait_ready(first: Option<i32>, fds: [i32], ns: u64) -> bool needs { std.sys.Poll } {
+    try {
+        let poller = std.sys.Poll.open()?
+        defer { let _ = try std.sys.Poll.close(mut poller) }
+        for fd in fds { std.sys.Poll.register(mut poller, fd, std.sys.Token { raw: 1 }, std.sys.Interest.of(.Readable))? }
+        if first is .Some(fd) { std.sys.Poll.register(mut poller, fd, std.sys.Token { raw: 0 }, std.sys.Interest.of(.Readable))? }
+        let ready: Vec<std.sys.PollEvent> = []
+        let _ = std.sys.Poll.wait(mut poller, mut ready, .Some(ns))?
+        ready.any({ r => r.token.raw == 0 })
+    } catch { std.sys.IoError { .. } => true }
+}

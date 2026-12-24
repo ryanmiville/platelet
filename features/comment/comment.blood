@@ -15,6 +15,9 @@ pub struct Open {
     pub images: Vec<str> = []
 }
 
+/// Who gets it, as the app has it now, and whether there is another to give it to.
+pub struct To { pub name: str, pub choice: bool = false }
+
 pub enum Phase { Closed, Open { box: Open } }
 
 pub enum Event {
@@ -30,6 +33,8 @@ pub enum Event {
     Row { down: bool, extend: bool, w: f32 }
     /// Its note became `text` by `splices`.
     Moved { splices: Vec<notes.merge.Splice>, text: str }
+    /// ⇥: give it to the next agent there is.
+    Next
     Submit
     Close
 }
@@ -38,6 +43,8 @@ pub enum Effect {
     /// Leave this comment, in place of the one with its id.
     Leave { on: notes.Comment }
     Withdraw { id: u64 }
+    /// Another agent gets what is left from now on.
+    Switch
     /// Copy or paste, in the field.
     Clip { copy: Option<str> }
 }
@@ -108,6 +115,7 @@ priv fn Open.step(mut o: Open, ev: Event) -> (Vec<Effect>, bool) needs { page.Ty
             look.area_move(mut o.field, down, extend, w, look.ROW_TEXT)
             ([], true)
         }
+        .Next => ([.Switch], true)
         .Moved { splices, text } => {
             o.on.follow(splices, text)
             ([], !o.on.is_lost())
