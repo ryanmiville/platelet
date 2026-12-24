@@ -18,7 +18,7 @@ between them.
 | `palette` | The command palette (⌘K): every `Action` with its shortcut, for what's showing (`actions.blood`), searched by name, then by the other words it answers to. Rename Note… asks for the new name in the same popover, and ⇥ records the picked action's shortcut there | `app/panels.blood` |
 | `switcher` | The note switcher (⌘P): its search field, rows, and the delete shortcut on the picked note | `app/panels.blood` |
 | `confirm` | The question before a note is deleted; it has the whole keyboard while it asks. `platelet delete` doesn't ask | `app/panels.blood` |
-| `comment` | Leaving a comment for an agent (⌘/): the field under what is selected | `app/comments.blood` |
+| `comment` | Leaving a comment for an agent (⌘/): the field under what is selected, which wraps and grows as it is typed in | `app/comments.blood` |
 | `errand` | The agent Platelet runs itself for a comment nobody is listening for: whether it is at one, the leave it asks for, and what went wrong | `app/errands.blood` |
 | `settings` | The Settings window (⌘,): a floating sidebar and inset cards. General: Vim mode, the folders. Shortcuts: the hotkey and every action's keys, recorded by pressing them. Appearance: theme, accent, text size, counts, a preview. Every change is a `notes.Setting`, applied as `platelet set` applies it | `app/settings.blood` |
 

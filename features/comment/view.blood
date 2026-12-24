@@ -1,36 +1,60 @@
 /// The field, on a small raised bar just under the words it is about, or just over them when there is no
-/// room below. The note stays bright behind it: those words are what one is looking at.
+/// room below. It wraps, and the bar grows with it, away from those words. The note stays bright behind it:
+/// they are what one is looking at.
 namespace comment
 
 const WIDTH: f32 = 400.0
+/// The bar around one row, and the most rows it grows to: then they scroll.
 const TALL: f32 = 42.0
+const MOST: u64 = 8
 const GAP: f32 = 7.0
 /// How near the window's sides it comes.
 const MARGIN: f32 = 14.0
 /// Where the field starts.
 const INDENT: f32 = 38.0
 
-/// Where the bar goes in a window `w` by `h`, for words at `at` there.
-pub fn place(at: ui.Rect, w: f32, h: f32) -> ui.Rect {
-    let wide = std.f32.min(WIDTH, w - 2.0 * MARGIN)
+priv fn wide_in(window_w: f32) -> f32 { std.f32.min(WIDTH, window_w - 2.0 * MARGIN) }
+
+/// The bar's height around `rows` rows.
+priv fn tall(rows: u64) -> f32 { look.snap(TALL + (rows - 1).to_f32() * look.row_h(look.ROW_TEXT)) }
+
+/// How many rows a bar `h` tall has.
+priv fn rows_in(h: f32) -> u64 { 1 + (std.f32.max(h - TALL + 1.0, 0.0) / look.row_h(look.ROW_TEXT)).to_u64() }
+
+/// Where the bar goes in a window `w` by `h`, for words at `at` there. The side it is on is the one with
+/// room for all it may grow to, so that typing never moves it across.
+pub fn place(f: ui.TextField, at: ui.Rect, w: f32, h: f32) -> ui.Rect needs { page.Type } {
+    let wide = wide_in(w)
     let (top, foot) = (look.HEADER, h - look.STATUS)
-    let below = at.y + at.h + GAP
-    let y = if below + TALL <= foot { below } else { at.y - GAP - TALL }
+    let (over, under) = (at.y - GAP - top, foot - at.y - at.h - GAP)
+    let below = under >= tall(MOST) || under >= over
+    let room = if below { under } else { over }
+    // With words that fill the page, it goes over their end.
+    let most = if room < TALL { foot - top } else { room }
+    let rows = std.num.min(look.area_rows(f.value, field_w(wide), look.ROW_TEXT).len(), std.num.min(rows_in(most), MOST))
+    let high = tall(rows)
+    let y = if below { at.y + at.h + GAP } else { at.y - GAP - high }
     let x = std.f32.max(MARGIN, std.f32.min(at.x - 10.0, w - MARGIN - wide))
-    ui.Rect.new(look.snap(x), look.snap(std.f32.max(top, std.f32.min(y, foot - TALL))), wide, TALL)
+    ui.Rect.new(look.snap(x), look.snap(std.f32.max(top, std.f32.min(y, foot - high))), wide, high)
 }
 
 /// What is at the right of the field: `Send ↵`.
 priv fn end_w() -> f32 needs { page.Type } { page.Type.width("Send", look.BAR_TEXT) + look.caps_w(["↵"]) + 20.0 }
 
-priv fn field_w(bar: ui.Rect) -> f32 needs { page.Type } { bar.w - INDENT - end_w() - 14.0 }
+priv fn field_w(bar_w: f32) -> f32 needs { page.Type } { bar_w - INDENT - end_w() - 14.0 }
+
+/// Where the first row starts, below the bar's top.
+priv fn inset() -> f32 { (TALL - look.row_h(look.ROW_TEXT)) / 2.0 }
+
+/// How wide the field's rows are in a window `window_w` wide.
+pub fn room(window_w: f32) -> f32 needs { page.Type } { field_w(wide_in(window_w)) }
 
 /// Where the caret is, for an input method.
-pub fn caret_at(f: ui.TextField, bar: ui.Rect) -> ui.Rect needs { page.Type } { look.caret_in(f, bar.x + INDENT, bar.y + bar.h / 2.0, field_w(bar), look.ROW_TEXT) }
+pub fn caret_at(f: ui.TextField, bar: ui.Rect) -> ui.Rect needs { page.Type } { look.area_caret(f, bar.x + INDENT, bar.y + inset(), field_w(bar.w), rows_in(bar.h), look.ROW_TEXT) }
 
 /// Whether a point of the window is on the field.
 pub fn is_on_field(x: f32, y: f32, bar: ui.Rect) -> bool needs { page.Type } {
-    x >= bar.x + INDENT && x <= bar.x + INDENT + field_w(bar) && y >= bar.y && y <= bar.y + bar.h
+    x >= bar.x + INDENT && x <= bar.x + INDENT + field_w(bar.w) && y >= bar.y && y <= bar.y + bar.h
 }
 
 pub fn view(p: Phase, bar: ui.Rect, caret: look.Caret, half: str, c: look.Palette, mut v: ui.View<Event>) needs { page.Type } {
@@ -38,9 +62,9 @@ pub fn view(p: Phase, bar: ui.Rect, caret: look.Caret, half: str, c: look.Palett
     let raised = v.style(ui.Style { bg: .Some(c.raised), radius: look.BAR_RADIUS, border_w: 1.0, border: .Some(c.border) })
     let outer = v.open_col("around", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: bar.x, top: bar.y, right: 0.0, bottom: 0.0 } })
     v.on_click(.Close)
-    let inner = v.open_row("bar", ui.Box { w: .Fixed { pt: bar.w }, h: .Fixed { pt: bar.h }, align: .Center, justify: .End, pad: ui.Insets { left: 0.0, top: 0.0, right: 8.0, bottom: 0.0 }, style: raised })
-    look.icon(mut v, .Bot, 12.0, bar.h / 2.0, 17.0, c.flash)
-    look.field(mut v, o.field, INDENT, bar.h / 2.0, field_w(bar), look.ROW_TEXT, "Ask for a change…", caret, half, c)
+    let inner = v.open_row("bar", ui.Box { w: .Fixed { pt: bar.w }, h: .Fixed { pt: bar.h }, align: .End, justify: .End, pad: ui.Insets { left: 0.0, top: 0.0, right: 8.0, bottom: 8.0 }, style: raised })
+    look.icon(mut v, .Bot, 12.0, TALL / 2.0, 17.0, c.flash)
+    look.area(mut v, o.field, INDENT, inset(), field_w(bar.w), rows_in(bar.h), look.ROW_TEXT, "Ask for a change…", caret, half, c)
     look.hint(mut v, "send", if o.on.id > 0 && o.field.value.trim().is_empty() { "Remove" } else { "Send" }, ["↵"], c, .Submit)
     v.end(move inner)
     // Presses on it stay on it.
