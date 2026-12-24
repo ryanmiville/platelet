@@ -3,8 +3,8 @@
 namespace app
 
 /// All of them, as scripts/look.sh reads them.
-priv const SCENES: [str; 55] = ["note", "comment", "comment-long", "comment-sent", "comment-taken", "comment-light", "leave", "leave-held", "leave-light", "errand-failed", "iris", "replace", "agent", "agent-light", "authors", "authors-light", "arriving", "landed", "landed-light", "landed-table", "table", "table-off", "table-light", "code", "code-cursor", "code-light",
-    "diagram", "diagram-source", "diagram-light", "image", "image-cursor",
+priv const SCENES: [str; 59] = ["note", "comment", "comment-long", "comment-sent", "comment-taken", "comment-light", "leave", "leave-held", "leave-light", "errand-failed", "iris", "replace", "agent", "agent-light", "authors", "authors-light", "arriving", "landed", "landed-light", "landed-table", "table", "table-off", "table-light", "code", "code-cursor", "code-light",
+    "diagram", "diagram-source", "diagram-light", "colours", "colours-light", "colours-iris", "colours-iris-light", "image", "image-cursor",
     "task", "insert", "visual", "switcher", "switcher-unread", "switcher-unread-light", "palette", "palette-search", "palette-light", "rename", "record", "record-refused", "delete", "light", "dark",
     "no-counts", "plain", "plain-find", "select-all", "settings", "settings-shortcuts", "settings-appearance", "settings-light", "large-text"]
 
@@ -58,6 +58,12 @@ pub fn App.scene(mut a: App, name: str) needs { Ground } {
         "code" | "code-light" => a.show_sample(CODE, "")
         "code-cursor" => a.show_sample(CODE, "7G")
         "diagram" | "diagram-light" => a.show_sample(DIAGRAM, "")
+        // Colours by name, in each accent.
+        "colours" | "colours-light" => a.show_sample(COLOURS, "")
+        "colours-iris" | "colours-iris-light" => {
+            a.prefs.accent = .Iris
+            a.show_sample(COLOURS, "")
+        }
         "diagram-source" => a.show_sample(DIAGRAM, "5G")
         // A picture pasted under a line, the cursor off it, then on it.
         "image" => a.show_picture("gg")

@@ -3,7 +3,7 @@
 namespace diagram.quadrant
 
 @derive(Copy)
-struct Look { radius: Option<f32> = .None, fill: Option<u32> = .None, edge: Option<u32> = .None, width: Option<f32> = .None }
+struct Look { radius: Option<f32> = .None, fill: Option<diagram.Colour> = .None, edge: Option<diagram.Colour> = .None, width: Option<f32> = .None }
 
 /// What `l` leaves out, from its class.
 fn Look.over(l: Look, base: Look) -> Look {
@@ -142,8 +142,8 @@ pub fn draw(s: diagram.source.Source, set: diagram.Setting, mut ruler: page.Rule
         let look = p.look.over(q.classes.lookup(p.class) ?? Look {})
         let at = diagram.pt(x0 + p.x * side, side - p.y * side)
         let r = look.radius ?? 5.0
-        let fill: diagram.Ink = if look.fill is .Some(rgba) { .Given { rgba } } else { .Rim { n: 0 } }
-        let ink: diagram.Ink = if look.edge is .Some(rgba) { .Given { rgba } } else { fill }
+        let fill: diagram.Ink = if look.fill is .Some(colour) { .Given { colour } } else { .Rim { n: 0 } }
+        let ink: diagram.Ink = if look.edge is .Some(colour) { .Given { colour } } else { fill }
         let width = look.width ?? (if look.edge.is_some() { 2.0 } else { 0.0 })
         c.circle(at, r, .Some(fill), if width > 0.0 { .Some(diagram.pen(ink, width)) } else { .None })
         let m = diagram.measure(p.name, note, mut ruler)

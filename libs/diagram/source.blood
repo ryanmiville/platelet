@@ -182,9 +182,9 @@ pub fn list(s: str) -> Vec<str> {
     out
 }
 
-/// `#rgb`, `#rrggbb`, `rgb(…)`, `rgba(…)` or a common colour word, as `0xrrggbbaa`. Words are
-/// calmer colours than CSS's.
-pub fn colour(s: str) -> Option<u32> {
+/// `#rgb`, `#rrggbb`, `rgb(…)`, `rgba(…)` or a colour's name. CSS has many names for a hue;
+/// a theme has one colour for each.
+pub fn colour(s: str) -> Option<diagram.Colour> {
     let s = std.text.ascii_lower_str(s.trim())
     if s.starts_with("#") {
         let hex = s[1..].clone()
@@ -200,7 +200,7 @@ pub fn colour(s: str) -> Option<u32> {
         if hex.len() == 6 { hex.push("ff") }
         if hex.len() != 8 || !std.text.is_ascii_hexdigit(hex.byte(0)) { return .None }
         let v = std.num.parse_u64_radix(hex, 16) catch { _ => { return .None } }
-        return .Some(v.to_u32())
+        return .Some(.Exact { rgba: v.to_u32() })
     }
     let inner = after(s, "rgba(") ?? (after(s, "rgb(") ?? "")
     if inner.ends_with(")") {
@@ -212,16 +212,19 @@ pub fn colour(s: str) -> Option<u32> {
         parts.push(1.0)
         let out: u32 = 0
         for i in 0..3 { out = out << 8 | std.f64.max(0.0, std.f64.min(std.f64.round(parts[i]), 255.0)).to_u32() }
-        return .Some(out << 8 | std.f64.max(0.0, std.f64.min(std.f64.round(parts[3] * 255.0), 255.0)).to_u32())
+        return .Some(.Exact { rgba: out << 8 | std.f64.max(0.0, std.f64.min(std.f64.round(parts[3] * 255.0), 255.0)).to_u32() })
     }
-    match s {
-        "red" | "crimson" | "salmon" | "lightcoral" | "pink" => .Some(0xef4444ff)
-        "green" | "lightgreen" | "palegreen" | "emerald" | "lime" => .Some(0x22c55eff)
-        "blue" | "lightblue" | "skyblue" | "dodgerblue" => .Some(0x3b82f6ff)
-        "yellow" | "lightyellow" | "gold" | "amber" | "orange" => .Some(0xeab308ff)
-        "purple" | "violet" | "lavender" | "magenta" => .Some(0xa855f7ff)
-        "cyan" | "aqua" | "teal" | "turquoise" => .Some(0x06b6d4ff)
-        "gray" | "grey" | "lightgray" | "lightgrey" | "silver" => .Some(0x9ca3afff)
-        _ => .None
+    let hue: diagram.Hue = match s {
+        "red" | "crimson" | "darkred" | "firebrick" | "tomato" | "salmon" | "lightcoral" => .Red
+        "orange" | "darkorange" | "coral" | "amber" => .Orange
+        "yellow" | "lightyellow" | "gold" => .Yellow
+        "green" | "lightgreen" | "darkgreen" | "palegreen" | "seagreen" | "emerald" | "lime" => .Green
+        "teal" | "cyan" | "lightcyan" | "aqua" | "turquoise" => .Teal
+        "blue" | "lightblue" | "darkblue" | "navy" | "skyblue" | "steelblue" | "royalblue" | "dodgerblue" => .Blue
+        "purple" | "violet" | "lavender" | "indigo" => .Purple
+        "pink" | "lightpink" | "hotpink" | "deeppink" | "magenta" | "fuchsia" => .Pink
+        "gray" | "grey" | "lightgray" | "lightgrey" | "silver" => { return .Some(.Exact { rgba: 0x9ca3afff }) }
+        _ => { return .None }
     }
+    .Some(.Named { hue })
 }

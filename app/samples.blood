@@ -41,6 +41,44 @@ sequenceDiagram
 ```
 "##
 
+/// Every colour a diagram can ask for by name, one exact colour, and colours on lines, words and bands.
+const COLOURS: str = r##"# Colours by name
+
+```mermaid
+flowchart LR
+  Red --> Orange --> Yellow --> Green
+  Teal --> Blue --> Purple --> Pink
+  exact[#3b82f6] --> line[Lines] --> words[Words] --> none[None]
+  style Red fill:red
+  style Orange fill:orange
+  style Yellow fill:yellow
+  style Green fill:green
+  style Teal fill:teal
+  style Blue fill:blue
+  style Purple fill:purple
+  style Pink fill:pink
+  style exact fill:#3b82f6
+  style line stroke:green
+  style words color:purple
+  linkStyle 6 stroke:red
+```
+
+```mermaid
+sequenceDiagram
+  box blue Services
+    participant API
+    participant Jobs
+  end
+  box green Data
+    participant DB
+  end
+  API->>DB: read
+  rect orange
+    Jobs->>DB: write
+  end
+```
+"##
+
 /// Code in a few languages, and in none.
 const CODE: str = r##"# Retry *snippets*
 

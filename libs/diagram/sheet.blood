@@ -2,12 +2,12 @@
 /// `linkStyle`.
 namespace diagram.sheet
 
-/// What was asked for: colours as `0xrrggbbaa`, and an outline's width.
+/// What was asked for: colours, and an outline's width.
 @derive(Copy, Eq, Show)
 pub struct Paint {
-    pub fill: Option<u32> = .None
-    pub stroke: Option<u32> = .None
-    pub text: Option<u32> = .None
+    pub fill: Option<diagram.Colour> = .None
+    pub stroke: Option<diagram.Colour> = .None
+    pub text: Option<diagram.Colour> = .None
     pub width: Option<f32> = .None
 }
 
@@ -24,12 +24,12 @@ pub fn Paint.under(p: Paint, over: Paint) -> Paint {
 /// What a node painted so looks like. Its border takes its fill's hue when it has none of its own.
 pub fn Paint.coat(p: Paint) -> diagram.shape.Coat {
     let coat = diagram.shape.Coat { width: p.width ?? 1.0 }
-    if p.fill is .Some(rgba) {
-        coat.fill = .Tint { rgba }
-        coat.edge = .Stroke { rgba }
+    if p.fill is .Some(colour) {
+        coat.fill = .Tint { colour }
+        coat.edge = .Stroke { colour }
     }
-    if p.stroke is .Some(rgba) { coat.edge = .Stroke { rgba } }
-    if p.text is .Some(rgba) { coat.text = .Given { rgba } }
+    if p.stroke is .Some(colour) { coat.edge = .Stroke { colour } }
+    if p.text is .Some(colour) { coat.text = .Given { colour } }
     coat
 }
 

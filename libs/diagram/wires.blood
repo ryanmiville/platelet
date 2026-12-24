@@ -36,7 +36,7 @@ pub struct Wire {
     /// How many ranks it spans at least.
     pub span: u64 = 1
     /// What its author gave it: a colour (`0xrrggbbaa`) and a width.
-    pub colour: Option<u32> = .None
+    pub colour: Option<diagram.Colour> = .None
     pub width: Option<f32> = .None
     /// The group whose frame an end stops at (see [[diagram.graph.Edge]]).
     pub from_border: Option<u64> = .None
@@ -139,7 +139,7 @@ pub fn Head.gap(h: Head) -> f32 {
 /// One line with the heads at its ends.
 pub fn diagram.Canvas.wire(mut c: diagram.Canvas, w: Wire, r: diagram.graph.Route) {
     if w.line is .Hidden { return }
-    let ink: diagram.Ink = if w.colour is .Some(rgba) { .Stroke { rgba } } else { .Muted }
+    let ink: diagram.Ink = if w.colour is .Some(colour) { .Stroke { colour } } else { .Muted }
     let pen = diagram.pen(ink, w.width ?? (if w.line is .Thick { 2.75 } else { 1.5 }))
     if w.line is .Dotted {
         // As one path up to where a label breaks it, so that its dashes run on from piece to piece.
