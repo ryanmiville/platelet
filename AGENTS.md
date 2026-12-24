@@ -119,7 +119,9 @@ The loop is the budget: edit, see it, move on. No guardrail scripts, no lint gat
 - **Assets:** the icon font, the slanted and the tabular faces in `assets/fonts` are made by
   `scripts/icons.py`, `oblique.py` and `figures.py`; run them after changing what they read.
 - **Release:** manual only: `gh workflow run release.yml` (or `scripts/release.sh` on an Apple Silicon
-  Mac) publishes `platelet.zip` and updates `Casks/platelet.rb` in `ryanmiville/homebrew-tap`.
+  Mac) publishes `platelet.zip` and updates `Casks/platelet.rb` in `ryanmiville/homebrew-tap`. From a
+  Mac that can't push, `scripts/release.sh --zip` only builds the zip; put it on a throwaway branch and
+  run `publish.yml`, which needs no Mac.
 - Keep personal paths, hostnames and credentials out of code, scripts and commits.
 
 ## Blood, learned here

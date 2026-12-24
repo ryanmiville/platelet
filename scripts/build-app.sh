@@ -35,6 +35,7 @@ ID=app.platelet.Platelet
 SIGN=${PLATELET_SIGN:--}
 VERSION=$(sed -n 's/^pub const VERSION: str = "\(.*\)"$/\1/p' app/main.blood)
 BUILD=${PLATELET_BUILD:-$(git rev-list --count HEAD 2>/dev/null || echo 0)}
+COMMIT=$(git rev-parse HEAD 2>/dev/null || true)   # scripts/publish.sh reads it back
 APP="$OUT/$NAME.app"
 
 scripts/deps.sh
@@ -73,6 +74,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$BUILD</string>
+  <key>PlateletCommit</key><string>$COMMIT</string>
   <key>LSMinimumSystemVersion</key><string>15.0</string>
   <key>LSUIElement</key><true/>
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>

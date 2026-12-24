@@ -1,0 +1,53 @@
+name: Publish
+
+# Manual only: publishes a platelet.zip that was built elsewhere (`scripts/release.sh --zip` on a Mac), so it
+# needs no Mac runner. The zip comes as platelet.zip at the top of a throwaway branch, never merged.
+# scripts/publish.sh checks it against main's history. PLATELET_TAP_TOKEN is as in release.yml.
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: The branch that holds platelet.zip
+        required: true
+      sha256:
+        description: The zip's SHA-256
+        required: true
+      dry_run:
+        description: Check the zip and publish nothing
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check, publish and update the tap
+        env:
+          BRANCH: ${{ inputs.branch }}
+          SHA256: ${{ inputs.sha256 }}
+          PLATELET_DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+          GH_TOKEN: ${{ github.token }}
+          PLATELET_TAP_TOKEN: ${{ secrets.PLATELET_TAP_TOKEN }}
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          git fetch --quiet --depth 1 origin "refs/heads/$BRANCH"
+          git show FETCH_HEAD:platelet.zip > "$RUNNER_TEMP/platelet.zip"
+          echo "$SHA256  $RUNNER_TEMP/platelet.zip" | sha256sum --check
+          if [ -z "$PLATELET_TAP_TOKEN" ]; then
+            echo "::warning::No PLATELET_TAP_TOKEN secret: publishing the release only; update the tap by hand"
+            export PLATELET_SKIP_TAP=1
+          fi
+          scripts/publish.sh "$RUNNER_TEMP/platelet.zip"
