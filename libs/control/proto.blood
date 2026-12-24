@@ -79,8 +79,8 @@ pub enum Command {
     Mcp
     /// Draws a note into PNG files, as it reads in the window, or only what is on some of its lines.
     /// Run by the CLI ([[Darkroom]]), never sent. `theme` is the Settings' unless given; `out` is an
-    /// absolute path.
-    Render { note: Option<str>, lines: Option<Lines>, theme: Option<notes.Appearance>, out: Option<str> }
+    /// absolute path. `text` is a draft to draw instead, that is in no note.
+    Render { note: Option<str>, text: Option<str>, lines: Option<Lines>, theme: Option<notes.Appearance>, out: Option<str> }
     /// Adds a line (or lines) at the end of a note.
     Append { note: Option<str>, text: str }
     /// Copies an image file into the notes folder's `attachments/` and adds its image line at the

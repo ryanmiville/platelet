@@ -21,7 +21,18 @@ test "the answer is the last message, whole" {
     let _ = line(mut t, says("b", "It is "))
     let _ = line(mut t, says("b", "sunny"))
     assert line(mut t, "{\"id\":2,\"result\":{\"stopReason\":\"end_turn\"}}") == [.Done { said: "It is sunny" }]
-    assert line(mut t, says("c", "more")).is_empty()
+    assert line(mut t, "{\"id\":2,\"result\":{\"stopReason\":\"end_turn\"}}").is_empty()
+}
+
+test "it can be told more once it has answered, and answers that anew" {
+    let t = working()
+    assert step(mut t, .More { prompt: "too soon", pictures: [] }).is_empty()
+    let _ = line(mut t, says("a", "a draft"))
+    let _ = line(mut t, "{\"id\":2,\"result\":{\"stopReason\":\"end_turn\"}}")
+    let sent = step(mut t, .More { prompt: "look", pictures: [] })
+    assert sent.len() == 1 && sent[0] is .Write { line } && line.contains("\"id\":3,") && line.contains("\"text\":\"look\"")
+    let _ = line(mut t, says("b", "OK"))
+    assert line(mut t, "{\"id\":3,\"result\":{\"stopReason\":\"end_turn\"}}") == [.Done { said: "OK" }]
 }
 
 test "pictures go with the request, as links to an agent that doesn't take them" {

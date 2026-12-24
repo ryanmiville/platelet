@@ -1,8 +1,8 @@
 /// Runs an agent for one [[Talk]], on a thread of its own.
 namespace acp
 
-/// A request for an agent, and the image files that go with it; `id` is the asker's.
-pub struct Job { pub id: u64, pub cwd: str, pub prompt: str, pub images: Vec<str> = [] }
+/// A request for an agent about the words `on`, and the image files that go with it; `id` is the asker's.
+pub struct Job { pub id: u64, pub cwd: str, pub on: str, pub prompt: str, pub images: Vec<str> = [] }
 
 /// What the person says to the agent at job `id`.
 @derive(Copy)
@@ -10,11 +10,15 @@ pub struct Word { pub id: u64, pub say: Say }
 @derive(Copy, Eq, Show)
 pub enum Say { Choose { choice: Choice }, Stop }
 
+/// What to say about an answer, and the image files to show with it.
+pub struct Remark { pub prompt: str, pub images: Vec<str> }
+
 /// What came of job `id`, or is asked about it.
 pub struct News { pub id: u64, pub agent: str, pub what: What }
 pub enum What {
     Asks { doing: str, always: bool }
-    Done { said: str, search_off: bool }
+    /// Everything it answered: first the request, then each remark on what it said.
+    Done { said: Vec<str>, search_off: bool }
     Failed { why: str }
 }
 
@@ -23,22 +27,33 @@ pub enum What {
 priv const LOOK: u64 = 100_000_000
 priv const SILENCE: u64 = 300_000_000_000
 
-/// Starts `command` and sees `job` through, telling `tell` of it. Stopped by a word, or by `heard` closing.
-pub fn converse(command: std.sys.Command, job: Job, version: str, heard: std.sync.Channel<Word>, tell: |move News| -> ()) needs { std.sys.Process, std.sys.Clock, std.sys.Fs } {
+/// Starts `command` and sees `job` through, telling `tell` of it. Each time it has answered, `check`
+/// gets all it said so far, and whether it takes pictures, and may have a remark. Once it has answered,
+/// what goes wrong after is no failure. Stopped by a word, or by `heard` closing.
+pub fn converse(command: std.sys.Command, job: Job, version: str, heard: std.sync.Channel<Word>, check: |[str], bool| -> Option<Remark>, tell: |move News| -> ()) needs { std.sys.Process, std.sys.Clock, std.sys.Fs } {
     let t = Talk.new(job.cwd, job.prompt, version)
-    for path in job.images { t.pictures.push(Picture { path: path.clone(), sent: pictures.read_to_send(path) }) }
+    t.pictures = opened(job.images)
     // An agent that is gone fails a write to it, and doesn't end Platelet.
     std.sys.Process.ignore_sigpipe()
     let child = try { std.sys.spawn_stdin(command)? } catch { e => {
         tell(News { id: job.id, agent: t.agent.clone(), what: .Failed { why: "it didn't start: ${e.kind.message()}" } })
         return
     } }
-    let why: Option<str> = try { t.carry(mut child, job.id, heard, tell)?; .None } catch { e => .Some("it stopped: ${e.kind.message()}") }
+    let said: Vec<str> = []
+    let why: Option<str> = try { t.carry(mut child, job.id, mut said, heard, check, tell)? } catch { e => .Some("it stopped: ${e.kind.message()}") }
     child.abort()
-    if why is .Some(why) { tell(News { id: job.id, agent: t.agent.clone(), what: .Failed { why } }) }
+    let .Some(why) = why else { return }
+    if said.is_empty() { tell(News { id: job.id, agent: t.agent.clone(), what: .Failed { why } }) } else { tell(News { id: job.id, agent: t.agent.clone(), what: .Done { said, search_off: t.search_off } }) }
 }
 
-priv fn Talk.carry(mut t: Talk, mut child: std.sys.PipeChild, id: u64, heard: std.sync.Channel<Word>, tell: |move News| -> ()) needs { std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+priv fn opened(files: [str]) -> Vec<Picture> needs { std.sys.Fs } {
+    let out: Vec<Picture> = []
+    for path in files { out.push(Picture { path: path.clone(), sent: pictures.read_to_send(path) }) }
+    out
+}
+
+/// Sees it through, and collects what it `said`. Returns why it failed, if it did.
+priv fn Talk.carry(mut t: Talk, mut child: std.sys.PipeChild, id: u64, mut said: Vec<str>, heard: std.sync.Channel<Word>, check: |[str], bool| -> Option<Remark>, tell: |move News| -> ()) -> Option<str> needs { std.sys.Process, std.sys.Clock, std.sys.Fs } fails { std.sys.IoError } {
     let held = std.bytes.Bytes.new()
     let quiet = std.sys.Clock.now()
     let events: Vec<Event> = [.Started]
@@ -49,27 +64,32 @@ priv fn Talk.carry(mut t: Talk, mut child: std.sys.PipeChild, id: u64, heard: st
                 match move f {
                     .Write { line } => child.write_all(std.bytes.of_str("$line\n"))?
                     .Ask { doing, always } => tell(News { id, agent: t.agent.clone(), what: .Asks { doing, always } })
-                    .Done { said } => {
-                        tell(News { id, agent: t.agent.clone(), what: .Done { said, search_off: t.search_off } })
-                        return
+                    .Done { said: words } => {
+                        said.push(words)
+                        match check(said.view_of(), t.sees) {
+                            .Some(r) => events.push(.More { prompt: r.prompt.clone(), pictures: opened(r.images) })
+                            .None => {
+                                tell(News { id, agent: t.agent.clone(), what: .Done { said: said.clone(), search_off: t.search_off } })
+                                return .None
+                            }
+                        }
+                        quiet = std.sys.Clock.now()
                     }
-                    .Failed { why } => {
-                        tell(News { id, agent: t.agent.clone(), what: .Failed { why } })
-                        return
-                    }
+                    .Failed { why } => return .Some(why)
                 }
             }
         }
+        if !events.is_empty() { continue }
         match heard.try_recv() {
             .Ok(w) => if w.id == id {
                 match w.say {
-                    .Stop => return
+                    .Stop => return .None
                     .Choose { choice } => events.push(.Chosen { choice })
                 }
                 quiet = std.sys.Clock.now()
                 continue
             }
-            .Err(.Closed) => return
+            .Err(.Closed) => return .None
             .Err(.Empty) => {}
         }
         let n = try { child.read_within(mut held, LOOK)? } catch { e => {

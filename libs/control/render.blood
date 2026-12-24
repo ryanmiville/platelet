@@ -25,8 +25,12 @@ priv const KEPT_MS: i64 = 86_400_000
 priv const DRAW_NS: u64 = 60_000_000_000
 priv const DRAW_WORDS: u64 = 1_000_000
 
-priv fn render(note: Option<str>, lines: Option<Lines>, theme: Option<notes.Appearance>, out: Option<str>, by: Option<str>, paths: notes.Paths) -> Reply needs { std.sys.Host, std.Log, Darkroom } {
-    match dispatch(.Read { note: note.clone() }, by, paths) {
+priv fn render(note: Option<str>, text: Option<str>, lines: Option<Lines>, theme: Option<notes.Appearance>, out: Option<str>, by: Option<str>, paths: notes.Paths) -> Reply needs { std.sys.Host, std.Log, Darkroom } {
+    let read: Reply = match text {
+        .Some(t) => .Note { id: notes.absolute("Draft.md"), title: "", text: t.clone(), version: notes.merge.version(t) }
+        .None => dispatch(.Read { note: note.clone() }, by, paths)
+    }
+    match read {
         .Note { id, text, version, .. } => {
             let file = out.clone() ?? {
                 let dir = std.path.join(paths.data, "renders")
@@ -61,4 +65,16 @@ fn render_apart(note: Option<str>, lines: Option<Lines>, theme: Option<notes.App
         let ran = std.sys.run_bytes(.{ stdout: .Capture, timeout_ns: DRAW_NS, ..std.sys.argv_command(args) }, DRAW_WORDS)?
         std.json.decode_bytes<Reply>(ran.stdout.view_of())?
     } catch { _ => .Error { code: .Failed, message: "can't draw the note here" } }
+}
+
+/// Draws `text`, a draft no note has yet, as it would read in a note in `folder`.
+pub fn draw_draft(text: str, folder: str) -> Reply needs { std.sys.Process } {
+    try {
+        let me = std.sys.Process.self_path()?
+        let child = std.sys.spawn_stdin(.{ stdout: .Capture, stderr: .Null, timeout_ns: DRAW_NS, cwd: folder.clone(), ..std.sys.argv_command([me, "--json", "render", "-"]) })?
+        // One that is gone already says so as it is closed.
+        let _ = try child.write_all(std.bytes.of_str(text))
+        let ran = child.close()?
+        std.json.decode<Reply>(std.text.from_utf8_lossy(ran.stdout))?
+    } catch { _ => .Error { code: .Failed, message: "can't draw the draft here" } }
 }

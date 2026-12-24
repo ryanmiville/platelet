@@ -79,6 +79,7 @@ weather for Saturday in Atlanta". If you have [OpenCode](https://opencode.ai), t
 up. Platelet runs it in the background, and the answer takes the place of what you selected, or is added
 to it. One `u` takes it back.
 
+- When it makes a diagram, it sees how that looks and can fix it before it lands in your note.
 - It is OpenCode as you've set it up: your model, tools, MCP servers and permissions. It gets the whole
   note, and works in the note's folder, so it can read your other notes.
 - When it needs your permission for something, Platelet asks beside your words. `⌘/` then answers with

@@ -7,8 +7,7 @@
 /// is asked ([[Effect.Ask]]); nothing is ever allowed on their behalf.
 namespace acp
 
-/// How far the request is. Each stage waits for the answer to the request of the same place in line:
-/// 0, 1, then 2.
+/// How far the request is. Each stage waits for the answer to a request: 0, 1, then 2 and on.
 @derive(Eq, Show)
 enum Stage {
     /// Said hello.
@@ -17,6 +16,8 @@ enum Stage {
     Opening
     /// The agent is at it.
     Working { session: str }
+    /// It has answered, and may be told more.
+    Answered { session: str }
     Over
 }
 
@@ -25,6 +26,8 @@ pub struct Talk {
     prompt: str
     version: str
     pictures: Vec<Picture> = []
+    /// How many messages it was sent.
+    sent: u64 = 0
     /// Whether the agent takes pictures in a message.
     sees: bool = false
     stage: Stage = .Greeting
@@ -54,6 +57,8 @@ pub enum Event {
     Line { text: str }
     /// The person's answer to the request for leave last shown.
     Chosen { choice: Choice }
+    /// Something to say about its answer.
+    More { prompt: str, pictures: Vec<Picture> }
 }
 
 @derive(Eq, Show)
@@ -62,7 +67,7 @@ pub enum Effect {
     Write { line: str }
     /// Ask the person whether it may do this (`run rm notes.md`).
     Ask { doing: str, always: bool }
-    /// It is done, and this was the last thing it said.
+    /// It is done, and this was the last thing it said, unless it is told more.
     Done { said: str }
     Failed { why: str }
 }
@@ -97,6 +102,12 @@ pub fn step(mut t: Talk, ev: Event) -> Vec<Effect> {
             if msg.is_object() { t.heard(msg) } else { [] }
         }
         .Chosen { choice } => t.chosen(choice)
+        .More { prompt, pictures } => {
+            let .Answered { session } = t.stage.clone() else { return [] }
+            t.prompt = prompt.clone()
+            t.pictures = pictures.clone()
+            [t.tell(session)]
+        }
     }
 }
 
@@ -115,7 +126,7 @@ priv fn Talk.heard(mut t: Talk, msg: std.json.Value) -> Vec<Effect> {
 
 /// The answer to one of our requests.
 priv fn Talk.answered(mut t: Talk, id: str, msg: std.json.Value) -> Vec<Effect> {
-    let place = match t.stage { .Greeting => "0", .Opening => "1", _ => "2" }
+    let place = match t.stage { .Greeting => "0", .Opening => "1", _ => "${t.sent + 1}" }
     if id != place { return [] }
     let fault = at(msg, ["error"])
     if !fault.is_null() {
@@ -134,19 +145,31 @@ priv fn Talk.answered(mut t: Talk, id: str, msg: std.json.Value) -> Vec<Effect> 
         }
         .Opening => {
             let session = words(msg, ["result", "sessionId"])
-            t.stage = .Working { session: session.clone() }
-            [request(2, "session/prompt", "{\"sessionId\":${json(session)},\"prompt\":${t.message_blocks()}}")]
+            [t.tell(session)]
         }
-        _ => {
+        .Answered { .. } | .Over => []
+        .Working { session } => {
             t.stage = .Over
             match words(msg, ["result", "stopReason"]) {
-                "end_turn" => [.Done { said: t.said.clone() }]
+                "end_turn" => {
+                    t.stage = .Answered { session: session.clone() }
+                    [.Done { said: t.said.clone() }]
+                }
                 "refusal" => [.Failed { why: "it wouldn't do this" }]
                 "cancelled" => [.Failed { why: "it stopped, as it wasn't allowed to do that" }]
                 _ => [.Failed { why: "it ran out of room before it was done" }]
             }
         }
     }
+}
+
+/// Sends the prompt, and waits for what it has to say to it.
+priv fn Talk.tell(mut t: Talk, session: str) -> Effect {
+    t.stage = .Working { session: session.clone() }
+    t.sent += 1
+    t.message = ""
+    t.said = ""
+    request(t.sent + 1, "session/prompt", "{\"sessionId\":${json(session)},\"prompt\":${t.message_blocks()}}")
 }
 
 /// The request, then its pictures: as links to the files for an agent that doesn't take pictures.

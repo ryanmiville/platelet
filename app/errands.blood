@@ -28,10 +28,10 @@ fn run_errands(jobs: std.sync.Channel<acp.Job>, heard: std.sync.Channel<acp.Word
             let _ = Wake.post(host, ui.engine.EV_TICK.to_u64(), 0, 0, 0)
             continue
         }
-        acp.converse(command, job, VERSION, heard) { move n =>
+        acp.converse(command, job, VERSION, heard, { said, sees => proof(job, said, sees) }, { move n =>
             let _ = tell.send(move n)
             let _ = Wake.post(host, ui.engine.EV_TICK.to_u64(), 0, 0, 0)
-        }
+        })
     }
 }
 
@@ -56,7 +56,7 @@ fn App.run_errand(mut a: App) needs { Ground } {
     let open = a.editor.doc() is .Some(d) && d.id == c.note
     let text = if open { a.editor.vim.engine.text.clone() } else { a.store.read(c.note) ?? { return } }
     a.errands.on = c.on.clone()
-    a.errands.jobs.push(acp.Job { id: c.id, cwd: a.store.folder(c.note), prompt: request(c, text, a.store.path(c.note) ?? c.note), images: c.images.clone() })
+    a.errands.jobs.push(acp.Job { id: c.id, cwd: a.store.folder(c.note), on: c.on.clone(), prompt: request(c, text, a.store.path(c.note) ?? c.note), images: c.images.clone() })
     let _ = errand.step(mut a.errand, .Begin { id: c.id })
     a.take_comment(c.id, .Some(NAME))
     if open { a.send(.Read { by: NAME, now: std.sys.Clock.now() }) }
@@ -124,6 +124,53 @@ fn replacement(said: str) -> Option<str> {
     .Some(last[0].trim().clone())
 }
 
+/// The last answer that has a replacement: one with none, to how a draft looks, lets the draft stand.
+fn answer_of(said: [str]) -> Option<str> {
+    let last: Option<str> = .None
+    for s in said { if replacement(s) is .Some(r) { last = .Some(r) } }
+    last
+}
+
+/// How often an agent is shown its draft, and the most pictures of it.
+priv const LOOKS: u64 = 2
+priv const SHOWN: u64 = 4
+
+/// Shows the agent how its draft looks, before it lands, when it drew a diagram or put in an image:
+/// it can't see how Platelet lays those out, and nobody else looks first. Platelet does the drawing,
+/// so this needs none of the agent's tools and no leave.
+fn proof(job: acp.Job, said: [str], sees: bool) -> Option<acp.Remark> needs { std.sys.Process } {
+    if said.len > LOOKS { return .None }
+    let draft = replacement(said[said.len - 1])?
+    if !has_new_drawing(job.on, draft) || answer_of(said[..said.len - 1]) == .Some(draft.clone()) { return .None }
+    let .Drawn { drawings, problems, .. } = control.draw_draft(draft, job.cwd) else { return .None }
+    if !sees && problems.is_empty() { return .None }
+    let images: Vec<str> = []
+    if sees { for d in drawings { if images.len() < SHOWN { images.push(d.path.clone()) } } }
+    .Some(.{ prompt: remark(images.len(), problems), images })
+}
+
+/// Whether `draft` has a diagram or an image line that isn't in `was`.
+fn has_new_drawing(was: str, draft: str) -> bool {
+    for b in notes.live.of(draft, .None).blocks {
+        if b is .Table { .. } { continue }
+        let at = b.at()
+        if !was.contains(draft[at.from..at.to]) { return true }
+    }
+    false
+}
+
+/// What the agent is told about its draft.
+fn remark(shown: u64, problems: Vec<str>) -> str {
+    let found = if problems.is_empty() { "" } else { "\n\nPlatelet found these problems, by the lines of your replacement:\n- ${std.text.join(problems, "\n- ")}" }
+    let look = if shown == 0 { "" } else { "The ${if shown == 1 { "picture shows" } else { "pictures show" }} your replacement as Platelet draws it in the note. It isn't in the note yet. Look at each diagram and image: is everything there, joined as you meant, easy to read, and not cut off, crowded or tangled?" }
+    """
+    $look$found
+
+    If it is good, answer only: OK
+    If something is wrong or ugly, fix that and nothing else, and answer with the whole replacement again, in <replacement> tags. Platelet lays diagrams out by itself, so change what is in one: its direction, shorter labels, fewer nodes, or another kind of diagram.
+    """
+}
+
 /// The worker has something to say. What is about a comment that is gone is let go.
 fn App.errand_news(mut a: App, n: acp.News) needs { Ground } {
     if a.errand.at() != .Some(n.id) { return }
@@ -131,8 +178,9 @@ fn App.errand_news(mut a: App, n: acp.News) needs { Ground } {
         .Asks { doing, always } => { let _ = errand.step(mut a.errand, .Asks { agent: n.agent.clone(), doing: doing.clone(), always }) }
         .Failed { why } => a.errand_failed(n.id, if why.is_empty() { "No agent is listening, and OpenCode isn't installed (opencode.ai)." } else { "${n.agent}: $why" })
         .Done { said, search_off } => {
-            let .Some(text) = replacement(said) else {
-                a.errand_failed(n.id, if said.trim().is_empty() { "${n.agent} had nothing to say." } else { "${n.agent}: ${said.trim()}" })
+            let .Some(text) = answer_of(said) else {
+                let last = said[said.len() - 1].trim()
+                a.errand_failed(n.id, if last.is_empty() { "${n.agent} had nothing to say." } else { "${n.agent}: $last" })
                 return
             }
             let _ = errand.step(mut a.errand, .End)

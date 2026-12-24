@@ -64,7 +64,7 @@ pub fn run(args: [str], version: str) -> u8 needs { std.sys.Host, std.Log, Darkr
         .Mcp => return serve(paths, p.by, version)
         .Watch { note, version } => watch(note, version, p.wait_ms, p.by, paths)
         .Comments { note, after } => wait_for_comments(note, after, p.wait_ms, p.by, paths)
-        .Render { note, lines, theme, out } => render(note, lines, theme, out, p.by, paths)
+        .Render { note, text, lines, theme, out } => render(note, text, lines, theme, out, p.by, paths)
         c => dispatch(c, p.by, paths)
     }
     if p.json {

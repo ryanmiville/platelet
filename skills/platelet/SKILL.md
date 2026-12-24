@@ -86,6 +86,7 @@ After you write or change a Mermaid diagram, a table or an image, render its lin
 - It prints a line for each diagram it can't read or that is wider than the page, and each picture it can't show. A statement in a diagram that doesn't read is left out without a word, so check that every node and arrow is there.
 - A diagram's own lines, fence to fence, draw just the diagram.
 - It draws in the user's theme and at their window's width. `--theme light` or `--theme dark` shows the other. `--out sketch.png` chooses the file.
+- `platelet render -` draws Markdown from stdin, to check a draft before it is in a note.
 - Nothing changes in the user's window, and the app needn't run.
 
 With the MCP server, `render_note` does the same and shows you the pictures itself.

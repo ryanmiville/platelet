@@ -135,7 +135,8 @@ pub fn parse(args: [str]) -> Option<Parsed> needs { std.sys.Stdio, std.sys.Env, 
             let out: Option<str> = .None
             if w.flag("--out")? is .Some(path) { out = .Some(notes.absolute(path)) }
             let note = w.flag("--note")?
-            .Render { note: if note.is_some() { note } else { w.rest() }, lines, theme, out }
+            if w.rest() == .Some("-") { return .Some(Parsed { command: .Render { note: .None, text: .Some(w.text(false)?), lines, theme, out }, json, by }) }
+            .Render { note: if note.is_some() { note } else { w.rest() }, text: .None, lines, theme, out }
         }
         "changes" => .Changes { note: w.rest() }
         "watch" => {
@@ -221,7 +222,7 @@ priv fn named_by_path(c: Command) -> Command needs { std.sys.Env, std.sys.Fs } {
         .Write { note, text, base } => .Write { note: real(note), text: text.clone(), base: base.clone() }
         .Edit { note, old, new } => .Edit { note: real(note), old: old.clone(), new: new.clone() }
         .Changes { note } => .Changes { note: real(note) }
-        .Render { note, lines, theme, out } => .Render { note: real(note), lines, theme, out: out.clone() }
+        .Render { note, text, lines, theme, out } => .Render { note: real(note), text: text.clone(), lines, theme, out: out.clone() }
         .Watch { note, version } => .Watch { note: real(note), version: version.clone() }
         .Comment { note, on, at, text, images } => .Comment { note: real(note), on: on.clone(), at, text: text.clone(), images: images.clone() }
         .Comments { note, after } => .Comments { note: real(note), after }
