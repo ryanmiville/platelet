@@ -56,7 +56,7 @@ fn App.run_errand(mut a: App) needs { Ground } {
     let open = a.editor.doc() is .Some(d) && d.id == c.note
     let text = if open { a.editor.vim.engine.text.clone() } else { a.store.read(c.note) ?? { return } }
     a.errands.on = c.on.clone()
-    a.errands.jobs.push(acp.Job { id: c.id, cwd: a.store.folder(c.note), prompt: request(c, text, a.store.path(c.note) ?? c.note) })
+    a.errands.jobs.push(acp.Job { id: c.id, cwd: a.store.folder(c.note), prompt: request(c, text, a.store.path(c.note) ?? c.note), images: c.images.clone() })
     let _ = errand.step(mut a.errand, .Begin { id: c.id })
     a.take_comment(c.id, .Some(NAME))
     if open { a.send(.Read { by: NAME, now: std.sys.Clock.now() }) }
@@ -78,7 +78,7 @@ fn request(c: notes.Comment, text: str, path: str) -> str {
     What they ask:
     <request>
     ${c.text}
-    </request>
+    </request>${pictured(c.images.len())}
 
     The passage, on line ${notes.line_of(text, c.from) + 1}:
     <passage>
@@ -97,12 +97,22 @@ fn request(c: notes.Comment, text: str, path: str) -> str {
 
     - Platelet replaces the passage with exactly that text. Don't edit the note's file yourself.
     - When they ask to add something, repeat the passage as it is and add to it, in keeping with the note.
+    - When they give a picture, the words and lines in it are theirs: keep every one you can read, and what is joined to what. Say what you can't read with a `?` there instead of guessing.
     - When they ask a question, repeat the passage and put the answer under it.
     - When the note needs no change, because what they asked for was done elsewhere, repeat the passage as it is.
     - Write Markdown and nothing about it: no remarks, no code fence around it all. Tables and ```mermaid blocks are drawn in the note.
     - Colour a diagram by name, as in `style api fill:blue`, never with hex codes: red, orange, yellow, green, teal, blue, purple and pink are drawn in the user's theme. Leave text colours out.
     - Nobody can answer questions now, so make a sensible choice. If you can't do it, leave the tags out and say why in one short sentence.
     """
+}
+
+/// What the request says of its pictures.
+priv fn pictured(n: u64) -> str {
+    match n {
+        0 => ""
+        1 => "\nThe picture they put with it comes with this message."
+        n => "\nThe $n pictures they put with it come with this message, in order."
+    }
 }
 
 /// What is between the tags of an answer.

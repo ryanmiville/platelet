@@ -1,3 +1,4 @@
 Package {
     name: "acp"
+    deps: [Dep { name: "pictures" }]
 }

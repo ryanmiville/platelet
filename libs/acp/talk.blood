@@ -24,6 +24,9 @@ pub struct Talk {
     cwd: str
     prompt: str
     version: str
+    pictures: Vec<Picture> = []
+    /// Whether the agent takes pictures in a message.
+    sees: bool = false
     stage: Stage = .Greeting
     /// What the agent calls itself.
     pub agent: str = "The agent"
@@ -35,6 +38,9 @@ pub struct Talk {
     /// A web search was called off, as OpenCode does until someone has picked who searches.
     pub search_off: bool = false
 }
+
+/// An image file that goes with the request, and what to send of it, if it can be read.
+struct Picture { path: str, sent: Option<pictures.Sent> }
 
 /// A request for leave: its id as JSON, what it is for, and the agent's name for each answer.
 struct Ask { id: str, doing: str, once: Option<str>, always: Option<str>, reject: Option<str> }
@@ -122,13 +128,14 @@ priv fn Talk.answered(mut t: Talk, id: str, msg: std.json.Value) -> Vec<Effect> 
             let name = words(msg, ["result", "agentInfo", "title"])
             if name.is_empty() { name = words(msg, ["result", "agentInfo", "name"]) }
             if !name.is_empty() { t.agent = name }
+            t.sees = at(msg, ["result", "agentCapabilities", "promptCapabilities", "image"]).as_bool() ?? false
             t.stage = .Opening
             [request(1, "session/new", "{\"cwd\":${json(t.cwd)},\"mcpServers\":[]}")]
         }
         .Opening => {
             let session = words(msg, ["result", "sessionId"])
             t.stage = .Working { session: session.clone() }
-            [request(2, "session/prompt", "{\"sessionId\":${json(session)},\"prompt\":[{\"type\":\"text\",\"text\":${json(t.prompt)}}]}")]
+            [request(2, "session/prompt", "{\"sessionId\":${json(session)},\"prompt\":${t.message_blocks()}}")]
         }
         _ => {
             t.stage = .Over
@@ -140,6 +147,15 @@ priv fn Talk.answered(mut t: Talk, id: str, msg: std.json.Value) -> Vec<Effect> 
             }
         }
     }
+}
+
+/// The request, then its pictures: as links to the files for an agent that doesn't take pictures.
+priv fn Talk.message_blocks(t: Talk) -> str {
+    let all: Vec<str> = ["{\"type\":\"text\",\"text\":${json(t.prompt)}}"]
+    for p in t.pictures {
+        all.push(if t.sees && p.sent is .Some(s) { "{\"type\":\"image\",\"mimeType\":${json(s.mime)},\"data\":${json(s.base64)}}" } else { "{\"type\":\"resource_link\",\"name\":${json(std.path.file_name(p.path) ?? "picture")},\"uri\":${json("file://${p.path.replace("%", "%25").replace(" ", "%20")}")}}" })
+    }
+    "[${std.text.join(all, ",")}]"
 }
 
 /// What it is doing: its words, and its tools.

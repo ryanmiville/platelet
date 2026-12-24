@@ -33,3 +33,20 @@ test "damaged pictures are refused, never trapped on" {
         (try pictures.develop(b, 10)).is_err()
     }
 }
+
+test "a picture is sent as it is when a model can take it, else smaller" {
+    let small = image.png_encode(image.Image { w: 40, h: 20, pixels: Vec.filled<u8>(40 * 20 * 4, 200) })?
+    assert pictures.to_send(small)? == pictures.Sent { mime: "image/png", base64: std.enc.base64_str(small, .Standard) }
+    let tall = image.png_encode(image.Image { w: 10, h: 4_000, pixels: Vec.filled<u8>(10 * 4_000 * 4, 200) })?
+    let back = std.enc.base64_decode_vec(std.bytes.of_str(pictures.to_send(tall)?.base64), .Standard)?
+    let h = image.probe(back, image.Caps {}) ?? fail pictures.Error.Unreadable
+    assert h.w == 5 && h.h == 2_000
+}
+
+test "anything at all is sent or refused" {
+    verify.property(seed: 4, trials: 300) { mut t =>
+        let b: Vec<u8> = if t.bool() { [0x89, 'P', 'N', 'G', 13, 10, 26, 10] } else { [0xff, 0xd8, 0xff, 0xe1] }
+        for _i in 0..t.pick(60) { b.push(t.pick(256).to_u8()) }
+        (try pictures.to_send(b)).is_err()
+    }
+}

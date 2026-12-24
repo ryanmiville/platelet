@@ -114,6 +114,7 @@ pub fn App.exec(mut a: App, c: control.Command, by: Option<str>) -> control.Repl
 fn App.context(a: App, by: Option<str>) -> control.Ctx {
     let open: Option<str> = if a.editor.doc() is .Some(d) { .Some(d.id) } else { .None }
     control.Ctx {
+        data: a.paths.data.clone()
         store: a.store.clone()
         journal: a.journal.clone()
         comments: a.comments.clone()

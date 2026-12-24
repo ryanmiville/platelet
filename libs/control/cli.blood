@@ -129,7 +129,7 @@ priv fn local(c: Command, by: Option<str>, paths: notes.Paths) -> Reply needs { 
     let before = prefs.clone()
     let store = notes.Store.open(paths.with_folder(prefs.notes_folder).notes)
     let comments = notes.Comments.load(paths.data)
-    let cx = Ctx { store, journal: notes.Journal.open(paths.data), comments: comments.clone(), prefs, by: by.clone() }
+    let cx = Ctx { data: paths.data.clone(), store, journal: notes.Journal.open(paths.data), comments: comments.clone(), prefs, by: by.clone() }
     let reply = answer(mut cx, c) ?? .Error { code: .NotRunning, message: "Platelet isn't running" }
     if cx.comments != comments {
         try { cx.comments.save(paths.data)? } catch { e => std.Log.warn(e.message()) }
@@ -202,6 +202,7 @@ priv fn print(r: Reply) -> u8 needs { std.sys.Stdio } {
             for c in comments {
                 lines.push("${c.id}. ${c.text}")
                 lines.push("   on “${c.on}” [${c.note}, line ${c.line}]${if c.taken is .Some(by) { ", read by $by" } else { "" }}")
+                for path in c.images { lines.push("   with the image $path") }
             }
         }
         .Tasks { tasks, .. } => for i in 0..tasks.len() { lines.push("${i + 1}. [${if tasks[i].done { "x" } else { " " }}] ${tasks[i].text}") }

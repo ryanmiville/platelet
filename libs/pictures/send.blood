@@ -1,0 +1,36 @@
+/// Pictures as models take them: PNG, JPEG, GIF or WebP, upright, and no larger than one looks at.
+namespace pictures
+
+/// The most pixels along a side, and the most bytes: past these, models refuse pictures or shrink them.
+priv const EDGE: u32 = 2_000
+priv const HEAVY: u64 = 2_000_000
+
+/// A picture to put in a message.
+@derive(Eq, Show)
+pub struct Sent { pub mime: str, pub base64: str }
+
+/// The picture in `bytes` to send: as it is when a model can take that, else made smaller.
+pub fn to_send(bytes: [u8]) -> Sent fails { Error } {
+    let widest = EDGE
+    if image.probe(bytes, image.Caps { max_pixels: MOST }) is .Some(h) && h.w > 0 && h.h > 0 {
+        let taken = h.format is .Png | .Jpeg | .Gif | .Webp
+        let t = turned(bytes)
+        if taken && h.w <= EDGE && h.h <= EDGE && bytes.len <= HEAVY && t.quarters == 0 && !t.mirrored { return sent(h.format.mime(), bytes) }
+        // As wide as leaves neither side over.
+        if h.h > h.w { widest = std.num.max((EDGE.to_u64() * h.w.to_u64() / h.h.to_u64()).to_u32(), 1) }
+    }
+    let p = develop(bytes, widest)?
+    let whole = image.Image { w: p.w, h: p.h, pixels: move p.pixels }
+    let png = image.png_encode(whole) ?? fail .Unreadable
+    if png.len() <= HEAVY { return sent("image/png", png) }
+    // A photo. What shows through is white, as on paper.
+    let flat = image.flatten_rgba(whole, 0xffffff) ?? fail .Unreadable
+    sent("image/jpeg", image.jpeg_encode(flat, 85) ?? fail .Unreadable)
+}
+
+priv fn sent(mime: str, bytes: [u8]) -> Sent { Sent { mime: mime.clone(), base64: std.enc.base64_str(bytes, .Standard) } }
+
+/// The picture file at `path` to send; `None` when it is gone, or can't be shown.
+pub fn read_to_send(path: str) -> Option<Sent> needs { std.sys.Fs } {
+    try { .Some(to_send(std.sys.Fs.read(path)?)?) } catch { _ => .None }
+}

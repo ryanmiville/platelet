@@ -45,9 +45,14 @@ priv fn pad(mut s: str, n: u64, width: u64) { s.push_u64_pad_start(n, width, std
 /// Saves `bytes` as `attachments/<name>` (`name 2.png`, … when one exists), returning the path
 /// from the note's folder, for [[image_line]].
 pub fn Store.attach(s: Store, id: str, name: str, bytes: [u8]) -> str needs { std.sys.Fs } fails { Error } {
+    let file = save_new(std.path.join(s.folder(id), ATTACHMENTS), name, bytes)?
+    "$ATTACHMENTS/$file"
+}
+
+/// Saves `bytes` in `dir` as `name` (`name 2.png`, … when one exists). Returns the name it got.
+fn save_new(dir: str, name: str, bytes: [u8]) -> str needs { std.sys.Fs } fails { Error } {
     let name = name.replace("/", "-").replace("\\", "-").replace("\0", "-")
     if !is_name(name) { fail .Invalid("“$name” can't be an attachment's name") }
-    let dir = std.path.join(s.folder(id), ATTACHMENTS)
     let ext = std.path.extension(name) ?? ""
     let stem = if ext.is_empty() { name.clone() } else { name[..name.len() - ext.len() - 1].clone() }
     let file = name.clone()
@@ -57,12 +62,15 @@ pub fn Store.attach(s: Store, id: str, name: str, bytes: [u8]) -> str needs { st
         n += 1
     }
     save_file(std.path.join(dir, file), bytes)?
-    "$ATTACHMENTS/$file"
+    file
 }
 
 /// Copies the image file at `from` into `attachments/`, keeping its name.
 pub fn Store.attach_file(s: Store, id: str, from: str) -> str needs { std.sys.Fs } fails { Error } {
+    s.attach(id, std.path.file_name(from) ?? "image.png", read_image(from)?)?
+}
+
+fn read_image(from: str) -> Vec<u8> needs { std.sys.Fs } fails { Error } {
     if image_ext(from).is_none() { fail .Invalid("$from isn't an image (png, jpg, gif, webp, svg…)") }
-    let bytes = try { std.sys.Fs.read(from)? } catch { e => fail io("read", e) }
-    s.attach(id, std.path.file_name(from) ?? "image.png", bytes)?
+    try { std.sys.Fs.read(from)? } catch { e => fail io("read", e) }
 }

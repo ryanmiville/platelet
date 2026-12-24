@@ -1,0 +1,32 @@
+/// The pictures pasted into comments. They are kept in the data folder's `comments/`, not with the notes:
+/// they are for the agent, and go once nobody needs them.
+namespace notes
+
+/// How long a picture no comment has is kept: an agent may still be looking at one whose comment its
+/// edit just took away, and a comment being written has none yet.
+priv const SPARE_MS: u64 = 86_400_000
+
+priv fn images_dir(data: str) -> str { std.path.join(data, "comments") }
+
+/// Keeps a pasted picture. Returns its path.
+pub fn keep_image(data: str, name: str, bytes: [u8]) -> str needs { std.sys.Fs } fails { Error } {
+    let dir = images_dir(data)
+    std.path.join(dir, save_new(dir, name, bytes)?)
+}
+
+/// Keeps a copy of the image file at `from`, unless it is one of those kept already. Returns its path.
+pub fn keep_image_file(data: str, from: str) -> str needs { std.sys.Fs } fails { Error } {
+    if (std.path.parent(from) ?? "") == images_dir(data) && is_file(from) { return from.clone() }
+    keep_image(data, std.path.file_name(from) ?? "image.png", read_image(from)?)?
+}
+
+/// Lets go of the pictures that none of these comments has any more.
+pub fn Comments.sweep_images(c: Comments, data: str, now_ms: u64) needs { std.sys.Fs } {
+    let dir = images_dir(data)
+    for f in std.sys.Fs.list(dir) ?? [] {
+        let path = std.path.join(dir, f.name)
+        if image_ext(path).is_none() || c.open.any({ o => o.images.contains(path) }) { continue }
+        let s = std.sys.Fs.stat(path) ?? { continue }
+        if s.modified.ns / 1_000_000 + SPARE_MS.to_i64() < now_ms.to_i64() { let _ = try std.sys.Fs.remove(path) }
+    }
+}

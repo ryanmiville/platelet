@@ -18,7 +18,7 @@ between them.
 | `palette` | The command palette (⌘K): every `Action` with its shortcut, for what's showing (`actions.blood`), searched by name, then by the other words it answers to. Rename Note… asks for the new name in the same popover, and ⇥ records the picked action's shortcut there | `app/panels.blood` |
 | `switcher` | The note switcher (⌘P): its search field, rows, and the delete shortcut on the picked note | `app/panels.blood` |
 | `confirm` | The question before a note is deleted; it has the whole keyboard while it asks. `platelet delete` doesn't ask | `app/panels.blood` |
-| `comment` | Leaving a comment for an agent (⌘/): the field under what is selected, which wraps and grows as it is typed in | `app/comments.blood` |
+| `comment` | Leaving a comment for an agent (⌘/): the field under what is selected, which wraps and grows as it is typed in, and the pictures pasted into it | `app/comments.blood` |
 | `errand` | The agent Platelet runs itself for a comment nobody is listening for: whether it is at one, the leave it asks for, and what went wrong | `app/errands.blood` |
 | `settings` | The Settings window (⌘,): a floating sidebar and inset cards. General: Vim mode, the folders. Shortcuts: the hotkey and every action's keys, recorded by pressing them. Appearance: theme, accent, text size, counts, a preview. Every change is a `notes.Setting`, applied as `platelet set` applies it | `app/settings.blood` |
 
@@ -28,12 +28,12 @@ None but `look` reaches the UI toolkit.
 
 | Package | Scope |
 | --- | --- |
-| `notes` | The notes folder (`store.blood`: one `.md` file per note, its name the id and title; atomic writes; trash to `.trash/`; a Markdown file elsewhere is a note whose id is its absolute path), derived titles, fuzzy search, Markdown edits (`edit.blood`), what the live preview hides and styles (`live.blood`), pictures beside notes (`attach.blood`), agents' edits (`merge.blood`: 3-way merges; `authors.blood`: who wrote each line; `journal.blood`: the versions agents read), the comments left for them (`comments.blood`), and the prefs the app and the command line share (`prefs.json`), the actions a shortcut can run (`shortcuts.blood`). `paths.blood` is the one place that decides where Platelet keeps things |
+| `notes` | The notes folder (`store.blood`: one `.md` file per note, its name the id and title; atomic writes; trash to `.trash/`; a Markdown file elsewhere is a note whose id is its absolute path), derived titles, fuzzy search, Markdown edits (`edit.blood`), what the live preview hides and styles (`live.blood`), pictures beside notes (`attach.blood`), agents' edits (`merge.blood`: 3-way merges; `authors.blood`: who wrote each line; `journal.blood`: the versions agents read), the comments left for them (`comments.blood`, their pictures in `comment_images.blood`), and the prefs the app and the command line share (`prefs.json`), the actions a shortcut can run (`shortcuts.blood`). `paths.blood` is the one place that decides where Platelet keeps things |
 | `blood-vim` | The Vim engine (namespace `vim`), to become a library of its own: it depends on nothing of Platelet's. [Its README](libs/blood-vim/README.md) has the key list |
 | `page` | A note laid out: every visual row, where each piece of text sits, which bytes it shows, tables included; and the way back, from a point to a byte. Draws nothing |
 | `code` | Fenced code's colours: Blood's lexers (`pkg/syntax`), and a plain one for the languages it hasn't |
 | `diagram` | Mermaid diagrams as plain shapes, lines and labels. Boxes and arrows share one layout in ranks (`graph/`). Colours by name are the theme's (`look.Hues`). A diagram that doesn't read shows as code |
-| `pictures` | Image files decoded, turned upright and made small enough to draw |
+| `pictures` | Image files decoded, turned upright and made small enough to draw, or to send to a model (`send.blood`) |
 | `acp` | One request to an agent over the [Agent Client Protocol](https://agentclientprotocol.com): the client's side as a state machine (`talk.blood`), running it (`run.blood`), and finding OpenCode (`opencode.blood`) |
 | `control` | The control protocol (`Command`, `Reply`, `VERSION`), the one command table (usage, docs, MCP tools), the owner-only Unix socket (`transport.blood`), the command line (`cli.blood`), the answers to commands about notes (`exec.blood`), and the MCP server (`mcp.blood`, and `events.blood` for the comments it pushes) |
 | `look` | The design system on the toolkit: palettes, type, sizes, icons and widgets (keycaps, popover, rows, fields, tooltips, the caret's blink, Settings' cards). The only place colours and sizes are chosen |
@@ -98,6 +98,8 @@ template, and `assets/` the fonts and the welcome note, which ship with the app.
   words through every change to it (`Comment.follow`). An agent hears of one by an MCP event:
   `platelet mcp` looks at that file four times a second while a client has a stream open. Asking for the
   comments marks them read; an agent's edit to the words of one it has read, or `resolve`, takes it away.
+  Pictures pasted into one are kept in `<data>/comments/`, and sent as the agent asks for the comments
+  (`list_comments`) or with the request (ACP). Those no comment has are deleted after a day, when `⌘/` opens.
 - **Errands:** a comment no agent has taken after a second is Platelet's to see to. A worker
   (`run_errands`) starts `opencode acp`, with the environment of the person's shell, and hands it the
   request, the words and the note. It answers with new text for those words, which lands as any agent's
@@ -221,8 +223,9 @@ flowchart TB
   VIM["libs/blood-vim"]
   PICTURES["libs/pictures"]
   UI["pkg/ui"]
-  APP --> EDITOR & OTHERS & CONTROL & PICTURES
+  APP --> EDITOR & OTHERS & CONTROL
   OTHERS --> ACP
+  ACP & CONTROL --> PICTURES
   EDITOR --> LOOK & CODE & DIAGRAM & VIM
   OTHERS --> LOOK & NOTES
   LOOK --> UI & DIAGRAM & PAGE
