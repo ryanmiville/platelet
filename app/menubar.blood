@@ -1,7 +1,7 @@
 /// The drop in the menu bar: Platelet is there whether its window shows or not, and its menu has what
 /// someone would come for. Settings and `platelet set menu-bar` turn it off. An explicit state
 /// machine ([[MenuBar]]) that the event loop brings up to date after every turn, as the hotkey is.
-/// Only a Mac has one (`menubar_mac.blood`).
+/// Only a Mac has one (`menubar_mac.m`).
 namespace app
 
 /// A row of the menu.
@@ -31,7 +31,7 @@ struct MenuRow {
 pub enum MenuBar {
     Off
     /// There, with the rows it was last given.
-    On { item: MenuItem, rows: Vec<MenuRow> }
+    On { rows: Vec<MenuRow> }
 }
 
 priv fn App.keys_of(a: App, id: str) -> Option<look.Chord> { look.Chord.parse(a.prefs.shortcut(id)) }
@@ -47,28 +47,22 @@ priv fn App.menu_rows(a: App) -> Vec<MenuRow> {
     ]
 }
 
-const MENU_BAR_WORKS: bool = false
-
 /// Puts the item in the menu bar, takes it out, or gives it the menu as it is now. `host` is the
 /// window told of a choice, and `assets` has the picture.
 fn App.keep_menu_bar(mut a: App, host: u64, assets: str) needs { Kit } {
     if !(std.os.target() is .MacOs) { return }
-    // Off whatever the setting says: with it, the app stops as it launches.
-    if !MENU_BAR_WORKS || !a.prefs.menu_bar {
-        if a.menu_bar is .On { item, .. } { mac_menu_remove(item) }
+    if !a.prefs.menu_bar {
+        if a.menu_bar is .On { .. } { Kit.remove() }
         a.menu_bar = .Off
         return
     }
     let now = a.menu_rows()
-    let item = match a.menu_bar {
-        .On { item, rows } => {
-            if rows == now { return }
-            item
-        }
-        .Off => mac_menu_add(std.path.join(assets, "menubar.svg"), host) ?? return
+    match a.menu_bar {
+        .On { rows } => if rows == now { return }
+        .Off => Kit.add(host, ui.engine.EV_HOTKEY.to_u64(), std.path.join(assets, "menubar.svg"))
     }
-    mac_menu_set(item, now)
-    a.menu_bar = .On { item, rows: now }
+    mac_menu_set(now)
+    a.menu_bar = .On { rows: now }
 }
 
 /// Does what was picked in the menu, with the function its key or command calls.

@@ -49,7 +49,7 @@ The `platelet` binary: a command, or the app. Wiring only.
   comment; `notes.blood` holds
   what every surface does to a note.
 - `disk.blood` watches the open note's file and the Vim mappings; `pictures.blood` hands images to a
-  worker; `hotkey.blood` registers the hotkey; `menubar.blood` is the menu bar item, and `menubar_mac.blood` how AppKit is asked for it; `frame.blood` remembers where the window was.
+  worker; `hotkey.blood` registers the hotkey; `menubar.blood` is the menu bar item, and `menubar_mac.m` how AppKit is asked for it; `frame.blood` remembers where the window was.
 - `desk.blood` is what the app asks of the desktop, as a service; `ground.blood` names all it stands on.
 - `darkroom.blood` draws a note into PNG files with no window (`platelet render`).
 - `scenes.blood` (with `samples.blood`): ways to look at it with no screen.
