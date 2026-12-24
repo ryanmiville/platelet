@@ -1,7 +1,8 @@
 /// Who wrote each line of a note: the agents that edited it (by name), or nobody in particular
 /// (the person, another editor, before Platelet kept track). Lines keep their author through edits
 /// by a line diff of the text before and after, as grim's line authors do: lines an edit left
-/// alone keep theirs, lines it changed or added become the editor's.
+/// alone keep theirs, lines it changed or added become the editor's. What an agent wrote is unread
+/// until the person has had it in sight for a while.
 namespace notes
 
 /// The authors of a text's lines. Empty (the default) when no agent wrote any of them.
@@ -11,22 +12,37 @@ pub struct Authors {
     pub names: Vec<str> = []
     /// For each line: 0 for nobody in particular, else 1 + an index into `names`.
     pub lines: Vec<u64> = []
+    /// For each line, how much longer it is to be in sight before it counts as read, in
+    /// milliseconds: 0 once it does.
+    pub unread: Vec<u64> = []
 }
+
+/// How long what an agent wrote is in sight before it counts as read, in milliseconds.
+pub const READING: u64 = 5000
 
 /// A run of lines one agent wrote: the first, and the one after the last (from 0).
 @derive(Eq, Show)
 pub struct AuthorRun { pub name: str, pub from: u64, pub to: u64 }
 
+/// A run of unread lines, and how much longer they are to be in sight.
+@derive(Copy, Eq, Show)
+pub struct UnreadRun { pub left: u64, pub from: u64, pub to: u64 }
+
 /// Every line of `text` by `by` (a new note an agent wrote), or by nobody.
 pub fn Authors.all(text: str, by: Option<str>) -> Authors {
     let a = Authors {}
     let who = a.index(by)
-    for _ in 0..line_count(text) { a.lines.push(who) }
+    for _ in 0..line_count(text) {
+        a.lines.push(who)
+        a.unread.push(fresh(by))
+    }
     a.trim()
     a
 }
 
 pub fn Authors.is_empty(a: Authors) -> bool { a.names.is_empty() }
+
+priv fn fresh(by: Option<str>) -> u64 { if by.is_some() { READING } else { 0 } }
 
 /// How many `\n`-separated lines `text` has (at least one).
 pub fn line_count(text: str) -> u64 { line_of(text, text.len()) + 1 }
@@ -47,21 +63,31 @@ pub fn Authors.follow(mut a: Authors, old: str, new: str, by: Option<str>) {
     let count = line_count(old)
     while a.lines.len() < count { a.lines.push(0) }
     a.lines.truncate(count)
+    while a.unread.len() < count { a.unread.push(0) }
+    a.unread.truncate(count)
     // A final `\n` makes the empty last line a line of its own for the diff, as here.
     let edits = diff.diff_lines("$old\n", "$new\n")
     let next: Vec<u64> = []
+    let unread: Vec<u64> = []
     for e in edits {
         match e.op {
             .Equal => {
-                for i in e.a_start..e.a_start + e.a_len { next.push(a.lines[i]) }
+                for i in e.a_start..e.a_start + e.a_len {
+                    next.push(a.lines[i])
+                    unread.push(a.unread[i])
+                }
             }
             .Delete => {}
             .Insert => {
-                for _ in 0..e.b_len { next.push(who) }
+                for _ in 0..e.b_len {
+                    next.push(who)
+                    unread.push(fresh(by))
+                }
             }
         }
     }
     a.lines = next
+    a.unread = unread
     a.trim()
 }
 
@@ -73,26 +99,64 @@ priv fn Authors.trim(mut a: Authors) {
     a = Authors {}
 }
 
-/// The runs of lines each agent wrote, top to bottom. Blank lines don't start or end a run.
+/// The runs of lines each agent wrote, top to bottom.
 pub fn Authors.runs(a: Authors, text: str) -> Vec<AuthorRun> {
-    if a.is_empty() { return [] }
     let out: Vec<AuthorRun> = []
-    let who: u64 = 0
-    let from: u64 = 0
-    let to: u64 = 0
+    for (who, from, to) in runs_of(a.lines, text) { out.push(AuthorRun { name: a.names[who - 1].clone(), from, to }) }
+    out
+}
+
+/// The runs of unread lines, top to bottom. Lines with `most` or more left are alike.
+pub fn Authors.unread_runs(a: Authors, text: str, most: u64) -> Vec<UnreadRun> {
+    if !a.is_unread() { return [] }
+    let lefts: Vec<u64> = []
+    for left in a.unread { lefts.push(std.num.min(left, most)) }
+    let out: Vec<UnreadRun> = []
+    for (left, from, to) in runs_of(lefts, text) { out.push(UnreadRun { left, from, to }) }
+    out
+}
+
+/// Whether any line is unread.
+pub fn Authors.is_unread(a: Authors) -> bool {
+    for left in a.unread { if left > 0 { return true } }
+    false
+}
+
+/// Whether any of the lines `from` to `to` (not included) is.
+pub fn Authors.is_unread_in(a: Authors, from: u64, to: u64) -> bool {
+    for i in from..std.num.max(from, std.num.min(to, a.unread.len())) { if a.unread[i] > 0 { return true } }
+    false
+}
+
+/// The lines `from` to `to` (not included) were in sight for `ms`. True: that was the last some of
+/// them needed.
+pub fn Authors.see(mut a: Authors, from: u64, to: u64, ms: u64) -> bool {
+    let done = false
+    for i in from..std.num.max(from, std.num.min(to, a.unread.len())) {
+        if a.unread[i] == 0 { continue }
+        a.unread[i] -= std.num.min(ms, a.unread[i])
+        done = done || a.unread[i] == 0
+    }
+    done
+}
+
+/// The runs of lines with the same number in `of`, but 0. Blank lines don't start or end a run.
+priv fn runs_of(of: [u64], text: str) -> Vec<(u64, u64, u64)> {
+    let out: Vec<(u64, u64, u64)> = []
+    let (now, from, to): (u64, u64, u64) = (0, 0, 0)
     let i: u64 = 0
     for line in text.split_views("\n") {
-        if i >= a.lines.len() { break }
+        if i >= of.len { break }
         if !line.trim_view().is_empty() {
-            if a.lines[i] != who {
-                if who > 0 { out.push(AuthorRun { name: a.names[who - 1].clone(), from, to }) }
-                who = a.lines[i]
+            if of[i] != now {
+                if now > 0 { out.push((now, from, to)) }
+                now = of[i]
                 from = i
             }
             to = i + 1
         }
         i += 1
     }
-    if who > 0 { out.push(AuthorRun { name: a.names[who - 1].clone(), from, to }) }
+    if now > 0 { out.push((now, from, to)) }
     out
 }

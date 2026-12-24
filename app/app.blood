@@ -42,6 +42,18 @@ pub enum Button { Commands, Browse, New, Hide }
 @derive(Copy, Eq, Show)
 pub enum Shown { Shown, Hidden }
 
+/// Whether the person is at the window, to have read what shows in it: they are from when they last
+/// did something there, if only move the pointer over it, for [[STAY]].
+@derive(Copy, Eq, Show)
+pub enum Presence {
+    Away
+    Here { since: u64 }
+}
+
+const STAY: u64 = 60_000_000_000
+
+pub fn Presence.tick(mut p: Presence, now: u64) { if p is .Here { since } && now > since + STAY { p = .Away } }
+
 /// Whether the event loop goes on.
 @derive(Copy, Eq, Show)
 pub enum Life { Running, Leaving }
@@ -65,6 +77,7 @@ pub struct App {
     pub errands: Errands
     /// A Mac's window waits hidden for its first summon; elsewhere it opens at launch.
     pub shown: Shown = .Shown
+    pub presence: Presence = .Away
     /// Where the window was when Platelet last ran, and where it is as far as is written down.
     pub opened_at: Frame = Frame {}
     kept: Frame = Frame {}
@@ -139,6 +152,7 @@ pub fn App.update(mut a: App, move m: Msg) needs { Ground } {
         a.tip.step(.Busy)
         a.blink.step(.Touched { now: std.sys.Clock.now() })
     }
+    if a.is_sign(m) { a.presence = .Here { since: std.sys.Clock.now() } }
     match move m {
         .Tip { win, ev } => {
             a.tip_in = win
@@ -170,10 +184,27 @@ pub fn App.update(mut a: App, move m: Msg) needs { Ground } {
         }
         .SettingsInput { ev } => a.settings_input(ev)
         .Summon => a.summon(.Toggle)
-        .Tick => a.send(.Frame { now: std.sys.Clock.now() })
+        .Tick => a.frame()
         .Socket => {}
         .Quit => a.life = .Leaving
     }
+}
+
+/// Whether what happened says the person is at the notes window.
+priv fn App.is_sign(a: App, m: Msg) -> bool {
+    match m {
+        .Input { ev } => !(ev.kind is .Leave)
+        .Window { win: .Notes, info } => info.focused && !a.window.focused
+        .Summon | .Button { .. } | .Switcher { .. } | .Palette { .. } | .Confirm { .. } | .Comment { .. } => true
+        _ => false
+    }
+}
+
+/// Time goes on for what is on the page.
+priv fn App.frame(mut a: App) needs { Ground } {
+    let now = std.sys.Clock.now()
+    a.presence.tick(now)
+    a.send(.Frame { now, here: a.presence is .Here { .. } })
 }
 
 pub fn App.resized(mut a: App, info: ui.WindowInfo) needs { Ground } {
@@ -205,7 +236,7 @@ pub fn App.summon(mut a: App, ev: Summon) needs { Ground } {
             // A fresh look at the folder: another editor may have changed the note.
             let _ = a.look_at_disk()
             // An agent that left while it was hidden is gone from the first frame.
-            a.send(.Frame { now: std.sys.Clock.now() })
+            a.frame()
             a.refresh()
             // The window's declaration (`shell`) shows a hidden one, once it is drawn.
             if was is .Shown { Desk.raise() }

@@ -361,8 +361,9 @@ fn Editor.come_in(mut e: Editor, now: u64) {
 @derive(Copy, Eq, Show)
 pub enum Due { Never, Now, At { at: u64 } }
 
-pub fn Editor.due(e: Editor) -> Due {
-    if !e.landed.is_empty() || e.flash.is_due(e.vim.engine.yanked) { .Now } else { e.guest.due().or(e.marks_due()) }
+/// `here`: the person is there to see it.
+pub fn Editor.due(e: Editor, here: bool) -> Due {
+    if !e.landed.is_empty() || e.flash.is_due(e.vim.engine.yanked) { .Now } else { e.guest.due().or(e.marks_due()).or(if here { e.read_due() } else { .Never }) }
 }
 
 /// The sooner of two.

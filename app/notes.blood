@@ -83,6 +83,7 @@ pub fn App.send(mut a: App, move ev: editor.Event) needs { Ground } {
                     was = .Some(text.clone())
                 }
             }
+            .SaveAuthors { id, text } => a.journal.set_authors(id, text, a.editor.authors)
             .OpenLink { url } => open_url(url)
         }
     }

@@ -119,7 +119,7 @@ priv fn Editor.pen(e: Editor, at: u64) -> (ui.Rect, f32) needs { page.Type } {
 /// The last of the first `n` things, or the first.
 priv fn last_from(n: u64) -> u64 { if n == 0 { 0 } else { n - 1 } }
 
-priv fn line_end(row: page.Row) -> f32 {
+fn line_end(row: page.Row) -> f32 {
     let end = row.x
     if row.holds is .Text { runs } { for r in runs { end = std.f32.max(end, r.x + r.w) } }
     end

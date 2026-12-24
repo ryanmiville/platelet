@@ -25,7 +25,7 @@ pub enum Agents {
     No
 }
 
-pub const COMMANDS: [Row; 35] = [
+pub const COMMANDS: [Row; 37] = [
     Row { name: "status", usage: "platelet status", summary: "What the window shows: note, Vim mode, theme, counts.", example: "platelet status", agents: .No },
     Row { name: "show", usage: "platelet show", summary: "Shows the notes window (starting Platelet if it isn't running).", example: "platelet show", agents: .No },
     Row { name: "hide", usage: "platelet hide", summary: "Hides the window.", example: "platelet hide", agents: .No },
@@ -57,6 +57,8 @@ pub const COMMANDS: [Row; 35] = [
     Row { name: "close-browser", usage: "platelet browse --close", summary: "Closes the note switcher.", example: "platelet browse --close", agents: .No },
     Row { name: "palette", usage: "platelet palette [query…]", summary: "Opens the command palette (⌘K), searching the query, and prints the commands it finds.", example: "platelet palette delete", agents: .No },
     Row { name: "close-palette", usage: "platelet palette --close", summary: "Closes the command palette.", example: "platelet palette --close", agents: .No },
+    Row { name: "authors", usage: "platelet authors", summary: "Shows who wrote the open note, in the window (Show Who Wrote This, in the palette), and prints the lines each agent wrote.", example: "platelet authors", agents: .No },
+    Row { name: "close-authors", usage: "platelet authors --close", summary: "Stops showing who wrote the note.", example: "platelet authors --close", agents: .No },
     Row { name: "theme", usage: "platelet theme system|light|dark", summary: "The appearance: follow the system, or always light or dark (same as `platelet set theme`).", example: "platelet theme dark", agents: .No },
     Row { name: "settings", usage: "platelet settings [general|shortcuts|appearance]", summary: "Opens the Settings window (⌘,) on a page.", example: "platelet settings appearance", agents: .No },
     Row { name: "config", usage: "platelet config", summary: "Every setting: the hotkey, every action's shortcut, theme, accent, text size, counts, Vim mode, notes folder.", example: "platelet config", agents: .No },

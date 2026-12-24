@@ -148,6 +148,8 @@ Each is an `enum` and a `step`. States that can't be together can't be written.
 | What was yanked, flashing | `features/editor/flash.blood` | `Off`, or lit since a time |
 | An agent's change, coming in | `Clock`, `Came` in `features/editor/landing.blood` | `Fresh` until a frame shows it, then since a time; whole `Lines` or `Words` in them |
 | The agent in the note | `Guest` in `features/editor/guest.blood` | `Away`, or `Here` since a time, its caret `Up` or `Down` |
+| Who wrote the note, shown | `Credits` in `features/editor/rails.blood` | `Off`, `On` |
+| The person at the window | `Presence` in `app/app.blood` | `Away`, or `Here` since a time: what agents wrote is only read while they are |
 | A comment on the note | `MarkState` in `features/editor/marks.blood` | `Waiting`, or `Taken` since a time |
 | The switcher, the palette, the comment field, the question, Settings | each `Phase` in `features/` | `Closed`, `Open` (and `Renaming`, `Recording`, `Asking`; Settings' `Recorder` for a shortcut being pressed) |
 | The agent asked for a comment | `Phase` in `features/errand/errand.blood` | `Idle`, `Working`, `Asking` (its question `held` once it has the keyboard), `Telling` until a time |

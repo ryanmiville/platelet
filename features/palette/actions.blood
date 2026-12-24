@@ -14,6 +14,8 @@ pub enum Action {
     FindInNote
     /// Leave a comment for an agent on what is selected or the cursor's line, or change the one there.
     Comment
+    /// Show which lines agents wrote, or stop.
+    Authors { shown: bool }
     /// Copy the open note's Markdown.
     Copy
     /// Pick image files to add under the cursor, as pasting them does.
@@ -55,6 +57,7 @@ pub fn Action.id(a: Action) -> str {
         .Rename => "rename"
         .FindInNote => "find-in-note"
         .Comment => "comment"
+        .Authors { .. } => "authors"
         .Copy => "copy"
         .Attach => "add-image"
         .Undo => "undo"
@@ -104,6 +107,8 @@ pub struct Showing {
     pub on_line: Option<OnLine>
     /// `None` on a blank line, where there is nothing to comment on.
     pub comment: Option<Remark>
+    /// Whether it shows who wrote the note. `None` when no agent did.
+    pub authors: Option<bool>
     pub folder: Folder
     pub prefs: notes.Prefs
 }
@@ -153,6 +158,7 @@ pub fn actions(now: Showing) -> Vec<Item> {
         if !now.file { out.push(.{ action: .Rename, section: section.clone(), title: "Rename Note…", icon: .Pencil, words: "title name" }) }
         out.push(.{ action: .FindInNote, section: section.clone(), title: "Find in Note", icon: .FindText, keys: now.vim_key("/"), words: "search text" })
         if now.comment is .Some(c) { out.push(.{ action: .Comment, section: section.clone(), title: if c is .New { "Comment for Agent…" } else { "Change Comment…" }, icon: .Bot, words: "ai ask claude opencode annotate mcp" }) }
+        if now.authors is .Some(on) { out.push(.{ action: .Authors { shown: !on }, section: section.clone(), title: "${if on { "Hide" } else { "Show" }} Who Wrote This", icon: .Bot, words: "blame authors agent ai claude credit edited changes" }) }
         out.push(.{ action: .Copy, section: section.clone(), title: "Copy Note as Markdown", icon: .Copy, words: "clipboard export share" })
         out.push(.{ action: .Attach, section: section.clone(), title: "Add Image…", icon: .Image, words: "attach insert picture photo screenshot file" })
         out.push(.{ action: .Undo, section: section.clone(), title: "Undo", icon: .Undo, keys: now.vim_key("u"), words: "revert back" })

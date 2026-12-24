@@ -47,8 +47,9 @@ your note, tidy a list or pick up your open tasks, and carry on writing in that 
   into yours. The line you're on stays put. If you both changed the same place, its edit is refused
   and it has to read the note again, so it never writes over your words.
 - **You see what it did.** New text fades in and glows gold for a few seconds. A badge beside the
-  title says an agent is here, a caret with its name shows where it last wrote, and a bar in the margin
-  stays beside its lines.
+  title says an agent is here, a caret with its name shows where it last wrote, and a gold rail
+  marks what you haven't seen yet: it goes once you've had those lines in front of you for a few seconds.
+  Later, **Show Who Wrote This** in `⌘K` puts a name to every line an agent wrote, until `Esc`.
 - **You're in charge.** Each of its edits is one step to undo with `u`. It can't move your cursor,
   switch the note you're looking at or show the window.
 - **Point at what you want changed.** Select some text, press `⌘/` and say what to do with it: "make this

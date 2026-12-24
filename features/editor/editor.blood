@@ -30,8 +30,11 @@ pub struct Editor {
     pub sheet: Sheet = Sheet.new()
     /// The flash over what was just yanked.
     pub flash: Flash = .Off { seen: 0 }
-    /// Who wrote each line of the text last saved (agents, by name).
+    /// Who wrote each line of the text last saved (agents, by name), and what of it is unread.
     pub authors: notes.Authors = notes.Authors {}
+    pub credits: Credits = .Off
+    /// When what is in sight last counted as looked at.
+    looked: u64 = 0
     /// Agents' changes on their way in, in the text's order, and the agent that is here.
     landed: Vec<Landed> = []
     pub guest: Guest = .Away
@@ -83,7 +86,10 @@ pub enum Event {
     /// The page's room changed, or how its text is set.
     Resize { w: f32, h: f32, size: f32 }
     /// A frame at this time: the flash moves on, and what an agent changed comes in.
-    Frame { now: u64 }
+    /// `here`: the person is there to see it.
+    Frame { now: u64, here: bool }
+    /// Show who wrote the note, or stop.
+    Credits { to: Credits }
     /// Pictures saved beside the note, at these paths from the notes folder: their image lines go
     /// under the cursor's line.
     Attached { paths: Vec<str> }
@@ -111,6 +117,8 @@ priv fn Command.keys(c: Command) -> str {
 @derive(Eq, Show)
 pub enum Effect {
     Save { id: str, text: str }
+    /// The person has read more of what agents wrote in the note, whose text this is.
+    SaveAuthors { id: str, text: str }
     OpenLink { url: str }
 }
 
@@ -198,10 +206,12 @@ pub fn step(mut e: Editor, move ev: Event) -> Vec<Effect> needs { page.Type, vim
             e.sheet.made.fresh = false
             e.lay()
         }
-        .Frame { now } => {
+        .Credits { to } => e.credits = if e.authors.is_empty() { .Off } else { to }
+        .Frame { now, here } => {
             e.flash.step(e.vim.engine.yanked, now)
             e.come_in(now)
             e.breathe(now)
+            if here && e.read(now) { if e.phase is .Open { doc } { fx.push(.SaveAuthors { id: doc.id.clone(), text: doc.saved.clone() }) } }
         }
         .Commented { comments } => e.set_marks(comments)
         .Wheel { dy } => {
@@ -329,6 +339,7 @@ priv fn Editor.alone(mut e: Editor) {
     e.landed = []
     e.guest = .Away
     e.marks = []
+    e.credits = .Off
     e.sheet.rest = .None
     e.sheet.slack = 0.0
 }

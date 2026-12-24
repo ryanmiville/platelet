@@ -106,7 +106,7 @@ priv fn shell(a: App, mut sh: ui.app.Shell<Win, Msg>) {
     if a.errand.due() is .Some(at) { sh.at("agent", at, .Agent { ev: .Due { now: at } }) }
     // Hidden, nothing moves: what an agent changes meanwhile comes in when the window shows.
     if a.shown is .Shown {
-        match a.editor.due() {
+        match a.editor.due(a.presence is .Here { .. }) {
             .Now => sh.every("frame", std.time.millis(FRAME_MS), .Tick)
             .At { at } => sh.at("frame at", at, .Tick)
             .Never => {}

@@ -121,7 +121,7 @@ pub fn Editor.paint<Msg>(e: Editor, p: look.Palette, caret: look.Caret, half: st
         let at = e.caret()
         if !half.is_empty() { look.composing(mut v, half, ui.Rect.new(b.x + at.x, b.y + at.y, at.w, at.h), .{ face: .Text, size: s.size }, p) } else if caret is .Lit { b.fill(mut v, at, p.text, 0.0) }
     }
-    e.bars(b, mut v)
+    e.rails(b, mut v)
     e.guest_caret(b, mut v)
     // Boxes over all that, for what isn't shapes and text, and the fades over those.
     for i in first..last {
@@ -216,22 +216,4 @@ priv fn Editor.caret(e: Editor) -> ui.Rect needs { page.Type } {
     let row = e.sheet.page.rows[i]
     let (x, _) = e.sheet.page.place(e.vim.engine.text, i, e.vim.engine.cursor)
     look.caret_at(x, 0.0, row.y, row.h)
-}
-
-/// In the margin, a bar beside each run of lines an agent wrote: it takes over from the tint as that
-/// fades.
-priv fn Editor.bars<Msg>(e: Editor, b: Brush, mut v: ui.View<Msg>) {
-    let rows = e.sheet.page.rows
-    for run in e.authors.runs(e.vim.engine.text) {
-        let from = rows.view_of().partition_point({ r => r.line < run.from })
-        let to = rows.view_of().partition_point({ r => r.line < run.to })
-        if from >= to { continue }
-        let light: f32 = 1.0
-        for l in e.landed {
-            if rows[from].at.from >= l.to || rows[to - 1].at.to < l.from { continue }
-            light = std.f32.min(light, if l.clock.age() < 1.0 { 0.0 } else { 1.0 - mark(l.clock.age()) })
-        }
-        let (y, end) = (rows[from].y, rows[to - 1].y + rows[to - 1].h)
-        b.at(light).fill(mut v, ui.Rect.new(-12.0, y, 2.0, end - y), b.p.tint(b.p.tertiary, 0.45), 1.0)
-    }
 }
