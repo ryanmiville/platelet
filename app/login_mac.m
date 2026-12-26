@@ -6,6 +6,8 @@ uint64_t platelet_login_status(void) {
         NSBundle *bundle = NSBundle.mainBundle;
         if (!bundle.bundleIdentifier || ![bundle.bundlePath hasSuffix:@".app"]) return 3;
         switch (SMAppService.mainAppService.status) {
+            // A fresh install can have no login record until the first registration.
+            case SMAppServiceStatusNotFound:
             case SMAppServiceStatusNotRegistered: return 0;
             case SMAppServiceStatusEnabled: return 1;
             case SMAppServiceStatusRequiresApproval: return 2;
