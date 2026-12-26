@@ -3,5 +3,5 @@
 namespace app
 
 pub bundle Ground = {
-    page.Type.Even, vim.Clipboard.None, Desk.Quiet, std.sys.Host, std.Log.Null
+    page.Type.Even, vim.Clipboard.None, Desk.Quiet, control.Login.Quiet, std.sys.Host, std.Log.Null
 }

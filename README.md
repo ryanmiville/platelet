@@ -30,7 +30,7 @@ write, and room for your AI agent to work in the same note as you. Written in
   and in every app built on blood-vim, without a restart
   ([how](libs/blood-vim/README.md#your-own-keys)). `platelet keymap` lists them and
   any line that can't be used.
-- **Quick:** `⌥⌘B` (or `platelet toggle`) shows and hides the window; `⌘P` finds a note; `⌘N`
+- **Quick:** `⌥.` (or `platelet toggle`) shows and hides the window; `⌘P` finds a note; `⌘N`
   starts one; `⌘K` finds any command.
 - **Works with agents:** Claude Code, or any MCP client, reads and edits your notes while you type
   ([below](#working-with-an-agent)).
@@ -120,7 +120,7 @@ npx skills add ryanmiville/platelet --skill platelet --global
 
 | Keys | Does |
 | --- | --- |
-| `⌥⌘B` | Show or hide Platelet from anywhere (Settings, or `platelet set hotkey`) |
+| `⌥.` | Show or hide Platelet from anywhere (Settings, or `platelet set hotkey`) |
 | `↵` | On a task: check or uncheck it. On a link: open it (Normal mode; `⌘↵` with Vim off, or click the box) |
 | `⌘A` `⌘C` `⌘X` `⌘V` `⌘Z` `⇧⌘Z` | Select all, copy, cut, paste, undo, redo |
 | `⌘F` `⌘G` `⇧⌘G` | Find in the note, then the next or previous match |
@@ -138,6 +138,9 @@ and `none` work too), and `platelet config` lists them all. A shortcut needs `�
 
 On a Mac the drop in the menu bar has the same: show or hide Platelet, a new note, find one, Settings,
 quit. Hide it in Settings, General, or with `platelet set menu-bar off`.
+
+To start Platelet.app in the background when you log in to your Mac, turn on **Launch at login**
+in Settings → General, or run `platelet set launch-at-login on`. Turn it off with `platelet set launch-at-login off`.
 
 Off macOS `⌘` is `Ctrl`, and there is no menu bar icon or global hotkey: bind `platelet toggle` in your desktop's
 settings.

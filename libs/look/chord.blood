@@ -1,4 +1,4 @@
-/// A shortcut someone can set: modifiers and a key, written `cmd+alt+b` in prefs.
+/// A shortcut someone can set: modifiers and a key, written `alt+.` in prefs.
 namespace look
 
 @derive(Copy, Eq, Show)

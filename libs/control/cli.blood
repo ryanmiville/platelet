@@ -50,7 +50,7 @@ pub fn docs() -> str needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } {
 priv fn cell(s: str) -> str { s.replace("|", "\\|") }
 
 /// Runs the command line. Returns the exit code.
-pub fn run(args: [str], version: str) -> u8 needs { std.sys.Host, std.Log, Darkroom } {
+pub fn run(args: [str], version: str) -> u8 needs { std.sys.Host, std.Log, Darkroom, Login } {
     let parsed = try { parse(args)? } catch { e => {
         std.sys.Stdio.eprintln("$PROGRAM: ${e.why}")
         return 2
@@ -66,7 +66,7 @@ pub fn run(args: [str], version: str) -> u8 needs { std.sys.Host, std.Log, Darkr
         .Comments { note, after, .. } => wait_for_comments(note, after, p.wait_ms, p.by, paths)
         .Render { note, text, lines, theme, out } => render(note, text, lines, theme, out, p.by, paths)
         .Models { query } => models(query, paths, version)
-        c => dispatch(c, p.by, paths)
+        c => dispatch_cli(c, p.by, paths)
     }
     if p.json {
         out("${std.json.encode_pretty(reply)}\n")
@@ -177,6 +177,10 @@ fn note_id(note: Option<str>, paths: notes.Paths) -> Option<str> needs { std.sys
 
 /// Sends `c` to the app, or answers it here when the app is closed and it can be.
 pub fn dispatch(c: Command, by: Option<str>, paths: notes.Paths) -> Reply needs { std.sys.Host, std.Log } {
+    provide { Login.Quiet } { dispatch_cli(c, by, paths) }
+}
+
+priv fn dispatch_cli(c: Command, by: Option<str>, paths: notes.Paths) -> Reply needs { std.sys.Host, std.Log, Login } {
     if c is .Open { note } && notes.is_file_id(note) {
         // A Markdown file that doesn't exist yet is made, empty, as an editor would make it on
         // saving (its folder must exist).
@@ -193,7 +197,7 @@ pub fn dispatch(c: Command, by: Option<str>, paths: notes.Paths) -> Reply needs 
 }
 
 /// Answers a notes command in this process, keeping the shared prefs.
-priv fn local(c: Command, by: Option<str>, paths: notes.Paths) -> Reply needs { std.sys.Host, std.Log } {
+priv fn local(c: Command, by: Option<str>, paths: notes.Paths) -> Reply needs { std.sys.Host, std.Log, Login } {
     let prefs = notes.Prefs.load(paths.data)
     let before = prefs.clone()
     let store = notes.Store.open(paths.with_folder(prefs.notes_folder).notes)
@@ -280,7 +284,7 @@ priv fn print(r: Reply) -> u8 needs { std.sys.Stdio } {
             for p in problems { lines.push(p.clone()) }
         }
         .Tasks { tasks, .. } => for i in 0..tasks.len() { lines.push("${i + 1}. [${if tasks[i].done { "x" } else { " " }}] ${tasks[i].text}") }
-        .Config { hotkey, hotkey_refused, shortcuts, theme, accent, text_size, counts, vim, menu_bar, agent_model, agent_thinking, notes_folder, notes_folder_default } => {
+        .Config { hotkey, hotkey_refused, shortcuts, theme, accent, text_size, counts, vim, menu_bar, launch_at_login, agent_model, agent_thinking, notes_folder, notes_folder_default } => {
             lines.push("hotkey:        $hotkey${if hotkey_refused is .Some(why) { " (not working: $why)" } else { "" }}")
             lines.push("theme:         ${theme.word()}")
             lines.push("accent:        ${accent.word()}")
@@ -288,6 +292,7 @@ priv fn print(r: Reply) -> u8 needs { std.sys.Stdio } {
             lines.push("counts:        ${if counts { "on" } else { "off" }}")
             lines.push("vim:           ${if vim { "on" } else { "off" }}")
             lines.push("menu-bar:      ${if menu_bar { "on" } else { "off" }}")
+            lines.push("launch-at-login: ${if launch_at_login { "on" } else { "off" }}")
             lines.push("agent-model:   ${agent_model ?? "default"}")
             lines.push("agent-thinking: ${agent_thinking ?? "default"}")
             lines.push("notes-folder:  $notes_folder${if notes_folder_default { " (default)" } else { "" }}")

@@ -42,6 +42,7 @@ pub enum Action {
     ChangeHotkey
     /// Put Platelet in the menu bar, or take it out (macOS).
     MenuBar { shown: bool }
+    LaunchAtLogin { on: bool }
     /// Open the file every blood-vim app reads its keys from.
     VimKeys
     /// Pick the model OpenCode answers comments with, or how hard it thinks, in Settings.
@@ -80,6 +81,7 @@ pub fn Action.id(a: Action) -> str {
         .Shortcuts => "shortcuts"
         .ChangeHotkey => "change-hotkey"
         .MenuBar { .. } => "menu-bar"
+        .LaunchAtLogin { .. } => "launch-at-login"
         .VimKeys => "vim-keys"
         .AgentModel => "agent-model"
         .AgentThinking => "agent-thinking"
@@ -119,6 +121,7 @@ pub struct Showing {
     pub authors: Option<bool>
     pub folder: Folder
     pub prefs: notes.Prefs
+    pub launch_at_login: bool
 }
 
 /// The keys an action also has.
@@ -127,7 +130,7 @@ pub enum Keys {
     None
     /// Built in, as [[look.keys]] spells them (`⌘N`).
     Fixed { keys: str }
-    /// The user's own, as prefs keep it (`cmd+alt+b`).
+    /// The user's own, as prefs keep it (`alt+.`).
     Chord { keys: str }
 }
 
@@ -195,6 +198,7 @@ pub fn actions(now: Showing) -> Vec<Item> {
     out.push(.{ action: .ChangeHotkey, section: section.clone(), title: "Change Show/Hide Hotkey…", icon: .Keyboard, keys: .Chord { keys: now.prefs.hotkey.clone() }, words: "shortcut keybinding global toggle" })
     if std.os.target() is .MacOs {
         let shown = now.prefs.menu_bar
+        out.push(.{ action: .LaunchAtLogin { on: !now.launch_at_login }, section: section.clone(), title: "Turn ${if now.launch_at_login { "Off" } else { "On" }} Launch at Login", icon: .Power, words: "startup automatically open sign in" })
         out.push(.{ action: .MenuBar { shown: !shown }, section: section.clone(), title: "${if shown { "Hide" } else { "Show" }} Menu Bar Icon", icon: if shown { .EyeOff } else { .Eye }, words: "menubar status item tray drop" })
     }
     let vim = now.prefs.vim

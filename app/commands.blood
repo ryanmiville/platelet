@@ -145,6 +145,11 @@ fn App.follow(mut a: App, cx: control.Ctx, now: u64) needs { Ground } {
 /// command line runs with the app closed, and follows it: the hotkey registers again, a new notes
 /// folder opens, the text is set at its new size.
 pub fn App.set(mut a: App, setting: notes.Setting) -> control.Reply needs { Ground } {
+    if setting is .LaunchAtLogin(on) {
+        let reply = control.Login.set(on)
+        a.launch_at_login = control.Login.enabled()
+        return reply
+    }
     // Only the app can check that a key exists.
     if setting is .Shortcut { value: typed, .. } && !(typed == "default" || typed == "none") && look.Chord.parse(typed).is_none() {
         return .Error { code: .Invalid, message: "“$typed” isn't a hotkey: modifiers and a key, like cmd+alt+n" }

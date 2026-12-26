@@ -1,7 +1,7 @@
 Package {
     name: "app"
     entry: "app.main"
-    ffi: .Some { value: Ffi { symbols: ["blood_ui_post_event", "platelet_*"], macos: Link { c_sources: ["menubar_mac.m"], c_flags: ["-std=c23", "-fobjc-arc"], frameworks: ["AppKit"] } } }
+    ffi: .Some { value: Ffi { symbols: ["blood_ui_post_event", "platelet_*"], macos: Link { c_sources: ["menubar_mac.m", "login_mac.m"], c_flags: ["-std=c23", "-fobjc-arc"], frameworks: ["AppKit", "ServiceManagement"] } } }
     deps: [
         Dep { name: "image" }
         Dep { name: "acp" }

@@ -1,8 +1,10 @@
-/// `menubar_mac.m`, as Blood calls it.
+/// `menubar_mac.m` and `login_mac.m`, as Blood calls them.
 namespace app
 
 @target(os: "macos")
 pub extern service Kit {
+    fn login_status() -> u64 = "platelet_login_status"
+    fn login_set(on: u64) -> u64 = "platelet_login_set"
     fn add(host: u64, kind: u64, picture: [u8]) = "platelet_menu_add"
     fn remove() = "platelet_menu_remove"
     fn begin() = "platelet_menu_begin"

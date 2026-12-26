@@ -77,7 +77,7 @@ pub fn TextSize.scale(t: TextSize) -> f64 {
 @derive(Eq, std.Json)
 @std.Json(tag: "key", rename_all: "kebab-case")
 pub enum Setting {
-    /// The global hotkey (`cmd+alt+b`).
+    /// The global hotkey (`alt+.`).
     Hotkey { value: str }
     /// An action's shortcut in the window: same spelling, or `default`, or `none`.
     Shortcut { action: str, value: str }
@@ -90,6 +90,7 @@ pub enum Setting {
     Vim { value: bool }
     /// Whether Platelet is in the menu bar (macOS).
     MenuBar { value: bool }
+    LaunchAtLogin { value: bool }
     /// The model OpenCode answers comments with (`anthropic/claude-opus-4-6`), or `None` for its own.
     /// The thinking level goes back to the default with it: levels are a model's.
     AgentModel { value: Option<str> }
@@ -100,7 +101,7 @@ pub enum Setting {
 }
 
 /// Every setting's name, for `set`'s help and errors.
-pub const SETTING_KEYS: [str; 11] = ["hotkey", "shortcut", "theme", "accent", "text-size", "counts", "vim", "menu-bar", "agent-model", "agent-thinking", "notes-folder"]
+pub const SETTING_KEYS: [str; 12] = ["hotkey", "shortcut", "theme", "accent", "text-size", "counts", "vim", "menu-bar", "launch-at-login", "agent-model", "agent-thinking", "notes-folder"]
 
 /// The settings' names, for a sentence.
 pub fn setting_keys() -> str {
@@ -110,7 +111,7 @@ pub fn setting_keys() -> str {
 }
 
 /// The hotkey a first run gets.
-pub const DEFAULT_HOTKEY: str = "cmd+alt+b"
+pub const DEFAULT_HOTKEY: str = "alt+."
 /// How many outside Markdown files ⌘P remembers.
 const RECENT_FILES: u64 = 12
 
@@ -121,7 +122,7 @@ pub struct Prefs {
     pub appearance: Appearance = .System
     pub accent: Accent = .Garnet
     /// The global hotkey that shows and hides the window.
-    pub hotkey: str = "cmd+alt+b"
+    pub hotkey: str = DEFAULT_HOTKEY
     /// The window's shortcuts that aren't the usual ones.
     pub shortcuts: Vec<Shortcut> = []
     pub text_size: TextSize = .Default
@@ -185,6 +186,7 @@ pub fn Prefs.apply(mut p: Prefs, setting: Setting) -> str needs { std.sys.Fs } f
             p.vim = on
             if on { "vim: on" } else { "vim: off" }
         }
+        .LaunchAtLogin(_) => fail .Invalid("Launch at login is managed by macOS.")
         .MenuBar(on) => {
             p.menu_bar = on
             if on { "menu bar: on" } else { "menu bar: off" }

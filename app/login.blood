@@ -1,0 +1,15 @@
+namespace app
+
+priv layer LoginItem: control.Login needs { Kit } {
+    fn enabled() -> bool { std.os.target() is .MacOs && Kit.login_status() == 1 }
+    fn set(on: bool) -> control.Reply {
+        if !(std.os.target() is .MacOs) { return .Error { code: .Invalid, message: "Launch at login is available on macOS." } }
+        let want: u64 = if on { 1 } else { 0 }
+        match Kit.login_set(want) {
+            s if s == want => .Ok { message: "launch at login: ${if on { "on" } else { "off" }}" }
+            2 => .Error { code: .Failed, message: "Allow Platelet in System Settings → General → Login Items & Extensions." }
+            3 => .Error { code: .Failed, message: "Open Platelet.app from Applications to change Launch at login." }
+            _ => .Error { code: .Failed, message: "macOS couldn’t change Launch at login. Check Login Items in System Settings." }
+        }
+    }
+}

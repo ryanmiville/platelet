@@ -7,7 +7,7 @@ pub fn main() -> u8 {
     provide { std.sys.Host, std.Log = std.Log.Words, std.tasks.Tasks = std.tasks.PoolTasks, ui.WindowHost, Wake, ui.desktop.Host = ui.desktop.Host.Live, Kit, control.Darkroom = control.Darkroom.Headless } {
         let args: Vec<str> = []
         while std.sys.Env.arg(args.len()) is .Some(a) { args.push(a) }
-        if control.is_command(args) { return control.run(args, VERSION) }
+        if control.is_command(args) { provide { LoginItem } { return control.run(args, VERSION) } }
         let l = parse_launch()
         if l.snap.is_some() { snap(l) } else { serve(l) }
     }
@@ -135,7 +135,7 @@ fn load_fonts(mut r: ui.app.Runner<Win, Msg>, assets: str) needs { ui.WindowHost
 priv fn open_window(mut r: ui.app.Runner<Win, Msg>, mut a: App, assets: str) needs { std.sys.Host, std.Log, ui.WindowHost } {
     load_fonts(mut r, assets)
     r.set_idle_wait_ms(0)
-    provide { page.Type = page.Type.Even, vim.Clipboard = vim.Clipboard.None, Desk = Desk.Quiet } { let _ = turn(mut r, mut a) }
+    provide { page.Type = page.Type.Even, vim.Clipboard = vim.Clipboard.None, Desk = Desk.Quiet, control.Login.Quiet } { let _ = turn(mut r, mut a) }
 }
 
 /// The app itself: this run is the one Platelet of its data folder, or it asks the one that is to show
@@ -166,7 +166,7 @@ priv fn live(l: Launch, move a: App, move server: Option<control.Server>) -> u8 
     let dir = assets()
     open_window(mut r, mut a, dir)
     let host = r.window_handle(.Notes)
-    provide { page.Type.Window(host), vim.Clipboard.Window(host), Desk.Window(host) } {
+    provide { page.Type.Window(host), vim.Clipboard.Window(host), Desk.Window(host), LoginItem } {
         a.start(dir)
         a.resized(r.window(.Notes) ?? ui.WindowInfo { w: a.opened_at.w, h: a.opened_at.h })
         if !l.keys.is_empty() { a.type_keys(l.keys) }
@@ -284,7 +284,7 @@ priv fn snap(l: Launch) -> u8 needs { std.sys.Host, std.Log, ui.WindowHost } {
     let dir = assets()
     open_window(mut r, mut a, dir)
     let host = r.window_handle(.Notes)
-    provide { page.Type.Window(host), vim.Clipboard.Window(host), Desk.Headless(std.path.join(a.paths.data, "opened.txt")) } {
+    provide { page.Type.Window(host), vim.Clipboard.Window(host), Desk.Headless(std.path.join(a.paths.data, "opened.txt")), control.Login.Quiet } {
         a.start(dir)
         a.scene(l.scene)
         if !l.keys.is_empty() { a.type_keys(l.keys) }

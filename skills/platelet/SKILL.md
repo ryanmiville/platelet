@@ -138,6 +138,7 @@ platelet show                      # or hide, toggle, quit
 platelet --json status             # open note, Vim mode, theme
 platelet config                    # every setting
 platelet set text-size large
+platelet set launch-at-login on  # macOS, requires Platelet.app
 platelet set shortcut copy cmd+shift+c
 platelet keymap                    # the user's own Vim mappings
 ```

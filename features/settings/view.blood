@@ -4,6 +4,7 @@ namespace settings
 /// What the pages show.
 pub struct Facts {
     pub prefs: notes.Prefs
+    pub launch_at_login: bool
     pub notes_folder: str
     pub data_folder: str
     /// The folders as a row's subtitle shows them (`~/Notes`).
@@ -87,7 +88,7 @@ priv fn shortcuts(mut out: Vec<look.Block<Event>>, f: Facts, doing: Doing, p: lo
     let rows: Vec<look.Setting<Event>> = []
     for n in 0..notes.BINDABLE.len {
         let b = notes.BINDABLE[n]
-        if b.id == "menu-bar" && !(std.os.target() is .MacOs) { continue }
+        if (b.id == "menu-bar" || b.id == "launch-at-login") && !(std.os.target() is .MacOs) { continue }
         let always = if !(std.os.target() is .MacOs) { "" } else if b.id == "hide" { "⌘W always works too." } else if b.id == "quit" { "⌘Q always works too." } else { "" }
         rows.push(shortcut(.Action { n }, b.title, always, f.prefs.shortcut(b.id), f, doing, p))
         if n + 1 == notes.BINDABLE.len || notes.BINDABLE[n + 1].section != b.section { out.push(.Section { title: .Some(b.section.clone()), rows: std.mem.take(mut rows) }) }
@@ -104,7 +105,10 @@ priv fn general(mut out: Vec<look.Block<Event>>, f: Facts, p: look.Palette) {
     if std.os.target() is .MacOs {
         let bar: Vec<look.Segment<Event>> = []
         for (to, label) in [(true, "Show"), (false, "Hide")] { bar.push(.{ label: label.clone(), on: f.prefs.menu_bar == to, press: .Change { setting: .MenuBar(to) } }) }
-        out.push(.Section { title: .Some("Menu Bar"), rows: [
+        let login: Vec<look.Segment<Event>> = []
+        for (to, label) in [(true, "On"), (false, "Off")] { login.push(.{ label: label.clone(), on: f.launch_at_login == to, press: .Change { setting: .LaunchAtLogin(to) } }) }
+        out.push(.Section { title: .Some("macOS"), rows: [
+            .{ title: "Launch at login", subtitle: "Start Platelet in the background when you log in.", controls: [.Segments { items: login }] }
             .{ title: "Menu bar icon", subtitle: "A drop in the menu bar, to open Platelet or start a note.", controls: [.Segments { items: bar }] }
         ] })
     }

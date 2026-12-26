@@ -63,7 +63,7 @@ priv fn print_note(s: control.Sitting) -> control.Reply needs { std.sys.Host, st
     provide { page.Type = page.Type.Even } { expose(mut r, mut p) }
     let host = r.window_handle(.Notes)
     if host == 0 { return .Error { code: .Failed, message: "can't draw here: no graphics device" } }
-    provide { page.Type.Window(host), vim.Clipboard = vim.Clipboard.None, Desk = Desk.Quiet } {
+    provide { page.Type.Window(host), vim.Clipboard = vim.Clipboard.None, Desk = Desk.Quiet, control.Login.Quiet } {
         p.app.editor.sheet.still = true
         p.app.send(.Resize { w, h: SHEET, size: 15.0 * p.app.prefs.text_size.scale().to_f32() })
         p.app.send(.Load { id: s.id.clone(), text: s.text.clone(), authors: notes.Authors {} })

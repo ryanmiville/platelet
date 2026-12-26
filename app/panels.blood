@@ -40,6 +40,7 @@ fn App.search(a: App, q: str) -> Vec<notes.Summary> needs { std.sys.Fs } {
 pub fn App.open_palette(mut a: App, query: str) needs { Ground } {
     a.switcher = .Closed
     a.comment = .Closed
+    a.launch_at_login = control.Login.enabled()
     a.send_palette(.Open { items: palette.actions(a.showing()), query: query.clone() })
 }
 
@@ -61,6 +62,7 @@ priv fn App.showing(a: App) -> palette.Showing {
         on_line
         folder: if a.paths.notes_from_env { .Fixed } else if a.prefs.notes_folder.is_some() { .Chosen } else { .Default }
         prefs: a.prefs.clone()
+        launch_at_login: a.launch_at_login
     }
 }
 
@@ -88,6 +90,7 @@ pub fn App.show_authors(mut a: App, to: editor.Credits) needs { Ground } { a.sen
 /// Runs what `id` names among [[notes.BINDABLE]], as its row in the palette would. False: there is no
 /// such row for what's showing.
 fn App.run_named(mut a: App, id: str) -> bool needs { Ground } {
+    if id == "launch-at-login" { a.launch_at_login = control.Login.enabled() }
     for it in palette.actions(a.showing()) {
         if it.action.id() != id { continue }
         a.palette = .Closed
@@ -123,6 +126,13 @@ priv fn App.run(mut a: App, action: palette.Action) needs { Ground } {
         .TextSize { to } => a.change(.TextSize(to))
         .VimMode { on } => a.change(.Vim(on))
         .MenuBar { shown } => a.change(.MenuBar(shown))
+        .LaunchAtLogin { on } => {
+            let reply = a.set(.LaunchAtLogin(on))
+            if reply is .Error { message, .. } {
+                a.send_settings(.Open { page: .Some(.General) })
+                a.trouble = .Some(message.clone())
+            }
+        }
         .Counts { shown } => a.change(.Counts(shown))
         .DefaultFolder => a.change(.NotesFolder(.None))
         .Settings => a.send_settings(.Open { page: .None })

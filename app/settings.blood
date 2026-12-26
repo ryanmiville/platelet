@@ -4,6 +4,7 @@ namespace app
 
 pub fn App.send_settings(mut a: App, move ev: settings.Event) needs { Ground } {
     let turned = ev is .Open { .. } | .Go { .. }
+    if turned { a.launch_at_login = control.Login.enabled() }
     if turned || ev is .Record { .. } | .Pick { .. } { a.trouble = .None }
     for f in settings.step(mut a.settings, move ev) {
         match f {
@@ -99,6 +100,7 @@ fn App.attach_files(mut a: App, files: Vec<str>) needs { Ground } {
 priv fn App.facts(a: App) -> settings.Facts needs { std.sys.Env } {
     .{
         prefs: a.prefs.clone()
+        launch_at_login: a.launch_at_login
         notes_folder: a.store.dir.clone()
         data_folder: a.paths.data.clone()
         notes_shown: notes.short_path(a.store.dir)

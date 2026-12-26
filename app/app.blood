@@ -111,6 +111,8 @@ pub struct App {
     pub life: Life = .Running
     pub hotkey: Hotkey = .Pending
     pub menu_bar: MenuBar = .Off
+    /// Snapshot for drawing Settings; refresh when the window regains focus.
+    pub launch_at_login: bool = false
     pub watch: Watch = .Idle
     /// When the files others may write were last looked at.
     looked_ms: u64 = 0
@@ -171,7 +173,10 @@ pub fn App.update(mut a: App, move m: Msg) needs { Ground } {
         .Blink { now } => a.blink.step(.Due { now })
         .Window { win, info } => match win {
             .Notes => a.resized(info)
-            .Settings => a.settings_window = info
+            .Settings => {
+                if info.focused && !a.settings_window.focused { a.launch_at_login = control.Login.enabled() }
+                a.settings_window = info
+            }
         }
         .Input { ev } => a.input(ev)
         .Button { b } => match b {
