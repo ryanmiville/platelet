@@ -189,6 +189,12 @@ scripts/build-app.sh --install     # Platelet.app in /Applications, platelet on 
 `scripts/release.sh`, on a Mac or as the Release workflow, publishes `platelet.zip` and the
 `platelet` cask.
 
+Releases, including `scripts/release.sh --zip`, require the original **Platelet Code Signing**
+certificate so macOS can keep permissions across upgrades. On a new release Mac, import the
+backed-up `platelet-signing.p12` into the login keychain with Keychain Access. GitHub Actions
+uses `PLATELET_SIGN_P12` (base64) and `PLATELET_SIGN_P12_PASSWORD`. Keep a separate backup
+of both. Local builds use the same identity when available and otherwise sign ad hoc.
+
 ## Run
 
 ```sh

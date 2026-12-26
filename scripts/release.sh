@@ -31,7 +31,7 @@ for tool in blood git; do command -v "$tool" >/dev/null || die "needs $tool"; do
 [ "$(git rev-parse --is-shallow-repository)" = false ] || die "the build number counts every commit; run git fetch --unshallow"
 git merge-base --is-ancestor HEAD origin/main || die "HEAD isn't on origin/main; pull first"
 
-scripts/build-app.sh
+PLATELET_RELEASE=1 scripts/build-app.sh
 scripts/smoke-app.sh "$APP"
 rm -f "$ZIP"
 /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"

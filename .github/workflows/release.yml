@@ -26,6 +26,26 @@ jobs:
         with:
           fetch-depth: 0
       - uses: ./.github/mac/blood
+      - name: Import Platelet signing identity
+        env:
+          P12: ${{ secrets.PLATELET_SIGN_P12 }}
+          P12_PASSWORD: ${{ secrets.PLATELET_SIGN_P12_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$P12" ] || [ -z "$P12_PASSWORD" ]; then
+            echo "::error::Restore PLATELET_SIGN_P12 and PLATELET_SIGN_P12_PASSWORD before releasing."
+            exit 1
+          fi
+          keychain="$RUNNER_TEMP/platelet.keychain-db"
+          password=$(openssl rand -hex 24)
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          trap 'rm -f "$RUNNER_TEMP/platelet.p12"' EXIT
+          printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/platelet.p12"
+          security import "$RUNNER_TEMP/platelet.p12" -k "$keychain" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
       - name: Build, publish and update the tap
         env:
           GH_TOKEN: ${{ github.token }}

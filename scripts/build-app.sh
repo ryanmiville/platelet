@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds `Platelet.app` (an agent app: no Dock icon). Ad-hoc signed: it asks
-# macOS for no permissions, so a signature that changes every build costs nothing.
+# Builds `Platelet.app` (an agent app: no Dock icon). Use the release certificate
+# when available so macOS recognises the same app across upgrades.
 #
 #   scripts/build-app.sh [out-dir]   build "<out-dir>/Platelet.app" (default out)
 #   scripts/build-app.sh --install   also install it: quit the running one, replace the app in
@@ -12,7 +12,7 @@
 #
 # Environment:
 #   PLATELET_BUILD     the build number (default: the commit count of HEAD, as scripts/release.sh tags it)
-#   PLATELET_SIGN      codesign identity (default "-", ad hoc)
+#   PLATELET_SIGN      local signing identity (default: release certificate if available, else ad hoc)
 #   PLATELET_APPS_DIR  where --install puts the app (default /Applications)
 #   PLATELET_CLI_DIR   where --install links `platelet` (default: the first writable of
 #                      /opt/homebrew/bin and /usr/local/bin on PATH, else ~/.local/bin)
@@ -32,7 +32,17 @@ done
 
 NAME="Platelet"
 ID=app.platelet.Platelet
-SIGN=${PLATELET_SIGN:--}
+# Pin the certificate itself: another certificate with the same name loses macOS grants.
+SIGNER=0990A28F81EB3A9CA8610E03BF5B3FCBF90767A2
+if [ "${PLATELET_RELEASE:-0}" = 1 ]; then
+  SIGN=$SIGNER
+elif [ -n "${PLATELET_SIGN:-}" ]; then
+  SIGN=$PLATELET_SIGN
+elif security find-identity -p codesigning | grep -F "$SIGNER" >/dev/null; then
+  SIGN=$SIGNER
+else
+  SIGN=-
+fi
 VERSION=$(sed -n 's/^pub const VERSION: str = "\(.*\)"$/\1/p' app/main.blood)
 BUILD=${PLATELET_BUILD:-$(git rev-list --count HEAD 2>/dev/null || echo 0)}
 COMMIT=$(git rev-parse HEAD 2>/dev/null || true)   # scripts/publish.sh reads it back
@@ -86,6 +96,9 @@ PLIST
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
 codesign --force --sign "$SIGN" --identifier "$ID" "$APP"
 codesign --verify --strict "$APP"
+if [ "${PLATELET_RELEASE:-0}" = 1 ]; then
+  codesign --verify --strict -R="identifier \"app.platelet.Platelet\" and certificate leaf = H\"$SIGNER\"" "$APP"
+fi
 echo "built $APP ($(du -sh "$APP" | cut -f1), signed ${SIGN/#-/ad hoc})"
 
 [ "$INSTALL" = 1 ] || exit 0

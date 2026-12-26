@@ -19,7 +19,7 @@ cask "platelet" do
   app "Platelet.app"
   binary "#{appdir}/Platelet.app/Contents/MacOS/platelet"
 
-  # The app is signed ad hoc: without this macOS refuses its first start.
+  # The release certificate is self-signed and the app isn't notarized.
   postflight_steps do
     run "/usr/bin/xattr",
         args:           ["-dr", "com.apple.quarantine", "{{appdir}}/Platelet.app"],
