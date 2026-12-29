@@ -3,7 +3,7 @@
 namespace app
 
 /// All of them, as scripts/look.sh reads them.
-priv const SCENES: [str; 70] = ["note", "formatted", "fold", "source", "link", "comment", "comment-to", "comment-long", "comment-image", "comment-images", "comment-sent", "comment-taken", "comment-light", "leave", "leave-held", "leave-light", "errand-failed", "iris", "replace", "agent", "agent-light", "authors", "authors-light", "arriving", "landed", "landed-light", "landed-table", "table", "table-off", "table-light", "code", "code-cursor", "code-light",
+priv const SCENES: [str; 73] = ["note", "fold-hover", "fold-arrow", "fold-click", "formatted", "fold", "source", "link", "comment", "comment-to", "comment-long", "comment-image", "comment-images", "comment-sent", "comment-taken", "comment-light", "leave", "leave-held", "leave-light", "errand-failed", "iris", "replace", "agent", "agent-light", "authors", "authors-light", "arriving", "landed", "landed-light", "landed-table", "table", "table-off", "table-light", "code", "code-cursor", "code-light",
     "diagram", "diagram-source", "diagram-light", "colours", "colours-light", "colours-iris", "colours-iris-light", "image", "image-cursor",
     "task", "insert", "visual", "switcher", "switcher-unread", "switcher-unread-light", "palette", "palette-search", "palette-light", "rename", "record", "record-refused", "delete", "light", "dark",
     "no-counts", "plain", "plain-find", "select-all", "settings", "settings-shortcuts", "settings-agents", "settings-agents-gone", "settings-models", "settings-models-light", "settings-appearance", "settings-light", "large-text"]
@@ -16,6 +16,22 @@ pub fn App.scene(mut a: App, name: str) needs { Ground } {
             a.send(.Paste { text: "https://example.org" })
             a.type_keys("ggV2j")
             let _ = a.tool(.Rich)
+        }
+        "fold-hover" | "fold-arrow" | "fold-click" => {
+            // Point at a heading away from the caret, as when reading.
+            let s = a.editor.sheet
+            if s.live.destination(0, .Next) is .Some(line) && !s.page.rows.is_empty() {
+                let byte = vim.text.line_range(a.editor.vim.engine.text(), line).from
+                let row = s.page.rows[s.page.row_of(byte)]
+                let x = if name == "fold-hover" { look.PAGE * 2.0 } else { look.PAGE / 2.0 }
+                let y = look.PAGE_TOP + row.y + row.h / 2.0 - look.snap(s.scroll)
+                let at = ui.InputEvent { kind: .Move, x, y: y + look.HEADER, rect: ui.Rect.new(0.0, 0.0, a.window.w, a.window.h), mods: ui.Mods {}, time_ns: 0 }
+                a.input(at)
+                if name == "fold-click" {
+                    a.input(.{ kind: .Down { button: .Left, clicks: 1 }, ..at })
+                    a.input(.{ kind: .Up { button: .Left }, ..at })
+                }
+            }
         }
         "fold" => { let _ = a.tool(.Next); let _ = a.tool(.Fold) }
         "source" => { let _ = a.tool(.Source) }

@@ -81,7 +81,7 @@ Press Return to continue a list, quote or checklist. An empty item ends it. Tab 
 
 Type `[[` to find another note and Tab to link it. Paste a URL over selected words to make a link, or copy a selection as formatted text with `⌥⌘C`.
 
-Jump between headings with `⌥⌘[` and `⌥⌘]`, fold a section with `⌥⌘F`, and switch to the full Markdown source with `⇧⌘M`.
+Jump between headings with `⌥⌘[` and `⌥⌘]`. Hover a heading and click its arrow to fold it, or use `⌥⌘F`. In Normal mode, `za` toggles one section, `zM` closes all and `zR` opens all. See the full Markdown source with `⇧⌘M`.
 
 ## With an agent
 

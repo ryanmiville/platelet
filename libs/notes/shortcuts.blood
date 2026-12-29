@@ -5,7 +5,7 @@ namespace notes
 /// Operations on the current editor shared by the command line and palette.
 @derive(Copy, Eq, Show, std.Json)
 @std.Json(rename_all: "kebab-case")
-pub enum Tool { Retry, SaveCopy, Indent, Outdent, Up, Down, Previous, Next, Fold, Source, Link, Rich }
+pub enum Tool { Retry, SaveCopy, Indent, Outdent, Up, Down, Previous, Next, Fold, CloseFold, OpenFold, ToggleTree, CloseTree, OpenTree, FoldAll, UnfoldAll, FoldMore, FoldLess, Source, Link, Rich }
 
 pub fn Tool.parse(name: str) -> Option<Tool> {
     for b in BINDABLE { if b.id == name { return b.tool } }
@@ -29,7 +29,7 @@ pub struct Bindable {
 }
 
 /// All of them, in the palette's order.
-pub const BINDABLE: [Bindable; 50] = [
+pub const BINDABLE: [Bindable; 59] = [
     .{ id: "activate", section: "Notes", title: "Check Task or Open Link", usual: "cmd+enter" }
     .{ id: "new", section: "Notes", title: "New Note", usual: "cmd+n" }
     .{ id: "find", section: "Notes", title: "Find Note", usual: "cmd+p" }
@@ -51,6 +51,15 @@ pub const BINDABLE: [Bindable; 50] = [
     .{ id: "previous-heading", section: "Editor", title: "Previous Heading", usual: "cmd+alt+[", tool: .Some(.Previous) }
     .{ id: "next-heading", section: "Editor", title: "Next Heading", usual: "cmd+alt+]", tool: .Some(.Next) }
     .{ id: "fold", section: "Editor", title: "Fold or Unfold Section", usual: "cmd+alt+f", tool: .Some(.Fold) }
+    .{ id: "close-fold", section: "Editor", title: "Fold Section", usual: "", tool: .Some(.CloseFold) }
+    .{ id: "open-fold", section: "Editor", title: "Unfold Section", usual: "", tool: .Some(.OpenFold) }
+    .{ id: "toggle-tree", section: "Editor", title: "Toggle Section and Subsections", usual: "", tool: .Some(.ToggleTree) }
+    .{ id: "fold-tree", section: "Editor", title: "Fold Section and Subsections", usual: "", tool: .Some(.CloseTree) }
+    .{ id: "unfold-tree", section: "Editor", title: "Unfold Section and Subsections", usual: "", tool: .Some(.OpenTree) }
+    .{ id: "fold-all", section: "Editor", title: "Fold All Sections", usual: "", tool: .Some(.FoldAll) }
+    .{ id: "unfold-all", section: "Editor", title: "Unfold All Sections", usual: "", tool: .Some(.UnfoldAll) }
+    .{ id: "fold-more", section: "Editor", title: "Fold One More Level", usual: "", tool: .Some(.FoldMore) }
+    .{ id: "fold-less", section: "Editor", title: "Unfold One Level", usual: "", tool: .Some(.FoldLess) }
     .{ id: "source", section: "Editor", title: "Toggle Markdown Source", usual: "cmd+shift+m", tool: .Some(.Source) }
     .{ id: "note-link", section: "Editor", title: "Insert Note Link", usual: "", tool: .Some(.Link) }
     .{ id: "copy-rich", section: "Editor", title: "Copy Selection as Rich Text", usual: "cmd+alt+c", tool: .Some(.Rich) }

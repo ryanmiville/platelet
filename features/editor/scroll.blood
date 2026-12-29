@@ -32,6 +32,24 @@ struct Landing { by: f32, row: u64, rest: Rest }
 fn Editor.answer_view(mut e: Editor) needs { page.Type, vim.Clipboard } {
     while e.vim.engine.view_request() is .Some(ask) {
         e.lay()
+        if ask is .Fold(action) {
+            let tool: notes.Tool = match action {
+                .Toggle => .Fold
+                .Close => .CloseFold
+                .Open => .OpenFold
+                .ToggleTree => .ToggleTree
+                .CloseTree => .CloseTree
+                .OpenTree => .OpenTree
+                .CloseAll => .FoldAll
+                .OpenAll => .UnfoldAll
+                .More => .FoldMore
+                .Less => .FoldLess
+            }
+            e.fold_section(tool, e.vim.engine.line_col().0)
+            e.vim.answer(.None)
+            e.follow_cursor()
+            continue
+        }
         if e.sheet.page.rows.is_empty() {
             e.vim.answer(.None)
             continue
@@ -62,8 +80,10 @@ fn Editor.answer_view(mut e: Editor) needs { page.Type, vim.Clipboard } {
 
 /// Lays the note out and scrolls just far enough to show the cursor, unless it rests out of sight.
 fn Editor.follow_cursor(mut e: Editor) needs { page.Type } {
-    let moved = e.sheet.seen != e.vim.engine.cursor() || e.sheet.made.text != e.vim.engine.text()
+    let changed_view = !e.sheet.made.fresh
+    let moved = changed_view || e.sheet.seen != e.vim.engine.cursor() || e.sheet.made.text != e.vim.engine.text()
     e.lay()
+    if changed_view { e.sheet.scroll = e.sheet.clamped(e.sheet.scroll) }
     e.sheet.seen = e.vim.engine.cursor()
     if !e.sheet.page.rows.is_empty() && moved { e.sheet.reveal(e.sheet.text_row(e.sheet.page.row_of(e.vim.engine.cursor()))) }
     e.sheet.settle()
@@ -84,7 +104,7 @@ priv fn Sheet.landing(s: Sheet, ask: vim.ViewRequest, from: u64) -> Landing {
     let (y, h) = (s.page.rows[from].y, s.page.rows[from].h)
     let room = sc.bottom - sc.top
     match ask {
-        .Row | .Rows { .. } => Landing { by: 0.0, row: from, rest: .Shown }
+        .Fold { .. } | .Row | .Rows { .. } => Landing { by: 0.0, row: from, rest: .Shown }
         .Place { at, .. } => {
             let by = match at {
                 .Top => y - sc.top

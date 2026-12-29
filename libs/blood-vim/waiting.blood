@@ -115,6 +115,7 @@ priv fn Engine.scroll_request(v: Engine, s: vim.parse.Scroll, count: Option<u64>
         .Half(down) => .Scroll { by: .Half(count), down }
         .Page(down) => .Scroll { by: .Pages(vim.parse.count1(count)), down }
         .Line(down) => .Nudge { rows: vim.parse.count1(count), down }
+        .Fold(action) => .Fold(action)
         .Cursor { at, .. } => .Place { at, byte: v.count_line(count) }
     }
 }

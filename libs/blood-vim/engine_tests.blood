@@ -132,3 +132,22 @@ test "with no Vim" {
     assert after(true, "foo a foo", "<D-f>foo<CR><D-g>") == "foo a [foo|"
     assert after(true, "foo a foo", "<D-f>foo<CR><D-g>x") == "foo a x|"
 }
+
+test "fold commands ask the view without editing text or taking over z scrolling" {
+    provide { vim.Clipboard.None } {
+        let v = vim.Vim.new("Heading\nbody")
+        v.engine.set_has_view(true)
+        for (keys, action) in [
+            ("za", vim.Fold.Toggle), ("zc", .Close), ("zo", .Open),
+            ("zA", .ToggleTree), ("zC", .CloseTree), ("zO", .OpenTree),
+            ("zM", .CloseAll), ("zR", .OpenAll), ("zm", .More), ("zr", .Less)
+        ] {
+            v.feed_all(vim.parse_keys(keys))
+            assert v.engine.view_request() == .Some(.Fold(action))
+            v.answer(.None)
+            assert v.engine.text() == "Heading\nbody" && v.engine.pending().is_empty()
+        }
+        v.feed_all(vim.parse_keys("zz"))
+        assert v.engine.view_request() is .Some(.Place { at: .Middle, .. })
+    }
+}

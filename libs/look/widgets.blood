@@ -171,3 +171,18 @@ pub fn caps<Msg>(mut v: ui.View<Msg>, labels: [str], x: f32, mid: f32, p: Palett
         x += w + 3.0
     }
 }
+
+@derive(Copy)
+pub enum FoldMark { Expanded, Collapsed }
+
+/// The whole margin is the target, even though the disclosure mark is small.
+pub fn disclosure<Msg>(mut v: ui.View<Msg>, mid: f32, mark: FoldMark, hot: bool, p: Palette) needs { page.Type } {
+    let symbol = if mark is .Collapsed { "▸" } else { "▾" }
+    let ink = if hot { p.text } else if mark is .Collapsed { p.accent } else { p.secondary }
+    if hot {
+        let at = ui.Rect.new((PAGE - ICON) / 2.0, mid - ICON / 2.0, ICON, ICON)
+        let _ = v.paint_rect(.{ at, fill: p.control, radius: CONTROL_RADIUS })
+    }
+    let x = (PAGE - page.Type.width(symbol, SEARCH)) / 2.0
+    let _ = words(mut v, x, mid, symbol, SEARCH, ink)
+}

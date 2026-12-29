@@ -23,9 +23,12 @@ pub fn view(w: Win, a: App, now_ms: u64, mut v: ui.View<Msg>) needs { page.Type,
         return
     }
     let caret: look.Caret = if a.window.focused { a.blink.caret() } else { .Away }
+    let hover: editor.Disclosure = if !a.covered() && a.pointer is .Some((x, y)) {
+        a.editor.disclosure(x, y - look.HEADER)
+    } else { .Away }
     v.col("base", ui.Box { w: .Fill, h: .Fill }) { mut v =>
         a.header(p, v.hover_within(root()), mut v)
-        v.stack("page", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { clip_children: true }) }) { mut v => a.editor.paint(p, if a.covered() { .Away } else { caret }, a.half, a.drafted(), 1.0 / std.f32.max(a.window.scale, 1.0), mut v) }
+        v.stack("page", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { clip_children: true }) }) { mut v => a.editor.paint(p, if a.covered() { .Away } else { caret }, a.half, a.drafted(), hover, 1.0 / std.f32.max(a.window.scale, 1.0), mut v) }
         v.col("status", ui.Box { w: .Fill, h: .Fixed { pt: look.STATUS } }) { mut v =>
             let warning = if a.unsaved() { a.saving.notice() } else { a.feedback.clone() }
             let hint = if warning.is_some() { warning.clone() } else { a.completion.hint() }
@@ -63,6 +66,7 @@ pub fn App.is_typing(a: App) -> bool {
 /// An I-beam over text to press, else the arrow (buttons too, as on a Mac).
 pub fn App.pointer_shape(a: App) -> ui.PointerCursor needs { page.Type } {
     let .Some((x, y)) = a.pointer else { return .Default }
+    if !a.covered() && a.grip(x, y).is_none() && a.editor.disclosure(x, y - look.HEADER) is .Arrow { .. } { return .Pointer }
     let text = if a.confirm is .Asking { .. } || a.palette.is_recording() { false } else if a.comment_bar() is .Some(bar) { comment.is_on_field(a.comment, a.to(), x, y, bar) } else if a.covered() { look.on_field(x, y, look.popover_w(a.window.w), a.window.w) } else {
         y > look.HEADER && y < a.window.h - look.STATUS && a.editor.is_text_at(x, y - look.HEADER)
     }

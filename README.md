@@ -143,6 +143,22 @@ npx skills add ryanmiville/platelet --skill platelet --global
 | `⌘,` | Settings |
 | `⌘W` | Hide the window |
 
+Hover a heading to reveal its arrow in the left margin. Click the arrow to fold the section.
+Click the right-pointing arrow to reopen it. Clicking the heading text still places the cursor.
+
+With Vim enabled, these Normal mode keys work anywhere in a section.
+
+| Keys | Action |
+| --- | --- |
+| `za` | Toggle the section, preserving folds inside it |
+| `zc` / `zo` | Close / open one fold |
+| `zA` | Toggle the section and all its subsections |
+| `zC` / `zO` | Close / open the section and all its subsections |
+| `zm` / `zr` | Fold / unfold one level across the note |
+| `zM` / `zR` | Close / open every section |
+
+Platelet derives folds from Markdown headings. Vim’s manual range operator `zf` doesn’t apply.
+
 Every action in the command palette can have a shortcut, or another one than it has: press `⇥` on it in
 `⌘K`, or open Settings, Shortcuts. From a script, `platelet set shortcut copy cmd+shift+c` (`default`
 and `none` work too), and `platelet config` lists them all. A shortcut needs `⌘` or `⌃`.

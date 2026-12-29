@@ -189,11 +189,24 @@ pub fn actions(now: Showing) -> Vec<Item> {
             .SaveCopy | .Rich => .Copy
             .Link => .Link
             .Source => .Eye
-            .Previous | .Next | .Fold => .Type
+            .Previous | .Next | .Fold | .CloseFold | .OpenFold | .ToggleTree | .CloseTree | .OpenTree | .FoldAll | .UnfoldAll | .FoldMore | .FoldLess => .Type
             _ => .Pencil
         }
         let title = if tool is .Source { if now.source { "Show Live Preview" } else { "Show Markdown Source" } } else { b.title.clone() }
-        out.push(.{ action: .Editor { tool }, section: b.section.clone(), title, icon, words: b.id.clone() })
+        let keys: Keys = match tool {
+            .Fold => now.vim_key("za")
+            .CloseFold => now.vim_key("zc")
+            .OpenFold => now.vim_key("zo")
+            .ToggleTree => now.vim_key("zA")
+            .CloseTree => now.vim_key("zC")
+            .OpenTree => now.vim_key("zO")
+            .FoldAll => now.vim_key("zM")
+            .UnfoldAll => now.vim_key("zR")
+            .FoldMore => now.vim_key("zm")
+            .FoldLess => now.vim_key("zr")
+            _ => .None
+        }
+        out.push(.{ action: .Editor { tool }, section: b.section.clone(), title, icon, keys, words: b.id.clone() })
     }
     section = "Notes Folder"
     out.push(.{ action: .ShowFolder, section: section.clone(), title: "Show Notes Folder", icon: .Folder, words: "finder files reveal markdown open" })

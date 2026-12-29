@@ -59,6 +59,7 @@ pub enum Motion {
 /// Commands that move the view, the cursor following.
 @derive(Copy, Eq, Show)
 pub enum Scroll {
+    Fold { action: vim.Fold }
     /// `<C-d>` and `<C-u>`
     Half { down: bool }
     /// `<C-f>` and `<C-b>`
@@ -366,6 +367,16 @@ priv fn scroll(first: vim.Key, keys: [vim.Key], mut i: u64) -> Option<Scroll> fa
         .Ctrl('e') => .Some(.Line(true))
         .Ctrl('y') => .Some(.Line(false))
         .Char('z') => match next(keys, mut i)? {
+            .Char('a') => .Some(.Fold(.Toggle))
+            .Char('c') => .Some(.Fold(.Close))
+            .Char('o') => .Some(.Fold(.Open))
+            .Char('A') => .Some(.Fold(.ToggleTree))
+            .Char('C') => .Some(.Fold(.CloseTree))
+            .Char('O') => .Some(.Fold(.OpenTree))
+            .Char('M') => .Some(.Fold(.CloseAll))
+            .Char('R') => .Some(.Fold(.OpenAll))
+            .Char('m') => .Some(.Fold(.More))
+            .Char('r') => .Some(.Fold(.Less))
             .Char('t') => .Some(.Cursor { at: .Top, indent: false })
             .Char('z') => .Some(.Cursor { at: .Middle, indent: false })
             .Char('b') => .Some(.Cursor { at: .Bottom, indent: false })

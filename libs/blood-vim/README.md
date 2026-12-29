@@ -90,6 +90,7 @@ A mode's own table wins over `[keys]`, in whatever order they're written.
 | Modes | Normal, Insert, Replace (`R`), Visual (`v`), Visual Line (`V`) |
 | Motions | `h j k l` `w b e ge W B E gE` `0 ^ $ g_ _ + - <CR>` `gg G` `f F t T ; ,` `%` `{ }` `( )` `gj gk g0 g$` (rows of a wrapped line) `<Left> <Right> <Up> <Down> <Home> <End>` |
 | Search | `/ ?` `n N` `* #` `g* g#`, wrapping, as motions too (`d/foo<CR>`): plain text, no patterns. `*` in Visual searches for the selection. `ignorecase` and `smartcase` in `Options` |
+| Folding | `za zc zo`, `zA zC zO`, `zm zr`, `zM zR` request folds from the host view |
 | Scrolling | `<C-d> <C-u>` `<C-f> <C-b> <PageDown> <PageUp>` `<C-e> <C-y>`, `zt zz zb` and `z<CR> z. z-`, `H M L`, with counts |
 | Marks | `ma`-`mz`, `'a` and `` `a ``, `''` (before the last jump), `'.` `'^` `'<` `'>`; they move with the text |
 | Operators | `d c y` `> <` `g~ gu gU ~`, doubled for whole lines (`dd`, `cc`, `>>` ...) |

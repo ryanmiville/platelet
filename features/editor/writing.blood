@@ -96,17 +96,13 @@ fn Editor.operate(mut e: Editor, tool: notes.Tool) needs { vim.Clipboard } {
             e.sheet.display = if e.sheet.display is .Source { .Preview } else { .Source }
             e.sheet.made.fresh = false
         }
-        .Next | .Previous | .Fold => {
+        .Fold | .CloseFold | .OpenFold | .ToggleTree | .CloseTree | .OpenTree | .FoldAll | .UnfoldAll | .FoldMore | .FoldLess => e.fold_section(tool, e.vim.engine.line_col().0)
+        .Next | .Previous => {
             let v = e.vim.engine
             let line = v.line_col().0
             let live = notes.live.of(v.text(), .None)
             if live.destination(line, tool) is .Some(n) {
                 let at = vim.text.line_range(v.text(), n).from
-                if tool is .Fold {
-                    e.sheet.display = .Preview
-                    e.sheet.made.fresh = false
-                    if e.sheet.folds.contains(n) { e.sheet.folds = e.sheet.folds.filter { h => h != n } } else { e.sheet.folds.push(n) }
-                }
                 e.vim.set_cursor(at)
             }
         }
@@ -120,4 +116,19 @@ fn Editor.operate(mut e: Editor, tool: notes.Tool) needs { vim.Clipboard } {
         }
         .Rich | .Retry | .SaveCopy => {}
     }
+}
+
+/// The gutter, palette, CLI and Vim all operate on the same Markdown outline.
+fn Editor.fold_section(mut e: Editor, tool: notes.Tool, line: u64) {
+    let v = e.vim.engine
+    if e.sheet.display is .Source || e.sheet.made.text != v.text() {
+        e.sheet.sections = notes.live.of(v.text(), .None).sections()
+    }
+    let next = notes.live.change_folds(e.sheet.sections.view_of(), e.sheet.folds.view_of(), line, tool)
+    let here = v.line_col().0
+    let visible = notes.live.visible_line(e.sheet.sections.view_of(), next.view_of(), here)
+    if visible != here { e.vim.set_cursor(vim.text.line_range(v.text(), visible).from) }
+    e.sheet.folds = next
+    e.sheet.display = .Preview
+    e.sheet.made.fresh = false
 }

@@ -129,10 +129,45 @@ test "outline hides whole sections and opens on entry without mistaking fenced h
     assert l.destination(0, .Next) == .Some(4)
     assert l.destination(4, .Previous) == .Some(0)
     assert link_at(text, text.len() - 9) == .Some("platelet:Résumé")
+    let sections = l.sections()
     let folds: Vec<u64> = [0]
-    l.fold(text, mut folds, 0)
+    l.fold(text, sections.view_of(), mut folds, 0)
     assert l.lines[5] is .Replaced && l.lines[6] is .Heading(1)
     l = of(text, .None)
-    l.fold(text, mut folds, 3)
+    l.fold(text, sections.view_of(), mut folds, 3)
     assert folds.is_empty()
+}
+
+test "a folded parent remembers hidden sections, tables and the next sibling" {
+    let text = "# One\n### Child\n| A |\n| - |\n| b |\n## Other\ntext\n# Two\nbody"
+    let l = of(text, .None)
+    let sections = l.sections()
+    let outline = sections.view_of()
+    assert sections.len() == 4 && sections[1].depth == 1
+    assert l.blocks.len() == 1
+    let child = change_folds(outline, [], 2, .CloseFold)
+    let both = change_folds(outline, child.view_of(), 0, .Fold)
+    assert visible_line(outline, both.view_of(), 3) == 0
+    l.fold(text, outline, mut both, 0)
+    assert l.blocks.is_empty() && l.lines[7] is .Heading(1)
+    assert change_folds(outline, both.view_of(), 0, .OpenFold) == child
+    assert change_folds(outline, both.view_of(), 0, .OpenTree).is_empty()
+    assert change_folds(outline, [], 0, .CloseTree) == [0, 1, 5]
+    assert change_folds(outline, [], 0, .FoldMore) == [1, 5]
+    assert change_folds(outline, [0, 1, 5, 7], 0, .FoldLess) == [1, 5]
+}
+
+test "folding an arbitrary outline keeps its cursor visible and opening all restores every row" {
+    verify.property(seed: 106, trials: 500) { mut t =>
+        let text = ""
+        for _ in 0..t.pick(40) { text.push(["# A\n", "## B\n", "#### 国\n", "~~~\n", "t\n", "\n"][t.pick(6)]) }
+        let l = of(text, .None)
+        let sections = l.sections()
+        let cursor = t.pick(l.lines.len())
+        let all = change_folds(sections.view_of(), [], cursor, .FoldAll)
+        let at = visible_line(sections.view_of(), all.view_of(), cursor)
+        l.fold(text, sections.view_of(), mut all, at)
+        let none = change_folds(sections.view_of(), all.view_of(), at, .UnfoldAll)
+        at <= cursor && !(l.lines[at] is .Replaced) && none.is_empty() && all.len() == sections.len()
+    }
 }

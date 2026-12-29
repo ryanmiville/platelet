@@ -7,6 +7,7 @@ pub enum Display { Preview, Source }
 
 pub struct Sheet {
     pub display: Display = .Preview
+    sections: Vec<notes.live.Section> = []
     pub folds: Vec<u64> = []
     /// The page as it is drawn.
     pub page: page.Page = page.Page {}
@@ -80,8 +81,11 @@ fn Editor.lay_after(mut e: Editor, shifts: [Shift]) needs { page.Type } {
     e.sheet.live = if e.sheet.display is .Source {
         notes.live.source(v.text())
     } else { notes.live.of(v.text(), if e.sheet.still { .None } else { .Some(line) }) }
-    if !e.sheet.folds.is_empty() && e.sheet.display is .Preview {
-        e.sheet.live.fold(v.text(), mut e.sheet.folds, line)
+    if e.sheet.display is .Preview {
+        if !m.fresh || m.text != v.text() { e.sheet.sections = e.sheet.live.sections() }
+        if !e.sheet.folds.is_empty() {
+            e.sheet.live.fold(v.text(), e.sheet.sections.view_of(), mut e.sheet.folds, line)
+        }
     }
     e.sheet.make_blocks(v.text(), w)
     e.sheet.inks = code.inks(v.text(), e.sheet.live.code)
@@ -128,4 +132,22 @@ fn Sheet.text_row(s: Sheet, i: u64) -> u64 {
     while at > 0 && s.page.rows[at].holds is .Block(_) { at -= 1 }
     while at + 1 < s.page.rows.len() && s.page.rows[at].holds is .Block(_) { at += 1 }
     at
+}
+
+/// Hover anywhere on a heading to reveal its arrow. Only the leading margin
+/// on the first row is clickable, leaving the text free for selection.
+pub enum Disclosure { Away, Heading { line: u64 }, Arrow { line: u64 } }
+
+pub fn Editor.disclosure(e: Editor, x: f32, y: f32) -> Disclosure {
+    let s = e.sheet
+    if !e.is_open() || s.display is .Source || s.still || s.page.rows.is_empty() || e.drag.is_some() { return .Away }
+    if x < 0.0 || x >= s.w || y < 0.0 || y >= s.h { return .Away }
+    let page_y = y - look.PAGE_TOP + look.snap(s.scroll)
+    let i = s.page.row_at(page_y)
+    let row = s.page.rows[i]
+    if page_y < row.y || page_y >= row.y + row.h || !(s.live.lines[row.line] is .Heading { .. }) { return .Away }
+    let line = row.line
+    let ix = s.sections.view_of().partition_point({ h => h.head < line })
+    if ix == s.sections.len() || s.sections[ix].head != line { return .Away }
+    if x < look.PAGE && (i == 0 || s.page.rows[i - 1].line != line) { .Arrow { line } } else { .Heading { line } }
 }

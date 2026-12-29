@@ -13,30 +13,99 @@ pub fn Live.destination(l: Live, here: u64, tool: notes.Tool) -> Option<u64> {
     for n in 0..l.lines.len() {
         if !(l.lines[n] is .Heading { .. }) { continue }
         if n > here && tool is .Next { return .Some(n) }
-        if n < here || n == here && tool is .Fold { previous = .Some(n) }
+        if n < here { previous = .Some(n) }
     }
     if tool is .Next { .None } else { previous }
 }
 
-/// Hiding a section never removes its source. Moving there by a search or a
-/// line number opens it. A sibling or shallower heading ends the fold.
-pub fn Live.fold(mut l: Live, text: str, mut folds: Vec<u64>, cursor: u64) {
-    let all = rows(text)
-    let kept: Vec<u64> = []
-    for n in folds {
-        if n >= l.lines.len() { continue }
+/// The heading and the first line outside it. Depth counts actual ancestors,
+/// so jumping from # to ### still creates just one nested level.
+@derive(Copy, Eq, Show)
+pub struct Section { pub head: u64, pub end: u64, pub depth: u64 }
+
+pub fn Live.sections(l: Live) -> Vec<Section> {
+    let out: Vec<Section> = []
+    let stack: Vec<(u64, u64)> = []
+    for n in 0..l.lines.len() {
         let .Heading(level) = l.lines[n] else { continue }
-        let end = n + 1
-        while end < l.lines.len() {
-            if l.lines[end] is .Heading(k) && k <= level { break }
-            end += 1
+        while !stack.is_empty() && stack[stack.len() - 1].0 >= level {
+            let ix = stack[stack.len() - 1].1
+            out[ix].end = n
+            stack.truncate(stack.len() - 1)
         }
-        if end == n + 1 || n < cursor && cursor < end { continue }
-        kept.push(n)
-        for i in n + 1..end { l.lines[i] = .Replaced }
-        let from = all[n + 1].at.from
-        let to = all[end - 1].at.to
-        l.blocks = l.blocks.filter { b => b.at().from < from || b.at().from > to }
+        out.push(.{ head: n, end: l.lines.len(), depth: stack.len() })
+        stack.push((level, out.len() - 1))
+    }
+    out.filter { s => s.end > s.head + 1 }
+}
+
+/// Closed headings stay sorted, including the ones hidden by their parents.
+pub fn closed(folds: [u64], line: u64) -> bool {
+    let at = folds.partition_point({ h => h < line })
+    at < folds.len() && folds[at] == line
+}
+
+pub fn change_folds(sections: [Section], folds: [u64], line: u64, tool: notes.Tool) -> Vec<u64> {
+    let target: Option<Section> = .None
+    let depth: Option<u64> = .None
+    for s in sections {
+        if s.head <= line && line < s.end && (!(tool is .CloseFold) || !closed(folds, s.head)) { target = .Some(s) }
+        if tool is .FoldMore && !closed(folds, s.head) { depth = .Some(std.num.max(depth ?? s.depth, s.depth)) }
+        if tool is .FoldLess && closed(folds, s.head) { depth = .Some(std.num.min(depth ?? s.depth, s.depth)) }
+    }
+    let next: Vec<u64> = []
+    for s in sections {
+        let keep = closed(folds, s.head)
+        match tool {
+            .FoldAll => keep = true
+            .UnfoldAll => keep = false
+            .FoldMore | .FoldLess => if depth == .Some(s.depth) { keep = tool is .FoldMore }
+            _ => if target is .Some(t) {
+                let tree = tool is .ToggleTree | .CloseTree | .OpenTree
+                if s.head == t.head || tree && t.head < s.head && s.head < t.end {
+                    keep = match tool {
+                        .Fold | .ToggleTree => !closed(folds, t.head)
+                        .CloseFold | .CloseTree => true
+                        _ => false
+                    }
+                }
+            }
+        }
+        if keep { next.push(s.head) }
+    }
+    next
+}
+
+/// Closing a section only moves a cursor that would otherwise disappear.
+pub fn visible_line(sections: [Section], folds: [u64], cursor: u64) -> u64 {
+    for s in sections {
+        if s.head >= cursor { break }
+        if cursor < s.end && closed(folds, s.head) { return s.head }
+    }
+    cursor
+}
+
+/// Moving into a fold by search or line number opens only its ancestors.
+/// Walk the original outline so hiding a parent leaves nested choices intact.
+pub fn Live.fold(mut l: Live, text: str, sections: [Section], mut folds: Vec<u64>, cursor: u64) {
+    let kept: Vec<u64> = []
+    let all = if l.blocks.is_empty() { [] } else { rows(text) }
+    let hidden: Vec<notes.Span> = []
+    let hidden_to: u64 = 0
+    for s in sections {
+        if !closed(folds.view_of(), s.head) || s.head < cursor && cursor < s.end { continue }
+        kept.push(s.head)
+        if s.head < hidden_to { continue }
+        for n in s.head + 1..s.end { l.lines[n] = .Replaced }
+        if !all.is_empty() { hidden.push(.{ from: all[s.head + 1].at.from, to: all[s.end - 1].at.to }) }
+        hidden_to = s.end
+    }
+    if !hidden.is_empty() {
+        l.blocks = l.blocks.filter { b =>
+            let at = b.at().from
+            let i = hidden.view_of().partition_point({ span => span.to < at })
+            i == hidden.len() || at < hidden[i].from
+        }
     }
     folds = kept
 }

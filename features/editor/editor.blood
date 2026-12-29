@@ -318,6 +318,14 @@ priv fn Editor.edit(mut e: Editor, move ev: Event) -> Vec<Effect> needs { page.T
             .None => {}
         }
         .Press { x, y, clicks, extend } => {
+            if e.disclosure(x, y) is .Arrow(line) {
+                e.fold_section(.Fold, line)
+                e.lay()
+                // The clicked heading stays under the pointer, even with the cursor offscreen.
+                e.sheet.seen = e.vim.engine.cursor()
+                e.sheet.slack = std.f32.max(e.sheet.slack, e.sheet.scroll)
+                return fx
+            }
             let typing = e.vim.engine.mode().is_typing()
             // With Vim off, a box is there to be clicked.
             if !e.has_vim() && !extend && e.sheet.box_at(e.vim.engine.text(), x, y) is .Some(t) { return e.check(t.offset, !t.done) }

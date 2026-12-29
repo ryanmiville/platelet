@@ -147,6 +147,8 @@ platelet keymap                    # the user's own Vim mappings
 
 `platelet editor <action>` drives the same commands as the palette. Use `indent`, `outdent`, `move-up`, `move-down`, `previous-heading`, `next-heading`, `fold`, `source`, `note-link` or `copy-rich` only when asked to operate the window. Typing `[[` and a title followed by `<Tab>` accepts the matching note.
 
+For Markdown headings, `platelet editor fold` toggles the current section (`za`). Use `close-fold` / `open-fold` for one fold, `fold-tree` / `unfold-tree` / `toggle-tree` to include subsections, `fold-more` / `fold-less` for one level, or `fold-all` / `unfold-all` for the whole note. These actions affect the window only.
+
 Check `save_notice` in `platelet --json status` after a save error. Read the live draft before repeating any edit. `platelet editor retry-save` retries without retyping. `platelet editor save-copy` creates and opens a separate recovered note, leaving the original alone.
 
 ## Rules

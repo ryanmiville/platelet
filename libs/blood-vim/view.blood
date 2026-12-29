@@ -17,9 +17,14 @@ pub enum ScrollBy {
     Pages { n: u64 }
 }
 
+/// The view owns its fold ranges. These commands leave the buffer untouched.
+@derive(Copy, Eq, Show)
+pub enum Fold { Toggle, Close, Open, ToggleTree, CloseTree, OpenTree, CloseAll, OpenAll, More, Less }
+
 /// What the view should do or find before the waiting command runs.
 @derive(Copy, Eq, Show)
 pub enum ViewRequest {
+    Fold { action: Fold }
     /// Scroll, and answer with the row as far from the cursor's as the scroll goes.
     Scroll { by: ScrollBy, down: bool }
     /// `<C-e>`, `<C-y>`: scroll by rows, and answer with the cursor's row, or the nearest one

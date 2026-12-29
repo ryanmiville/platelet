@@ -75,7 +75,7 @@ fn Brush.write<Msg>(b: Brush, mut v: ui.View<Msg>, text: str, x: f32, y: f32, w:
 /// The note, in the box open now, which is `sheet.w` by `sheet.h` and clips. The cursor shows while
 /// the note has the keyboard, and at it, `half`, what an input method is putting together. `px` is
 /// how many points a pixel of the display is. `draft` is what a comment is being written on.
-pub fn Editor.paint<Msg>(e: Editor, p: look.Palette, caret: look.Caret, half: str, draft: Option<vim.text.Range>, px: f32, mut v: ui.View<Msg>) needs { page.Type } {
+pub fn Editor.paint<Msg>(e: Editor, p: look.Palette, caret: look.Caret, half: str, draft: Option<vim.text.Range>, hover: Disclosure, px: f32, mut v: ui.View<Msg>) needs { page.Type } {
     let s = e.sheet
     if !e.is_open() {
         v.col("none", ui.Box { w: .Fill, h: .Fill, justify: .Center }) { mut v =>
@@ -110,9 +110,6 @@ pub fn Editor.paint<Msg>(e: Editor, p: look.Palette, caret: look.Caret, half: st
         match row.holds {
             .Text { runs } => {
                 let b = b.at(e.coming(row).light())
-                if s.display is .Preview && s.folds.contains(row.line) && (i == 0 || s.page.rows[i - 1].line != row.line) {
-                    b.write(mut v, "›", -look.PAGE * 0.65, row.baseline(), look.PAGE, look.BAR_TEXT, p.accent)
-                }
                 for r in runs { b.run(mut v, text, r, row.baseline()) }
             }
             .Block { ix } => s.shapes(b, ix, row.y, text, e.coming(row), mut v)
@@ -125,6 +122,21 @@ pub fn Editor.paint<Msg>(e: Editor, p: look.Palette, caret: look.Caret, half: st
         if !half.is_empty() { look.composing(mut v, half, ui.Rect.new(b.x + at.x, b.y + at.y, at.w, at.h), .{ face: .Text, size: s.size }, p) } else if caret is .Lit { b.fill(mut v, at, p.text, 0.0) }
     }
     e.rails(b, mut v)
+    if s.display is .Preview && (!s.folds.is_empty() || !(hover is .Away)) {
+        for i in first..last {
+            let row = s.page.rows[i]
+            if i > 0 && s.page.rows[i - 1].line == row.line { continue }
+            let closed = notes.live.closed(s.folds.view_of(), row.line)
+            let over = match hover {
+                .Heading(line) | .Arrow(line) => line == row.line
+                .Away => false
+            }
+            if closed || over {
+                let mark: look.FoldMark = if closed { .Collapsed } else { .Expanded }
+                look.disclosure(mut v, b.y + row.y + row.h / 2.0, mark, over && hover is .Arrow { .. }, p)
+            }
+        }
+    }
     e.guest_caret(b, mut v)
     // Boxes over all that, for what isn't shapes and text, and the fades over those.
     for i in first..last {
