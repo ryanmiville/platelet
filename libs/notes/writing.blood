@@ -1,0 +1,139 @@
+/// Markdown editing decisions in source bytes. No cursor or keyboard state lives here.
+namespace notes.edit
+
+/// The part after the leading whitespace (the text engine supplies that).
+@derive(Eq, Show)
+pub struct Prefix { pub next: str, pub empty: bool, pub end: u64 }
+
+/// Keep quotes, increment ordered markers, and start a fresh task even after a checked one.
+pub fn prefix(line: str) -> Option<Prefix> from {} {
+    let body = line.trim_start_view()
+    let i: u64 = 0
+    while i < body.len() && body.byte(i) == '>' {
+        i += 1
+        if i < body.len() && body.byte(i) == ' ' { i += 1 }
+    }
+    let next = body[..i].clone()
+    let marker = bullet_len(body[i..])
+    if marker == 0 && i == 0 { return .None }
+    if marker > 0 {
+        if std.text.is_ascii_digit(body.byte(i)) {
+            let end = i + marker - 2
+            let num = std.num.parse_u64(body[i..end]) ?? return .None
+            if num == std.u64.MAX { return .None }
+            next.push("${num + 1}${body[end..end + 2]}")
+        } else { next.push(body[i..i + marker]) }
+        i += marker
+        while i < body.len() && body.byte(i) == ' ' { i += 1 }
+        if box_at(body, i).is_some() && (i + 3 == body.len() || std.text.is_ascii_space(body.byte(i + 3))) {
+            i += 3
+            next.push("[ ] ")
+        }
+    }
+    .Some(.{ next, empty: body[i..].trim_view().is_empty(), end: line.len() - body.len() + i })
+}
+
+/// The table around the caret, with its rule skipped. Tab at the last cell grows it.
+@derive(Eq, Show)
+pub enum Cell { At { range: notes.Span }, Append { at: u64, row: str } }
+
+pub fn table_cell(text: str, pos: u64, back: bool) -> Option<Cell> {
+    for b in notes.live.of(text, .None).blocks {
+        let .Table(at) = b else { continue }
+        if pos < at.from || pos > at.to { continue }
+        let rows = notes.live.cells(text, at)
+        if rows.is_empty() || rows[0].is_empty() { return .None }
+        let previous = rows[0][0]
+        for row in rows {
+            for cell in row {
+                // Include padding in the cell containing the caret. A selection
+                // stops just after its text and before any trailing padding.
+                let left = cell.from
+                let right = cell.to
+                while left > at.from && (text.byte(left - 1) == ' ' || text.byte(left - 1) == '\t') { left -= 1 }
+                while right < at.to && (text.byte(right) == ' ' || text.byte(right) == '\t') { right += 1 }
+                if pos < left && !back { return .Some(.At(cell)) }
+                if pos <= right && back { return .Some(.At(previous)) }
+                previous = cell
+            }
+        }
+        if back { return .Some(.At(previous)) }
+        return .Some(.Append { at: at.to, row: "\n|${"   |".repeat(rows[0].len())}" })
+    }
+    .None
+}
+
+/// One whole-line change, keeping both ends of a selection on their text.
+pub struct Lines { pub text: str, pub anchor: u64, pub cursor: u64 }
+
+priv fn start(text: str, at: u64) -> u64 {
+    let pos = at
+    while pos > 0 && text.byte(pos - 1) != '\n' { pos -= 1 }
+    pos
+}
+
+priv fn end(text: str, at: u64) -> u64 { std.text.find_byte_in(text, at, text.len(), '\n') }
+
+pub fn lines(text: str, anchor: u64, cursor: u64, action: notes.Tool) -> Lines
+    requires anchor <= text.len() && cursor <= text.len() && text.is_char_boundary(anchor) && text.is_char_boundary(cursor)
+    ensures { r => r.anchor <= r.text.len() && r.cursor <= r.text.len() && r.text.is_char_boundary(r.anchor) && r.text.is_char_boundary(r.cursor) }
+{
+    let from = start(text, std.num.min(anchor, cursor))
+    let last = std.num.max(anchor, cursor)
+    let to = end(text, if anchor != cursor && text.byte(last - 1) == '\n' { last - 1 } else { last })
+    if action is .Up && from > 0 {
+        let prev = start(text, from - 1)
+        return .{ text: "${text[..prev]}${text[from..to]}\n${text[prev..from - 1]}${text[to..]}", anchor: anchor - from + prev, cursor: cursor - from + prev }
+    }
+    if action is .Down && to < text.len() && to + 1 < text.len() {
+        let after = end(text, to + 1)
+        let moved = "${text[..from]}${text[to + 1..after]}\n${text[from..to]}${text[after..]}"
+        return .{ text: moved, anchor: std.num.min(text.len(), anchor + after - to), cursor: std.num.min(text.len(), cursor + after - to) }
+    }
+    let out = Lines { text: text.clone(), anchor, cursor }
+    if !(action is .Indent | .Outdent) { return out }
+    let next = text[..from].clone()
+    let at = from
+    loop {
+        let stop = end(text, at)
+        let take: u64 = 0
+        if action is .Indent { next.push("  ") } else {
+            if at < stop && text.byte(at) == '\t' { take = 1 } else { take = std.num.min(2, notes.run_of(text, at, ' ')) }
+        }
+        if anchor >= at && anchor <= stop { out.anchor = next.len() + std.num.max(anchor, at + take) - at - take }
+        if cursor >= at && cursor <= stop { out.cursor = next.len() + std.num.max(cursor, at + take) - at - take }
+        next.push(text[at + take..stop])
+        if stop == to { break }
+        next.push("\n")
+        at = stop + 1
+    }
+    if anchor > to { out.anchor = next.len() + 1 }
+    if cursor > to { out.cursor = next.len() + 1 }
+    next.push(text[to..])
+    out.text = next
+    out
+}
+
+/// A URL pasted on one selection. Ordinary clipboard text always replaces it.
+pub fn linked(label: str, url: str) -> Option<str> {
+    if label.is_empty() || label.contains("\n") || label.contains("]") { return .None }
+    let link = url.trim()
+    if !(link.starts_with("https://") || link.starts_with("http://") || link.starts_with("mailto:")) { return .None }
+    for c in link.chars() { if std.text.is_whitespace(c) { return .None } }
+    let safe = link.replace("(", "%28").replace(")", "%29")
+    .Some("[$label]($safe)")
+}
+
+/// An unfinished double bracket on this line. Escaped and completed links stay put.
+pub fn completing(text: str, pos: u64) -> Option<notes.Span> {
+    let at = pos
+    while at > 0 {
+        at -= 1
+        if text.byte(at) == ']' || text.byte(at) == '\n' { break }
+        if text.byte(at) == '[' {
+            if at == 0 || text.byte(at - 1) != '[' || at > 1 && text.byte(at - 2) == '\\' { break }
+            return .Some(.{ from: at + 1, to: pos })
+        }
+    }
+    .None
+}

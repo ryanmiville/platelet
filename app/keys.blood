@@ -45,7 +45,7 @@ priv fn App.text(mut a: App, text: str, ev: ui.InputEvent) needs { Ground } {
     if a.switcher.is_open() { a.send_switcher(.Typed { ev: ev.clone() }) } else if a.palette.is_open() { a.send_palette(.Typed { ev: ev.clone() }) } else if a.comment.is_open() { a.send_comment(.Typed { ev: ev.clone() }) } else {
         let keys: Vec<vim.Key> = []
         for c in text.chars() { keys.push(if c == '\n' || c == '\r' { .Enter } else if c == '\t' { .Tab } else { .Char { c } }) }
-        a.send(.Keys { keys, now: ev.time_ns })
+        a.keys(keys, ev.time_ns)
     }
 }
 
@@ -101,23 +101,23 @@ priv fn App.key(mut a: App, key: ui.KeyIn, repeat: bool, ev: ui.InputEvent) need
         return
     }
     let vim_on = a.editor.has_vim()
-    if key is .Enter && vim_on && bare(ev.mods) && a.editor.target().is_some() {
-        a.send(.Activate)
+    if key is .Escape && !vim_on && a.completion is .Picking { .. } {
+        a.completion = .Off
         return
     }
     if !a.editor.is_open() {
         if key is .Escape { a.summon(.Hide) }
         return
     }
-    if key is .Escape && a.editor.credits is .On && (!vim_on || a.editor.vim.engine.mode is .Normal) && a.editor.vim.engine.pending.is_empty() {
+    if key is .Escape && a.editor.credits is .On && (!vim_on || a.editor.vim.engine.mode() is .Normal) && a.editor.vim.engine.pending().is_empty() {
         a.show_authors(.Off)
         return
     }
-    if key is .Escape && !vim_on && a.editor.vim.engine.pending.is_empty() {
+    if key is .Escape && !vim_on && a.editor.vim.engine.pending().is_empty() {
         a.summon(.Hide)
         return
     }
-    if editor.vim_key(key, ev.mods) is .Some(k) { a.send(.Keys { keys: [k], now: ev.time_ns }) }
+    if editor.vim_key(key, ev.mods) is .Some(k) { a.keys([k], ev.time_ns) }
 }
 
 /// How far a key moves the pick in the switcher, the palette and the lists of Settings: ↑ and ↓, or Ctrl-P and Ctrl-N.
@@ -141,6 +141,7 @@ priv fn App.shortcut(mut a: App, key: ui.KeyIn, repeat: bool, m: ui.Mods) -> boo
     for b in notes.BINDABLE { if a.prefs.shortcut(b.id) == keys { id = b.id.clone(); break } }
     if id.is_empty() || !a.prefs.is_changed(id) && a.is_vims(id) { return false }
     // A field undoes its own typing, and over the note list the note isn't what one means.
+    if a.covered() && notes.Tool.parse(id).is_some() { return false }
     if a.covered() && id is "activate" | "undo" | "redo" { return false }
     if a.switcher.is_open() && id is "rename" | "find-in-note" | "comment" | "copy" | "add-image" { return false }
     if a.comment.is_open() && id is "find-in-note" { return false }
@@ -161,7 +162,7 @@ priv fn App.shortcut(mut a: App, key: ui.KeyIn, repeat: bool, m: ui.Mods) -> boo
 /// gives them to an action.
 priv fn App.is_vims(a: App, id: str) -> bool {
     if std.os.target() is .MacOs { return false }
-    let mode = a.editor.vim.engine.mode
+    let mode = a.editor.vim.engine.mode()
     match id {
         "undo" | "redo" | "find-in-note" => !(mode is .Plain)
         // Ctrl-W deletes a word in Vim's Insert mode.
@@ -177,7 +178,7 @@ priv fn App.chord(mut a: App, key: ui.KeyIn, m: ui.Mods) -> bool needs { Ground 
     let .Char { ch } = key else { return false }
     let mac = std.os.target() is .MacOs
     let note = !a.covered()
-    let mode = a.editor.vim.engine.mode
+    let mode = a.editor.vim.engine.mode()
     // Off a Mac ⌘ is Ctrl, whose chords are Vim's unless it is off. Typing, Vim has no use for some.
     let mine = note && (mac || mode is .Plain)
     let typing = note && (mac || mode.is_typing())
@@ -192,7 +193,7 @@ priv fn App.chord(mut a: App, key: ui.KeyIn, m: ui.Mods) -> bool needs { Ground 
             if !(mode is .Normal) { a.send(.Paste { text: "" }) }
         }
         'g' if mine => a.send(.Run { command: if m.shift { .FindPrevious } else { .FindNext } })
-        'q' if mac => a.life = .Leaving
+        'q' if mac => a.request_quit()
         _ => return false
     }
     true
@@ -213,5 +214,5 @@ priv fn bare(m: ui.Mods) -> bool { !m.cmd && !m.opt && !m.ctrl && !m.shift }
 priv fn App.copy_selection(a: App) needs { vim.Clipboard } {
     let v = a.editor.vim.engine
     let sel = v.selection()
-    if !sel.is_empty() { vim.Clipboard.write(v.text[sel.from..sel.to].clone()) }
+    if !sel.is_empty() { vim.Clipboard.write(v.text()[sel.from..sel.to].clone()) }
 }

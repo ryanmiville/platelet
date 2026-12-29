@@ -19,6 +19,7 @@ pub enum Clipped {
 }
 
 pub service Desk {
+    fn rich(plain: str, html: str) -> bool
     /// Brings the window forward, with the keyboard.
     fn raise()
     /// Hides the window and gives the app someone came from the keyboard back.
@@ -37,6 +38,7 @@ pub service Desk {
 
 /// Nothing to ask.
 pub layer Desk.Quiet: Desk {
+    fn rich(_plain: str, _html: str) -> bool { true }
     fn raise() {}
     fn leave() {}
     fn drag(_part: ui.WindowDrag) {}
@@ -48,7 +50,13 @@ pub layer Desk.Quiet: Desk {
 
 /// The real one: `host` is the window. What AppKit has, a Mac's own; elsewhere the desktop's
 /// helper programs, where they are installed.
-pub layer Desk.Window(host: u64): Desk needs { ui.WindowHost, ui.desktop.Host, std.sys.Process, std.Log } {
+pub layer Desk.Window(host: u64): Desk needs { ui.WindowHost, ui.desktop.Host, std.sys.Process, std.Log, Kit } {
+    fn rich(plain: str, html: str) -> bool {
+        if std.os.target() is .MacOs { return Kit.rich(plain, html) == 1 }
+        let child = try { std.sys.spawn_stdin(std.sys.argv_command(["xclip", "-selection", "clipboard", "-t", "text/html", "-i"]))? } catch { e => { std.Log.warn("xclip: ${e.path}"); return false } }
+        try { child.write_all(html)? } catch { e => { child.abort(); std.Log.warn("xclip: ${e.path}"); return false } }
+        try { child.close_exit()? is .Code(0) } catch { e => { std.Log.warn("xclip: ${e.path}"); false } }
+    }
     fn raise() { let _ = ui.WindowHost.set_visible(host, 1) }
     fn leave() { let _ = ui.WindowHost.hide_to_app(host, 0) }
     fn drag(part: ui.WindowDrag) { let _ = ui.WindowHost.start_drag(host, part.raw()) }
@@ -126,7 +134,10 @@ priv fn pictures_in(files: Vec<str>) -> Vec<str> {
 }
 
 /// Runs that only look at the app: what would open is written down in `log` instead.
-pub layer Desk.Headless(log: str): Desk needs { std.sys.Fs } {
+pub layer Desk.Headless(log: str): Desk needs { std.sys.Fs, std.Log } {
+    fn rich(_plain: str, html: str) -> bool {
+        try { std.sys.Fs.write("$log.html", std.bytes.of_str(html))?; true } catch { e => { std.Log.warn("failed to write ${e.path}"); false } }
+    }
     fn raise() {}
     fn leave() {}
     fn drag(_part: ui.WindowDrag) {}

@@ -1,0 +1,100 @@
+namespace notes.live
+
+priv fn escaped(s: str) -> str from {} {
+    s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+}
+
+/// Clipboard HTML is built from preview's spans. Never pass through raw markup,
+/// embed remote resources or turn internal note names into external URLs.
+pub fn html(text: str) -> str from {} {
+    let live = of(text, .None)
+    let all = rows(text)
+    let out = "<!doctype html><meta charset=\"utf-8\"><body>"
+    let block: u64 = 0
+    let style: u64 = 0
+    let swap: u64 = 0
+    for n in 0..all.len() {
+        let r = all[n].at
+        if live.lines[n] is .Replaced {
+            if block == live.blocks.len() || live.blocks[block].at().from != r.from { continue }
+            match live.blocks[block] {
+                .Picture { alt, .. } => out.push("<div>${escaped(alt)}</div>")
+                .Diagram { source, .. } => out.push("<pre>${escaped(text[source.from..source.to].clone())}</pre>")
+                .Table(at) => {
+                    out.push("<table>")
+                    let tag = "th"
+                    for row in cells(text, at) {
+                        out.push("<tr>")
+                        for cell in row {
+                            out.push("<$tag>${inline_only(text, cell).rich_line(text, cell, 0, 0)}</$tag>")
+                        }
+                        out.push("</tr>")
+                        tag = "td"
+                    }
+                    out.push("</table>")
+                }
+            }
+            block += 1
+            continue
+        }
+        while style < live.styles.len() && live.styles[style].at.to <= r.from { style += 1 }
+        while swap < live.swaps.len() && live.swaps[swap].at.to <= r.from { swap += 1 }
+        let content = live.rich_line(text, r, style, swap)
+        match live.lines[n] {
+            .Heading(level) => out.push("<h$level>$content</h$level>")
+            .Quote => out.push("<blockquote>$content</blockquote>")
+            .Code => {
+                if n == 0 || !(live.lines[n - 1] is .Code) { out.push("<pre><code>") }
+                if !content.is_empty() || r.is_empty() { out.push("$content\n") }
+                if n + 1 == all.len() || !(live.lines[n + 1] is .Code) { out.push("</code></pre>") }
+            }
+            _ => out.push(if content.is_empty() { "<br>" } else { "<div style=\"white-space:pre-wrap\">$content</div>" })
+        }
+    }
+    out.push("</body>")
+    out
+}
+
+priv fn Live.rich_line(l: Live, text: str, r: notes.Span, first: u64, swaps: u64) -> str from {} {
+    let out = ""
+    let at = r.from
+    let i = first
+    let j = swaps
+    while at < r.to {
+        let end = r.to
+        if j < l.swaps.len() {
+            let s = l.swaps[j]
+            if s.at.from == at {
+                out.push(escaped(s.shown))
+                at = s.at.to
+                j += 1
+                continue
+            }
+            end = std.num.min(end, s.at.from)
+        }
+        let close = ""
+        while i < l.styles.len() && l.styles[i].at.to <= at { i += 1 }
+        for k in i..l.styles.len() {
+            let s = l.styles[k]
+            if s.at.from >= end { break }
+            if s.at.from > at { end = s.at.from; break }
+            if s.at.to <= at { continue }
+            end = std.num.min(end, s.at.to)
+            match s.style {
+                .Bold => { out.push("<strong>"); close = "</strong>$close" }
+                .Italic => { out.push("<em>"); close = "</em>$close" }
+                .Strike | .Done => { out.push("<s>"); close = "</s>$close" }
+                .Code => { out.push("<code>"); close = "</code>$close" }
+                .Link(url) => if url.starts_with("http://") || url.starts_with("https://") || url.starts_with("mailto:") {
+                    out.push("<a href=\"${escaped(url)}\">")
+                    close = "</a>$close"
+                }
+                _ => {}
+            }
+        }
+        out.push(escaped(text[at..end].clone()))
+        out.push(close)
+        at = end
+    }
+    out
+}

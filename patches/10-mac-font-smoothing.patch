@@ -3,8 +3,8 @@ other apps. Smooth it as CoreText does, by how light its ink is.
 
 --- a/ui/mac/metal_mac.m
 +++ b/ui/mac/metal_mac.m
-@@ -2469,13 +2469,30 @@ static inline uint64_t glyph_raster_budget_ns(const UiMetal *m) {
-     return GLYPH_RASTER_BUDGET_NS;
+@@ -3152,13 +3152,30 @@
+     return false;
  }
  
 +// What a glyph's raster is for. CoreText's font smoothing (the system's default) grows a glyph by
@@ -25,43 +25,45 @@ other apps. Smooth it as CoreText does, by how light its ink is.
 +}
 +
  static const AtlasEntry *atlas_lookup_or_raster(
--    UiMetal *m, CTFontRef font, uint32_t font_id, CGGlyph glyph, uint8_t subbin
-+    UiMetal *m, CTFontRef font, uint32_t font_id, CGGlyph glyph, uint8_t subbin, uint8_t ink
+-    UiMetal *m, CTFontRef font, uint32_t font_id, CGGlyph glyph, uint8_t subbin, bool is_color
++    UiMetal *m, CTFontRef font, uint32_t font_id, CGGlyph glyph, uint8_t subbin, bool is_color, uint8_t ink
  ) {
-     if (!m->atlas_tex) return NULL;
+     if (!is_color && !m->atlas_tex) return NULL;
      if (font_id == 0u) return glyph_fallback(m);
--    // Exact collision-free 50-bit key: monotonic font_id (32) | CGGlyph (16) | subpixel bin (2).
--    uint64_t key = ((uint64_t)font_id << 18) | ((uint64_t)glyph << 2) | (uint64_t)(subbin & 3u);
-+    // Exact collision-free 54-bit key: ink (4) | monotonic font_id (32) | CGGlyph (16) | subpixel bin (2).
-+    uint64_t key = ((uint64_t)ink << 50) | ((uint64_t)font_id << 18) | ((uint64_t)glyph << 2) | (uint64_t)(subbin & 3u);
+-    // Exact collision-free 51-bit key: color (1) | monotonic font_id (32) | CGGlyph (16) | subpixel bin (2).
+-    uint64_t key = (is_color ? COLOR_GLYPH_KEY_BIT : 0uLL) |
++    // Exact collision-free 54-bit key: ink (3) | color (1) | monotonic font_id (32) | CGGlyph (16) | subpixel bin (2).
++    uint64_t key = ((uint64_t)ink << 51) | (is_color ? COLOR_GLYPH_KEY_BIT : 0uLL) |
+                    ((uint64_t)font_id << 18) | ((uint64_t)glyph << 2) | (uint64_t)(subbin & 3u);
      uint64_t h = key;
      h = (h ^ (h >> 30)) * 0xbf58476d1ce4e5b9uLL;
-     h = (h ^ (h >> 27)) * 0x94d049bb133111ebuLL;
-@@ -2554,14 +2571,17 @@ miss:;
-     uint8_t *scratch = (uint8_t *)CGBitmapContextGetData(ctx);
+@@ -3277,7 +3294,9 @@
      size_t scratch_stride = CGBitmapContextGetBytesPerRow(ctx);
-     if (!scratch || scratch_stride < (size_t)gw) goto fallback;
--    for (int y = 0; y < gh; y++) memset(scratch + (size_t)y * scratch_stride, 0, (size_t)gw);
+     size_t clear_row_bytes = (size_t)gw * bpp;
+     if (!scratch || scratch_stride < clear_row_bytes) goto fallback;
+-    for (int y = 0; y < gh; y++) memset(scratch + (size_t)y * scratch_stride, 0, clear_row_bytes);
 +    // Black is drawn on white and turned over; every other ink on black, and scaled to full.
 +    uint8_t grey = ink > INK_LIGHTEST ? 255u : ink_grey[ink];
-+    for (int y = 0; y < gh; y++) memset(scratch + (size_t)y * scratch_stride, grey == 0u ? 255 : 0, (size_t)gw);
++    for (int y = 0; y < gh; y++) memset(scratch + (size_t)y * scratch_stride, grey == 0u ? 255 : 0, clear_row_bytes);
      CGContextSaveGState(ctx);
      CGContextSetAllowsAntialiasing(ctx, true);
      CGContextSetShouldAntialias(ctx, true);
--    CGContextSetAllowsFontSmoothing(ctx, false);
-+    CGContextSetAllowsFontSmoothing(ctx, ink <= INK_LIGHTEST);
+@@ -3291,8 +3310,9 @@
+         CGContextSetTextMatrix(ctx, CGAffineTransformIdentity);
+         CGContextSetRGBFillColor(ctx, 1.0, 1.0, 1.0, 1.0);
+     } else {
+-        CGContextSetAllowsFontSmoothing(ctx, false);
+-        CGContextSetGrayFillColor(ctx, 1.0, 1.0);
++        CGContextSetAllowsFontSmoothing(ctx, ink <= INK_LIGHTEST);
 +    CGContextSetShouldSmoothFonts(ctx, ink <= INK_LIGHTEST);
-     CGContextSetShouldSubpixelPositionFonts(ctx, true);
-     CGContextSetAllowsFontSubpixelPositioning(ctx, true);
--    CGContextSetGrayFillColor(ctx, 1.0, 1.0);
-+    CGContextSetGrayFillColor(ctx, (CGFloat)grey / 255.0, 1.0);
++        CGContextSetGrayFillColor(ctx, (CGFloat)grey / 255.0, 1.0);
+     }
      // The persistent bitmap can be taller than this glyph. Translate the glyph into its top
      // gh rows so packed rows match the old per-glyph context bit-for-bit.
-     CGContextTranslateCTM(ctx, 0.0, (CGFloat)(m->txb_raster_h - (uint32_t)gh));
-@@ -2570,6 +2590,10 @@ miss:;
-     uint64_t raster_t0 = m->glyph_budget_active ? now_ns(m) : 0uLL;
+@@ -3303,6 +3323,10 @@
      CTFontDrawGlyphs(font, &glyph, &pos, 1, ctx);
      CGContextRestoreGState(ctx);
+     uint64_t raster_dt = 0uLL;
 +    for (int y = 0; grey != 255u && y < gh; y++) {
 +        uint8_t *row = scratch + (size_t)y * scratch_stride;
 +        for (int x = 0; x < gw; x++) row[x] = grey == 0u ? 255u - row[x] : (uint8_t)MIN(((uint32_t)row[x] * 255u + grey / 2u) / grey, 255u);
@@ -69,12 +71,12 @@ other apps. Smooth it as CoreText does, by how light its ink is.
      if (m->glyph_budget_active) {
          uint64_t raster_t1 = now_ns(m);
          uint64_t dt = raster_t1 >= raster_t0 ? raster_t1 - raster_t0 : 0uLL;
-@@ -2696,7 +2720,7 @@ static bool emit_glyph_inst(
-         subbin = 0;
-         floor_x = roundf(gx_px); // Integer placement matches the unshifted raster.
+@@ -3458,7 +3482,7 @@
+         subbin = (uint8_t)q;
      }
--    const AtlasEntry *e = atlas_lookup_or_raster(m, rf, font_id, glyph, subbin);
-+    const AtlasEntry *e = atlas_lookup_or_raster(m, rf, font_id, glyph, subbin, ink_of(rf, col));
-     if (!e || e->w == 0 || e->h == 0) return true;
- 
-     // At rest a glyph is the raster of its quarter-pixel bin on a whole pixel, and its
+     uint32_t prev_size = is_color ? m->color_atlas_size : m->atlas_size;
+-    const AtlasEntry *e = atlas_lookup_or_raster(m, rf, font_id, glyph, subbin, is_color);
++    const AtlasEntry *e = atlas_lookup_or_raster(m, rf, font_id, glyph, subbin, is_color, is_color ? INK_PLAIN : ink_of(rf, col));
+     uint32_t cur_size = is_color ? m->color_atlas_size : m->atlas_size;
+     // Rescale before checking e so earlier glyphs stay valid even if this glyph trims to empty.
+     if (__builtin_expect(prev_size != 0u && cur_size != prev_size && *out_count > 0u, 0)) {

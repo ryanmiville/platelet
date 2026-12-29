@@ -189,3 +189,10 @@ priv fn Vim.map_mode(v: Vim, key: Key) -> Option<MapMode> {
         .Command => .Some(if mode.is_visual() { .Visual } else { .Normal })
     }
 }
+
+/// A host's context-specific editing keys must yield to user mappings.
+pub fn Vim.maps(v: Vim, key: Key) -> bool {
+    if v.held.is_some() { return true }
+    let .Some(mode) = v.map_mode(key) else { return false }
+    v.keymap.continues(mode, [key]) || v.keymap.lookup(mode, [key]).is_some()
+}

@@ -1,0 +1,88 @@
+namespace app
+
+/// An unfinished [[link keeps a single snapshot of the local notes until dismissed.
+pub enum Completion {
+    Off
+    Picking { from: u64, all: Vec<notes.LinkName>, matches: Vec<str>, picked: u64 }
+}
+
+fn App.tool(mut a: App, tool: notes.Tool) -> control.Reply needs { Ground } {
+    if tool is .Retry {
+        a.retry()
+        if a.unsaved() { return a.save_error() }
+        return said("saved")
+    }
+    if !a.editor.is_open() { return .Error { code: .NotFound, message: "no note is open" } }
+    if tool is .SaveCopy { return a.save_copy() }
+    if tool is .Rich {
+        if !a.editor.has_selection() { return .Error { code: .Invalid, message: "select text to copy first" } }
+        let v = a.editor.vim.engine
+        let r = v.selection()
+        let text = v.text()[r.from..std.num.min(r.to, v.text().len())].clone()
+        if !Desk.rich(text, notes.live.html(text)) {
+            return .Error { code: .Failed, message: "Couldn't copy formatted text. Try Copy instead." }
+        }
+        return said("copied formatted text")
+    }
+    a.send(.Tool { tool })
+    if a.unsaved() && tool is .Link | .Up | .Down | .Indent | .Outdent { return a.save_error() }
+    said(tool.id())
+}
+
+fn App.follow_link(mut a: App, url: str) needs { Ground } {
+    if !url.starts_with("platelet:") { open_url(url); return }
+    let name = url["platelet:".len()..].trim()
+    let all = a.store.list() ?? []
+    if notes.link_id(all.view_of(), name) is .Some(id) { a.open(id) }
+    else { a.feedback = .Some("No unique match for [[$name]] · Find Note in ⌘P") }
+}
+
+fn App.suggest(mut a: App) needs { std.sys.Fs } {
+    let v = a.editor.vim.engine
+    if v.mode() is .Insert | .Plain && v.pending().is_empty() && v.selection().is_empty() &&
+        notes.edit.completing(v.text(), v.cursor()) is .Some(r) && !a.editor.in_code() {
+        let all = match a.completion {
+            .Picking { from, all, .. } if from == r.from => all.clone()
+            _ => notes.link_names((a.store.list() ?? []).view_of())
+        }
+        let matches = notes.link_matches(all.view_of(), v.text()[r.from..r.to])
+        a.completion = .Picking { from: r.from, all, matches, picked: 0 }
+    } else { a.completion = .Off }
+}
+
+fn Completion.hint(c: Completion) -> Option<str> {
+    let .Picking { matches, picked, .. } = c else { return .None }
+    if matches.is_empty() { return .Some("No matching notes") }
+    .Some("⇥  ${matches[picked]}    ↑↓  ${picked + 1}/${matches.len()}")
+}
+
+/// Break multi-key CLI input at the same decision points as interactive typing.
+fn App.keys(mut a: App, keys: Vec<vim.Key>, now: u64) needs { Ground } {
+    let batch: Vec<vim.Key> = []
+    for k in keys {
+        if k is .Tab | .Enter | .Up | .Down | .Esc {
+            if !batch.is_empty() { a.send(.Keys { keys: batch, now }); batch = [] }
+            if !a.editor.vim.maps(k) {
+                if a.choose_link(k) { continue }
+                if k is .Enter && a.editor.has_vim() && a.editor.target().is_some() {
+                    a.send(.Activate)
+                    continue
+                }
+            }
+        }
+        batch.push(k)
+    }
+    if !batch.is_empty() { a.send(.Keys { keys: batch, now }) }
+}
+
+priv fn App.choose_link(mut a: App, k: vim.Key) -> bool needs { Ground } {
+    let .Picking { from, all, matches, picked } = a.completion else { return false }
+    if k is .Esc { a.completion = .Off; return !a.editor.has_vim() }
+    let count = matches.len()
+    if count == 0 { return false }
+    if k is .Up | .Down {
+        let next = (picked + if k is .Up { count - 1 } else { 1 }) % count
+        a.completion = .Picking { from, all: all.clone(), matches: matches.clone(), picked: next }
+    } else { a.send(.Complete { from, title: matches[picked].clone() }) }
+    true
+}

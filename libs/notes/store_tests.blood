@@ -73,3 +73,18 @@ test "tasks and words" {
     assert notes.edit.word_count("**Don't** stop-now 3") == 4
     assert notes.search.fuzzy("st", "Ski Trip").is_some() && notes.search.fuzzy("x", "Ski").is_none()
 }
+
+test "links need an exact note and suggestions disambiguate derived titles" {
+    let all: Vec<Summary> = [
+        .{ id: "Untitled", title: "Tea", modified_ms: 1 }
+        .{ id: "Untitled 2", title: "TEA", modified_ms: 2 }
+        .{ id: "Lunch", title: "Lunch", modified_ms: 3 }
+    ]
+    let names = link_names(all.view_of())
+    assert link_id(all.view_of(), "tea").is_none()
+    assert link_id(all.view_of(), "lch").is_none()
+    assert link_id(all.view_of(), "LUNCH") == .Some("Lunch")
+    let found = link_matches(names.view_of(), "tea")
+    assert found.len() == 2
+    for name in found { assert link_id(all.view_of(), name) == .Some(name.clone()) }
+}

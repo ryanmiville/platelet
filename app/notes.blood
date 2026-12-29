@@ -7,6 +7,7 @@ namespace app
 /// starts with a welcome note.
 pub fn App.start(mut a: App, assets: str) needs { Ground } {
     a.send(.VimMode { on: a.prefs.vim })
+    if a.restore_draft() { return }
     if !(std.sys.Fs.exists(a.store.dir) ?? true) { a.welcome(assets) }
     a.refresh()
 }
@@ -29,6 +30,7 @@ pub fn App.save_prefs(a: App) needs { Ground } {
 /// Brings the window up to the folder: the active note (or the most recent, if it's gone) and its
 /// text, keeping what the editor shows when nothing changed.
 pub fn App.refresh(mut a: App) needs { Ground } {
+    if a.unsaved() { return }
     let active = a.active()
     if active != a.prefs.active {
         a.prefs.active = active.clone()
@@ -58,6 +60,7 @@ pub fn App.refresh(mut a: App) needs { Ground } {
     // It may have changed since it was last open.
     let comments = a.comments.clone()
     comments.settle(id, text)
+    a.watch = .Idle
     a.send(.Load { id, text, authors })
     a.set_comments(comments)
     a.show_comments()
@@ -72,26 +75,30 @@ priv fn App.active(a: App) -> Option<str> needs { std.sys.Fs } {
 
 /// Steps the editor and runs its effects.
 pub fn App.send(mut a: App, move ev: editor.Event) needs { Ground } {
+    let suggest = ev is .Keys { .. } | .Insert { .. } | .Tool { tool: .Link }
+    if suggest || ev is .Tool { .. } | .Activate | .Load { .. } | .Press { .. } { a.feedback = .None }
+    if ev is .Load { .. } | .Clear | .Outside { .. } | .Press { .. } | .Run { .. } | .Paste { .. } | .VimMode { .. } | .Complete { .. } | .Tool { .. } { a.completion = .Off }
     let was = a.commented()
     for fx in editor.step(mut a.editor, ev) {
         match fx {
             .Save { id, text } => {
-                try { a.store.write(id, text)? } catch { e => std.Log.warn(e.message()) }
-                a.journal.set_authors(id, text, a.editor.authors)
                 if was is .Some(before) {
                     a.follow_comments(id, before, text)
                     was = .Some(text.clone())
                 }
+                a.persist(id, text)
             }
-            .SaveAuthors { id, text } => a.journal.set_authors(id, text, a.editor.authors)
-            .OpenLink { url } => open_url(url)
+            .SaveAuthors { id, text } => if !a.unsaved() { a.journal.set_authors(id, text, a.editor.authors) }
+            .OpenLink { url } => a.follow_link(url)
         }
     }
+    if suggest { a.suggest() }
     a.find_pictures()
 }
 
 /// Shows the note `id`.
 pub fn App.open(mut a: App, id: str) needs { Ground } {
+    if a.unsaved() { return }
     a.prefs.show(id)
     a.save_prefs()
     a.refresh()
@@ -105,6 +112,7 @@ pub fn App.new_note(mut a: App) needs { Ground } {
     a.comment = .Closed
     let reply = a.exec(.New { title: .None, text: "", show: true }, .None)
     if reply is .Error { message, .. } {
+        a.feedback = .Some("Couldn’t create a note · Check the notes folder")
         std.Log.warn(message)
         return
     }

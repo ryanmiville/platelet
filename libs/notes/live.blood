@@ -401,6 +401,7 @@ priv fn row_cells(text: str, line: notes.Span) -> Vec<notes.Span> {
         let cell: notes.Span = .{ from: at, to: end }
         while cell.from < cell.to && is_space(text.byte(cell.from)) { cell.from += 1 }
         while cell.to > cell.from && is_space(text.byte(cell.to - 1)) { cell.to -= 1 }
+        if cell.is_empty() { cell.from = at + (end - at) / 2; cell.to = cell.from }
         // What follows the closing pipe isn't a cell.
         if end < line.to || !cell.is_empty() { out.push(cell) }
         at = end + 1
@@ -470,6 +471,16 @@ priv fn inline(text: str, r: notes.Span, on: bool, mut out: Live) {
             }
             i = from
         } else if b == '[' {
+            if notes.at_is(text[..r.to], i, "[[") {
+                let close = std.text.find_byte_in(text, i + 2, r.to, ']')
+                if close > i + 2 && notes.at_is(text[..r.to], close, "]]") {
+                    out.syntax(.{ from: i, to: i + 2 }, on)
+                    out.styles.push(.{ at: .{ from: i + 2, to: close }, style: .Link("platelet:${text[i + 2..close]}") })
+                    out.syntax(.{ from: close, to: close + 2 }, on)
+                    i = close + 2
+                    continue
+                }
+            }
             let .Some(l) = link(text, r, i) else {
                 i += 1
                 continue
@@ -572,7 +583,13 @@ priv fn link(text: str, r: notes.Span, i: u64) -> Option<Link> {
 pub fn link_at(text: str, offset: u64) -> Option<str> {
     let line = notes.line_of(text, offset)
     for s in of(text, .None).styles {
-        if s.style is .Link(url) && s.at.from <= offset + 1 && offset <= s.at.to + url.len() + 2 {
+        if s.style is .Link(url) {
+            let wiki = url.starts_with("platelet:") && s.at.from >= 2 && notes.at_is(text, s.at.from - 2, "[[")
+            if wiki {
+                if s.at.from - 2 <= offset && offset < s.at.to + 2 { return .Some(url.clone()) }
+                continue
+            }
+            if s.at.from > offset + 1 || offset > s.at.to + url.len() + 2 { continue }
             if notes.line_of(text, s.at.from) == line { return .Some(url.clone()) }
         }
     }

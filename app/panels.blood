@@ -53,6 +53,9 @@ priv fn App.showing(a: App) -> palette.Showing {
     }
     .{
         note: a.editor.is_open()
+        unsaved: a.unsaved()
+        selected: a.editor.has_selection()
+        source: a.editor.sheet.display is .Source
         comment: match a.to_comment() {
             .None => .None
             .Some(c) => .Some(if c.id > 0 { .Change } else { .New })
@@ -104,6 +107,10 @@ fn App.run_named(mut a: App, id: str) -> bool needs { Ground } {
 priv fn App.run(mut a: App, action: palette.Action) needs { Ground } {
     match action {
         .Activate => a.send(.Activate)
+        .Editor { tool } => {
+            let reply = a.tool(tool)
+            if reply is .Error { message, .. } { a.feedback = .Some(message.clone()); std.Log.warn(message) }
+        }
         .New => a.new_note()
         .Find => a.open_switcher("")
         .Rename => if a.editor.doc() is .Some(d) { a.send_palette(.Rename { id: d.id, title: d.title }) }
@@ -112,11 +119,11 @@ priv fn App.run(mut a: App, action: palette.Action) needs { Ground } {
         .Authors { shown } => a.show_authors(if shown { .On } else { .Off })
         .Undo => a.send(.Run { command: .Undo })
         .Redo => a.send(.Run { command: .Redo })
-        .Copy => vim.Clipboard.write(a.editor.vim.engine.text)
+        .Copy => vim.Clipboard.write(a.editor.vim.engine.text().to_owned())
         .Delete => a.ask_delete()
         .ShowFolder => Desk.open(a.store.dir)
         .Hide => a.summon(.Hide)
-        .Quit => a.life = .Leaving
+        .Quit => a.request_quit()
         .AgentModel => a.pick_for_agent(.Model)
         .AgentThinking => a.pick_for_agent(.Thinking)
         .AgentSetup => vim.Clipboard.write(control.setup())
@@ -146,7 +153,7 @@ priv fn App.run(mut a: App, action: palette.Action) needs { Ground } {
 /// Changes a setting from the palette.
 priv fn App.change(mut a: App, setting: notes.Setting) needs { Ground } {
     let reply = a.set(setting)
-    if reply is .Error { message, .. } { std.Log.warn(message) }
+    if reply is .Error { message, .. } { a.feedback = .Some(message.clone()); std.Log.warn(message) }
 }
 
 /// What a new Vim keys file starts with.
@@ -191,7 +198,7 @@ pub fn App.send_confirm(mut a: App, move ev: confirm.Event) needs { Ground } {
         match f {
             .Delete { id } => {
                 let reply = a.exec(.Delete { note: .Some(id.clone()) }, .None)
-                if reply is .Error { message, .. } { std.Log.warn(message) }
+                if reply is .Error { message, .. } { a.feedback = .Some(message.clone()); std.Log.warn(message) }
                 // The switcher, if it's open behind, lists what's left.
                 a.send_switcher(.Refresh)
             }

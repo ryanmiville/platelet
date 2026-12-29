@@ -2,6 +2,21 @@
 /// gives it, with the keys it has until someone changes them. [[Prefs]] keeps only what was changed.
 namespace notes
 
+/// Operations on the current editor shared by the command line and palette.
+@derive(Copy, Eq, Show, std.Json)
+@std.Json(rename_all: "kebab-case")
+pub enum Tool { Retry, SaveCopy, Indent, Outdent, Up, Down, Previous, Next, Fold, Source, Link, Rich }
+
+pub fn Tool.parse(name: str) -> Option<Tool> {
+    for b in BINDABLE { if b.id == name { return b.tool } }
+    .None
+}
+
+pub fn Tool.id(t: Tool) -> str {
+    for b in BINDABLE { if b.tool == .Some(t) { return b.id.clone() } }
+    ""
+}
+
 /// An action a shortcut can run.
 pub struct Bindable {
     /// Its name in prefs and on the command line (`copy`).
@@ -10,10 +25,11 @@ pub struct Bindable {
     pub title: str
     /// Its keys at first, `cmd` standing for Ctrl off a Mac. Empty: none.
     pub usual: str
+    pub tool: Option<Tool> = .None
 }
 
 /// All of them, in the palette's order.
-pub const BINDABLE: [Bindable; 38] = [
+pub const BINDABLE: [Bindable; 50] = [
     .{ id: "activate", section: "Notes", title: "Check Task or Open Link", usual: "cmd+enter" }
     .{ id: "new", section: "Notes", title: "New Note", usual: "cmd+n" }
     .{ id: "find", section: "Notes", title: "Find Note", usual: "cmd+p" }
@@ -26,6 +42,18 @@ pub const BINDABLE: [Bindable; 38] = [
     .{ id: "undo", section: "Notes", title: "Undo", usual: "cmd+z" }
     .{ id: "redo", section: "Notes", title: "Redo", usual: "cmd+shift+z" }
     .{ id: "delete", section: "Notes", title: "Delete Note", usual: DELETE }
+    .{ id: "retry-save", section: "Editor", title: "Retry Save", usual: "cmd+s", tool: .Some(.Retry) }
+    .{ id: "save-copy", section: "Editor", title: "Save a Copy", usual: "", tool: .Some(.SaveCopy) }
+    .{ id: "indent", section: "Editor", title: "Indent Lines", usual: "cmd+]", tool: .Some(.Indent) }
+    .{ id: "outdent", section: "Editor", title: "Outdent Lines", usual: "cmd+[", tool: .Some(.Outdent) }
+    .{ id: "move-up", section: "Editor", title: "Move Lines Up", usual: "cmd+alt+up", tool: .Some(.Up) }
+    .{ id: "move-down", section: "Editor", title: "Move Lines Down", usual: "cmd+alt+down", tool: .Some(.Down) }
+    .{ id: "previous-heading", section: "Editor", title: "Previous Heading", usual: "cmd+alt+[", tool: .Some(.Previous) }
+    .{ id: "next-heading", section: "Editor", title: "Next Heading", usual: "cmd+alt+]", tool: .Some(.Next) }
+    .{ id: "fold", section: "Editor", title: "Fold or Unfold Section", usual: "cmd+alt+f", tool: .Some(.Fold) }
+    .{ id: "source", section: "Editor", title: "Toggle Markdown Source", usual: "cmd+shift+m", tool: .Some(.Source) }
+    .{ id: "note-link", section: "Editor", title: "Insert Note Link", usual: "", tool: .Some(.Link) }
+    .{ id: "copy-rich", section: "Editor", title: "Copy Selection as Rich Text", usual: "cmd+alt+c", tool: .Some(.Rich) }
     .{ id: "show-folder", section: "Notes Folder", title: "Show Notes Folder", usual: "" }
     .{ id: "change-folder", section: "Notes Folder", title: "Change Notes Folder", usual: "" }
     .{ id: "default-folder", section: "Notes Folder", title: "Use Default Notes Folder", usual: "" }

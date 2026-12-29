@@ -1,0 +1,46 @@
+namespace notes
+
+test "a failed save survives restart and retry preserves other edits" {
+    provide { std.sys.MemFs } {
+        let s = Store.open("/notes")
+        let d = Draft { dir: s.dir.clone(), id: "Trip", base: "one\ntwo\nthree", text: "東京\ntwo\nthree" }
+        assert try { let _ = d.commit()?; false } catch { Error.NotFound { .. } => true, err => fail err }
+        assert !s.exists(d.id)
+        d.keep("/data")?
+        assert Draft.load("/data")? == .Some(d.clone())
+        s.write(d.id, "one\ntwo\n3")?
+        let merged = d.commit()?
+        assert merged == "東京\ntwo\n3"
+        assert s.read(d.id)? == merged
+        Draft.clear("/data")?
+        assert Draft.load("/data")?.is_none()
+    }
+}
+
+test "conflicts never replace the other writer or the recovery copy" {
+    provide { std.sys.MemFs } {
+        let d = Draft { dir: "/notes", id: "Trip", base: "noon", text: "six" }
+        let s = Store.open("/notes")
+        s.write(d.id, "ten")?
+        d.keep("/data")?
+        assert try { let _ = d.commit()?; false } catch { notes.merge.Clash {} => true, err => fail err }
+        assert s.read(d.id)? == "ten"
+        assert Draft.load("/data")? == .Some(d.clone())
+        s.write(d.id, d.text)?
+        assert d.commit()? == d.text
+        save_file("/data/recovery.json", "broken")?
+        assert (try Draft.load("/data")).is_err()
+    }
+}
+
+test "a damaged draft cannot replace a note or index missing author names" {
+    provide { std.sys.MemFs } {
+        let s = Store.open("/notes")
+        s.write("Plan", "original")?
+        let d = Draft { dir: s.dir.clone(), id: "Plan", base: "original", text: "new", authors: .{ lines: [1], unread: [0] } }
+        d.keep("/data")?
+        assert try { let _ = Draft.load("/data")?; false } catch { Error.Invalid { .. } => true, err => fail err }
+        assert s.read("Plan")? == "original"
+        assert std.sys.Fs.read_text("/data/recovery.json")? == std.json.encode(d)
+    }
+}

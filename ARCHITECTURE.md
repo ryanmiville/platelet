@@ -73,8 +73,14 @@ template, and `assets/` the fonts and the welcome note, which ship with the app.
 
 - **The event loop:** one thread, one `turn`: draw what changed, then hand what happened to
   `App.update` as a `Msg`. A `step` gives back effects, which the app runs before the next turn.
-- **Typing:** the Vim engine owns the text. After any event the editor compares it with the text last
-  saved and returns `Effect.Save`, which the app writes through `notes.Store`.
+- **Typing** goes through the Vim engine. The editor tracks the text used for authorship separately
+  from the last confirmed disk version. `Effect.Save` asks `App.persist` to commit a `notes.Draft`.
+  Its `fails { Error, notes.merge.Clash }` row distinguishes a storage error from an overlap.
+  Only `Event.Saved` advances the confirmed version. Failed writes keep the editor open and attempt
+  an atomic recovery copy in the app data directory. Restart and retry use the original base.
+- **Markdown** key decisions live in `features/editor/writing.blood` above Vim mappings and use
+  `libs/notes` for markers, tables, headings, links and clipboard HTML. Mappings take priority.
+  `app/writing.blood` shares actions across the palette, shortcuts and CLI.
 - **Laying out:** an ordinary function (`Editor.lay`) over the whole note, run when its text, the cursor's
   line or the width changed; so `<C-d>` or `j`, which depend on it, get their answer at once. It is
   quick because `page.Ruler` keeps the width of every word it was asked, and a diagram is laid out
@@ -90,12 +96,12 @@ template, and `assets/` the fonts and the welcome note, which ship with the app.
   again shows the window of the one that runs.
 - **Agents:** an agent runs `platelet mcp` (stdio) with the name it gives in `initialize`. Each tool
   call is a command sent with `by: <name>`. `read` hands back a version; `write` with that `base` is
-  merged onto the note as it is now, unsaved typing included, and refused when both touched the same
-  lines. In the editor it lands as `Event.Outside`: one undo step, the cursor moved with its text,
+  merged onto the note as it is now. Overlapping edits or a pending draft that differs from disk
+  stop the write. A command commits before recording its version or resolving a comment. In the editor it lands as `Event.Outside`: one undo step, the cursor moved with its text,
   typing not interrupted. The text changes at once; the page is drawn on its way there, half a
   second, with the cursor's line held still on the screen, and what is new is tinted for four. The
   same merge takes in what any other program writes to the open note's
-  file; on a clash the typing wins and the file's text is kept in `.trash/`.
+  file. On a clash, the file stays untouched and Save a Copy preserves the draft separately.
 - **Comments:** what ⌘/ leaves is kept in `<data>/comments.json`, never in the note, and carried on its
   words through every change to it (`Comment.follow`). It goes to one agent
   (`app/post.blood`): the newest that listens, the one picked in the field, or OpenCode. Whoever listens
@@ -158,6 +164,9 @@ Each is an `enum` and a `step`. States that can't be together can't be written.
 
 | Machine | Where | States |
 | --- | --- | --- |
+| Saving | `app/saving.blood` | `Ready`, `Pending`, `Missing`, `Conflict`, `Blocked`, `Retiring`. Outstanding text is in memory or on disk |
+| Note completion | `app/writing.blood` | `Off`, `Picking` |
+| Markdown view | `features/editor/sheet.blood` | `Preview`, `Source` |
 | The editor | `features/editor/editor.blood` | `Empty`, `Open` |
 | What was yanked, flashing | `features/editor/flash.blood` | `Off`, or lit since a time |
 | An agent's change, coming in | `Clock`, `Came` in `features/editor/landing.blood` | `Fresh` until a frame shows it, then since a time; whole `Lines` or `Words` in them |
@@ -201,7 +210,7 @@ in `libs/notes` a few titles and merges. Why only the engines have any is in [`A
 
 ## 7. Patches to Blood
 
-Platelet is pinned to Blood 0.0.19. `scripts/deps.sh` copies the packages it uses from that release into
+Platelet is pinned to Blood 0.0.26. `scripts/deps.sh` copies the packages it uses from that release into
 `pkg/`, without the platforms and programs it has no use for, and applies `patches/*.patch` in order.
 Each patch is one concern and starts with why; all could go upstream, and each should be dropped when a
 release makes it needless.
@@ -215,7 +224,9 @@ release makes it needless.
 | `5-resizable-panel` | A panel without a frame couldn't be sized by its edges |
 | `6-drag-window` | A window that draws its own title bar couldn't be moved by it |
 | `7-system-appearance` | An app couldn't ask whether the system is light or dark |
-| `8-quit-app` | ⌘Q asked each window to close, which hides ours, and held up a logout |
+| `10-mac-font-smoothing` | Match the weight of system text on macOS |
+| `11-mac-system-mono` | Use system symbols for missing glyphs |
+| `13-paint-surface` | Fade the edges without making a translucent background opaque |
 
 To change one: commit `pkg/` to a scratch repository, edit, and save the diff over the patch.
 To move to another release: change `tag` in `scripts/deps.sh`, run it, and mend what doesn't apply.

@@ -3,6 +3,7 @@ namespace app
 
 @target(os: "macos")
 pub extern service Kit {
+    fn rich(plain: [u8], html: [u8]) -> u64 = "platelet_rich"
     fn login_status() -> u64 = "platelet_login_status"
     fn login_set(on: u64) -> u64 = "platelet_login_set"
     fn add(host: u64, kind: u64, picture: [u8]) = "platelet_menu_add"

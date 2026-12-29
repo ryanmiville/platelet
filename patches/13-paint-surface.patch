@@ -4,7 +4,7 @@ by its alpha and leaves its colour at the surface's own opacity.
 
 --- a/ui/gpu/abi.blood
 +++ b/ui/gpu/abi.blood
-@@ -202,6 +202,9 @@ pub const QUAD_GLASS_PILL: u32 = 3u32
+@@ -39,6 +39,9 @@
  pub const QUAD_GLOW: u32 = 4u32
  /// Rounded 2-stop linear gradient quad (`fill` -> `second_ink`, `shadow.x > 0.5` vertical, `border.x` + `shadow.y` optional inner rim).
  pub const QUAD_GRADIENT: u32 = 5u32
@@ -16,41 +16,41 @@ by its alpha and leaves its colour at the surface's own opacity.
  /// Maximum custom per-material fragment pipeline slots (`1..=8`).
 --- a/ui/gpu/paint_rect.blood
 +++ b/ui/gpu/paint_rect.blood
-@@ -16,6 +16,9 @@ pub struct PaintRect {
+@@ -21,6 +21,9 @@
      pin_y: Pin = .Start
      border_w: f32 = 0.0
      border_color: Color = Color.clear()
 +    /// How opaque the surface is that the fill brings back. Under 1, over a translucent window, the
 +    /// fill's alpha says how much of what is there it takes away, not how much it adds.
 +    surface: f32 = 1.0
+     material: u32 = 0u32
  }
  
- @budget(max_heap_allocs: 0)
-@@ -48,7 +51,7 @@ fn normalized_border(p: PaintRect) -> (f32, Color) {
+@@ -60,7 +63,7 @@
  
  @budget(max_heap_allocs: 0)
  fn PaintRect.valid(p: PaintRect) -> bool {
--    p.radius >= 0.0 && p.radius <= PAINT_HALF_MAX && paint_bounds_ok(p.at)
-+    p.surface >= 0.0 && p.surface <= 1.0 && p.radius >= 0.0 && p.radius <= PAINT_HALF_MAX && paint_bounds_ok(p.at)
-         && paint_color_ok(p.fill, 1.0) && paint_color_ok(p.border_color, 1.0)
+-    p.material <= ui.engine.MAX_MATERIALS && p.radius >= 0.0 && p.radius <= PAINT_HALF_MAX
++    p.surface >= 0.0 && p.surface <= 1.0 && p.material <= ui.engine.MAX_MATERIALS && p.radius >= 0.0 && p.radius <= PAINT_HALF_MAX
+         && paint_bounds_ok(p.at) && paint_color_ok(p.fill, 1.0) && paint_color_ok(p.border_color, 1.0)
  }
  
-@@ -82,7 +85,11 @@ fn emit_paint_rect(p: ui.PaintRect, i: u64, s: ui.engine.Shown, own_clip: bool,
-     // current band instead of bumping subsequent text runs past band 0.
-     let flags = quad_band_flags(mut bands, s.style[i].overlay, rect, clip, !own_clip)
+@@ -111,7 +114,11 @@
+     let flags = quad_band_flags(mut bands, s.style[i].overlay, rect, clip, true)
          | (if own_clip { ui.engine.QUAD_FIELD_MARK } else { 0u32 })
--    let q = quad(rect, clip, QUAD_RECT, flags, p.radius, border_w, p.fill, border_col, 0.0, 0.0, 0.0, alpha)
+     let kind = if p.material > 0u32 { QUAD_MATERIAL_BASE + p.material } else { QUAD_RECT }
+-    let q = quad(rect, clip, kind, flags, p.radius * scale, border_w * scale, p.fill, border_col, 0.0, 0.0, 0.0, alpha)
 +    let q = if p.surface < 1.0 {
-+        quad(rect, clip, QUAD_VEIL, flags, p.radius, 0.0, p.fill, ui.Color { a: p.surface, ..ui.Color.clear() }, 0.0, 0.0, 0.0, 1.0)
++        quad(rect, clip, QUAD_VEIL, flags, p.radius * scale, 0.0, p.fill, ui.Color { a: p.surface, ..ui.Color.clear() }, 0.0, 0.0, 0.0, 1.0)
 +    } else {
-+        quad(rect, clip, QUAD_RECT, flags, p.radius, border_w, p.fill, border_col, 0.0, 0.0, 0.0, alpha)
++        quad(rect, clip, kind, flags, p.radius * scale, border_w * scale, p.fill, border_col, 0.0, 0.0, 0.0, alpha)
 +    }
      fb.quads.push(apply_quad_clip(q, clip, clip_r, mut fb))
  }
  
 --- a/ui/mac/metal_mac.m
 +++ b/ui/mac/metal_mac.m
-@@ -101,6 +101,7 @@ _Static_assert(MAX_CLIPS == UI_CLIP_CAP, "MAX_CLIPS must match ui_clips.h UI_CLI
+@@ -111,6 +111,7 @@
  // Overlay quads flagged QUAD_FROST that get a frosted backdrop in one frame; the rest draw unfrosted.
  #define MAX_FROSTED      8
  #define QUAD_FROST       16u
@@ -58,33 +58,24 @@ by its alpha and leaves its colour at the surface's own opacity.
  
  typedef struct {
      uint64_t key;
-@@ -307,7 +308,7 @@ typedef struct {
+@@ -321,7 +322,7 @@
  } UiLastFrame;
  
  typedef enum {
--    PIPE_QUAD, PIPE_TRI, PIPE_GLYPH, PIPE_ICON, PIPE_STROKE, PIPE_IMAGE, PIPE_BLUR, PIPE_FROST, PIPE_COUNT
-+    PIPE_QUAD, PIPE_TRI, PIPE_GLYPH, PIPE_ICON, PIPE_STROKE, PIPE_IMAGE, PIPE_BLUR, PIPE_FROST, PIPE_VEIL, PIPE_COUNT
+-    PIPE_QUAD, PIPE_TRI, PIPE_GLYPH, PIPE_GLYPH_COLOR, PIPE_ICON, PIPE_STROKE, PIPE_IMAGE, PIPE_BLUR, PIPE_FROST, PIPE_COUNT
++    PIPE_QUAD, PIPE_TRI, PIPE_GLYPH, PIPE_GLYPH_COLOR, PIPE_ICON, PIPE_STROKE, PIPE_IMAGE, PIPE_BLUR, PIPE_FROST, PIPE_VEIL, PIPE_COUNT
  } UiPipeline;
  
  // One retained snapshot per encode: a frame never mixes a reloaded shader with an old one.
-@@ -538,7 +539,7 @@ struct UiMetal {
-     atomic_bool                has_icon_ready_cb;
- 
-     // Async serial-queue shader reloader: compiles off the render thread and swaps
--    // the library and all eight pipelines atomically under pso_mu. Errors keep the live set.
-+    // the library and all nine pipelines atomically under pso_mu. Errors keep the live set.
-     pthread_mutex_t            pso_mu;
-     bool                       pso_mu_init;
-     dispatch_queue_t           shader_reload_q;
-@@ -4739,6 +4740,7 @@ static bool build_pipeline(UiMetalPipelines *p, UiPipeline pass, char *diag, siz
-         [PIPE_IMAGE]  = { @"image_vs", @"image_fs" },
-         [PIPE_BLUR]   = { @"vs_fullscreen", @"fs_blur" },
-         [PIPE_FROST]  = { @"vs_frosted", @"fs_frosted" },
+@@ -5623,6 +5624,7 @@
+         [PIPE_IMAGE]       = { @"image_vs", @"image_fs" },
+         [PIPE_BLUR]        = { @"vs_fullscreen", @"fs_blur" },
+         [PIPE_FROST]       = { @"vs_frosted", @"fs_frosted" },
 +        [PIPE_VEIL]   = { @"quad_vs", @"quad_fs" },
      };
      MTLRenderPipelineDescriptor *pd = [MTLRenderPipelineDescriptor new];
      pd.vertexFunction = [p->library newFunctionWithName:names[pass][0]];
-@@ -4752,11 +4754,13 @@ static bool build_pipeline(UiMetalPipelines *p, UiPipeline pass, char *diag, siz
+@@ -5636,11 +5638,13 @@
      color.pixelFormat = MTLPixelFormatBGRA8Unorm_sRGB;
      if (pass != PIPE_BLUR) {
          // Premultiplied source-over except for the dual-source mask of vibrancy
@@ -102,16 +93,7 @@ by its alpha and leaves its colour at the surface's own opacity.
          color.destinationRGBBlendFactor = dst;
          color.destinationAlphaBlendFactor = dst;
      }
-@@ -4790,7 +4794,7 @@ static bool open_ui_pipelines(UiMetal *m, char *diag, size_t cap) {
-     return p->library && build_pipeline(p, PIPE_QUAD, diag, cap);
- }
- 
--// Reload validates all eight stages, including effects the current window hasn't used.
-+// Reload validates all nine stages, including effects the current window hasn't used.
- static bool build_ui_pipelines(id<MTLDevice> dev, const char *src, size_t len,
-                                UiMetalPipelines *out, char *diag, size_t cap) {
-     out->library = source_library(dev, src, len, diag, cap);
-@@ -4801,7 +4805,13 @@ static bool build_ui_pipelines(id<MTLDevice> dev, const char *src, size_t len,
+@@ -5685,7 +5689,13 @@
      return true;
  }
  
@@ -124,8 +106,8 @@ by its alpha and leaves its colour at the surface's own opacity.
 +    const QuadInst *quads = m->slots[f->ri].quads.items;
      const bool needed[PIPE_COUNT] = {
          [PIPE_TRI] = f->base_t_count || f->ov_t_count,
-         [PIPE_GLYPH] = f->base_g_count || f->ov_g_count,
-@@ -4811,6 +4821,7 @@ static bool frame_pipelines(UiMetal *m, const UiLastFrame *f, bool frost, UiMeta
+         [PIPE_GLYPH] = f->has_mono_glyphs,
+@@ -5695,6 +5705,7 @@
          [PIPE_IMAGE] = f->base_i_count || f->ov_i_count,
          [PIPE_BLUR] = frost,
          [PIPE_FROST] = frost,
@@ -133,7 +115,7 @@ by its alpha and leaves its colour at the surface's own opacity.
      };
      pthread_mutex_lock(&m->pso_mu);
      *out = m->pipelines;
-@@ -5000,6 +5011,14 @@ static inline uint32_t quad_material_slot(uint32_t kind) {
+@@ -5884,6 +5895,14 @@
      return 0u;
  }
  
@@ -148,7 +130,7 @@ by its alpha and leaves its colour at the surface's own opacity.
  static void draw_quads_range(
      id<MTLRenderCommandEncoder> enc,
      const QuadInst *quads,
-@@ -5007,6 +5026,7 @@ static void draw_quads_range(
+@@ -5891,6 +5910,7 @@
      id<MTLBuffer> clip_buf,
      const FrameUniforms *u,
      id<MTLRenderPipelineState> default_pso,
@@ -156,7 +138,7 @@ by its alpha and leaves its colour at the surface's own opacity.
      const UiMaterialPipelines *mats,
      uint32_t start,
      uint32_t count
-@@ -5017,28 +5037,23 @@ static void draw_quads_range(
+@@ -5901,28 +5921,23 @@
      [enc setFragmentBuffer:quad_buf offset:0 atIndex:0];
      [enc setFragmentBytes:u length:sizeof(*u) atIndex:1];
      [enc setFragmentBuffer:clip_buf offset:0 atIndex:2];
@@ -190,7 +172,7 @@ by its alpha and leaves its colour at the surface's own opacity.
          [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:6 instanceCount:run_end - run_start baseInstance:run_start];
          run_start = run_end;
      }
-@@ -5445,7 +5460,7 @@ static void draw_layer(
+@@ -6330,7 +6345,7 @@
      const ImageInst *idst = slot->images.items;
      const StrokeInst *sdst = slot->strokes.items;
      if (max_band == 0u) {
@@ -199,7 +181,7 @@ by its alpha and leaves its colour at the surface's own opacity.
          draw_tris(m, psos->state[PIPE_TRI], enc, ri, t_start, t_count, u);
          draw_images(m, psos->state[PIPE_IMAGE], enc, slot->images.buffer, idst, i_start, i_count, slot->clips.buffer, u);
          draw_strokes(m, psos->state[PIPE_STROKE], enc, ri, s_start, s_count, u);
-@@ -5461,7 +5476,7 @@ static void draw_layer(
+@@ -6346,7 +6361,7 @@
          if (qi < qe) {
              uint32_t q_end = ui_quad_band_end(qdst, qi, qe, b);
              if (q_end > qi) {

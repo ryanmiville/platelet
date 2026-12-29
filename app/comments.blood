@@ -26,7 +26,7 @@ fn App.to_comment(a: App) -> Option<notes.Comment> {
         for c in a.comments.open { if c.id == id { return .Some(c.clone()) } }
     }
     let .Some(r) = a.editor.picked() else { return .None }
-    .Some(.{ id: 0, note: d.id, text: "", on: a.editor.vim.engine.text[r.from..r.to].clone(), from: r.from, to: r.to, sent_ms: 0 })
+    .Some(.{ id: 0, note: d.id, text: "", on: a.editor.vim.engine.text()[r.from..r.to].clone(), from: r.from, to: r.to, sent_ms: 0 })
 }
 
 pub fn App.send_comment(mut a: App, move ev: comment.Event) needs { Ground } {
@@ -101,7 +101,7 @@ fn App.show_comments(mut a: App) needs { Ground } {
 /// The open note's text, when there is something to keep on it as it changes.
 fn App.commented(a: App) -> Option<str> {
     let .Some(d) = a.editor.doc() else { return .None }
-    if a.comment.is_open() || a.comments.notes().contains(d.id) { .Some(d.saved) } else { .None }
+    if a.comment.is_open() || a.comments.notes().contains(d.id) { .Some(d.tracked) } else { .None }
 }
 
 /// The open note was `was` and is `text` now.

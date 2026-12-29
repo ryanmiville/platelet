@@ -1,0 +1,123 @@
+/// Host editing actions. Vim's mappings, unfinished commands and searches have first say.
+namespace editor
+
+fn Editor.replace(mut e: Editor, from: u64, to: u64, text: str) {
+    let next = vim.text.spliced(e.vim.engine.text(), from, to, text)
+    e.vim.set_text(next)
+    e.vim.set_cursor(from + text.len())
+}
+
+pub fn Editor.in_code(e: Editor) -> bool {
+    let v = e.vim.engine
+    let line = v.line_col().0
+    if e.sheet.display is .Preview && e.sheet.made.fresh && e.sheet.made.line == line && e.sheet.made.text == v.text() {
+        return e.sheet.live.code_at(line, v.cursor())
+    }
+    notes.live.of(v.text(), .Some(line)).code_at(line, v.cursor())
+}
+
+fn Editor.key(mut e: Editor, k: vim.Key) needs { vim.Clipboard } {
+    if k is .Enter | .Tab | .BackTab | .Char('o') | .Char('O') {
+        if e.vim.engine.pending().is_empty() && !e.vim.maps(k) && e.markdown_key(k) { return }
+    }
+    let _ = e.vim.feed(k)
+}
+
+priv fn Editor.markdown_key(mut e: Editor, k: vim.Key) -> bool needs { vim.Clipboard } {
+    let v = e.vim.engine
+    let open = v.mode() is .Normal && k is .Char('o') | .Char('O')
+    let tab = k is .Tab | .BackTab
+    if !open && !(tab && v.mode().is_visual()) && !((tab || k is .Enter) && v.mode() is .Plain | .Insert) { return false }
+    let at = v.cursor()
+    let start = vim.text.line_start(v.text(), at)
+    let end = vim.text.line_end(v.text(), at)
+    let line = v.text()[start..end].clone()
+    if tab {
+        if !v.mode().is_visual() && line.trim_start_view().starts_with("|") && notes.edit.table_cell(v.text(), at, k is .BackTab) is .Some(cell) {
+            match cell {
+                .At(r) => {
+                    e.vim.set_cursor(r.from)
+                    e.vim.extend(r.to)
+                }
+                .Append { at, row } => {
+                    e.replace(at, at, row)
+                    e.vim.set_cursor(at + 3)
+                }
+            }
+            return true
+        }
+        if v.mode().is_visual() || e.has_selection() || notes.edit.prefix(line).is_some() && !e.in_code() {
+            e.transform(if k is .BackTab { .Outdent } else { .Indent })
+            return true
+        }
+        return false
+    }
+    if e.has_selection() { return false }
+    let .Some(p) = notes.edit.prefix(line) else { return false }
+    if !open && at < start + p.end || e.in_code() { return false }
+    if p.empty && !open {
+        // An empty list marker or quote ends the list, without an extra blank line.
+        e.replace(start, end, "")
+        return true
+    }
+    let _ = e.vim.feed_builtin(k)
+    if e.vim.engine.mode().is_typing() {
+        for c in p.next.chars() { let _ = e.vim.feed_builtin(.Char { c }) }
+    }
+    true
+}
+
+priv fn Editor.transform(mut e: Editor, tool: notes.Tool) needs { vim.Clipboard } {
+    let v = e.vim.engine
+    let sel = v.selection()
+    let visual = v.mode().is_visual()
+    let linewise = v.mode() is .VisualLine
+    let (a, b) = if e.has_selection() { (sel.from, std.num.min(sel.to, v.text().len())) } else { (v.cursor(), v.cursor()) }
+    let reverse = if v.anchor() is .Some(anchor) { v.cursor() < anchor } else { v.cursor() == a }
+    let result = notes.edit.lines(v.text().to_owned(), a, b, tool)
+    if result.text == v.text() { return }
+    let (start, stop) = (result.anchor, result.cursor)
+    e.vim.set_text(result.text)
+    if visual && stop > start {
+        let last = vim.text.prev_char(e.vim.engine.text(), stop)
+        e.vim.set_cursor(if reverse { last } else { start })
+        let _ = e.vim.feed_builtin(.Char(if linewise { 'V' } else { 'v' }))
+        e.vim.set_cursor(if reverse { start } else { last })
+    } else {
+        e.vim.set_cursor(if reverse { stop } else { start })
+        if stop > start { e.vim.extend(if reverse { start } else { stop }) }
+    }
+}
+
+fn Editor.operate(mut e: Editor, tool: notes.Tool) needs { vim.Clipboard } {
+    match tool {
+        .Up | .Down | .Indent | .Outdent => e.transform(tool)
+        .Source => {
+            e.sheet.display = if e.sheet.display is .Source { .Preview } else { .Source }
+            e.sheet.made.fresh = false
+        }
+        .Next | .Previous | .Fold => {
+            let v = e.vim.engine
+            let line = v.line_col().0
+            let live = notes.live.of(v.text(), .None)
+            if live.destination(line, tool) is .Some(n) {
+                let at = vim.text.line_range(v.text(), n).from
+                if tool is .Fold {
+                    e.sheet.display = .Preview
+                    e.sheet.made.fresh = false
+                    if e.sheet.folds.contains(n) { e.sheet.folds = e.sheet.folds.filter { h => h != n } } else { e.sheet.folds.push(n) }
+                }
+                e.vim.set_cursor(at)
+            }
+        }
+        .Link => {
+            let v = e.vim.engine
+            let r = v.selection()
+            let (from, to) = if e.has_selection() { (r.from, std.num.min(v.text().len(), r.to)) } else { (v.cursor(), v.cursor()) }
+            let label = v.text()[from..to].clone()
+            if from == to && v.mode() is .Normal { let _ = e.vim.feed_builtin(.Char('i')) }
+            e.replace(from, to, if label.is_empty() { "[[" } else { "[[$label]]" })
+        }
+        .Rich | .Retry | .SaveCopy => {}
+    }
+}

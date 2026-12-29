@@ -112,3 +112,27 @@ test "links" {
     assert link_at(text, 5) == Option.Some("https://x.y")
     assert link_at(text, 25).is_none()
 }
+
+test "copy keeps the selected note formatted, escaping literal text and links" {
+    let out = html("# **Tea** & milk\n<iframe>\n[site](https://a.b)\n[a](javascript:alert)\n| A | B |\n| --- | --- |\n| *x* | z |")
+    assert out.contains("<h1><strong>Tea</strong> &amp; milk</h1>")
+    assert out.contains("&lt;iframe&gt;")
+    assert out.contains("<a href=\"https://a.b\">site</a>")
+    assert !out.contains("href=\"javascript:")
+    assert out.contains("<td><em>x</em></td>")
+    verify.property(seed: 22, trials: 600) { mut t => html(any_note(mut t)).ends_with("</body>") }
+}
+
+test "outline hides whole sections and opens on entry without mistaking fenced headings" {
+    let text = "# Title\n~~~\n# example\n~~~\n## Next\n[[Résumé]]\n# End"
+    let l = of(text, .None)
+    assert l.destination(0, .Next) == .Some(4)
+    assert l.destination(4, .Previous) == .Some(0)
+    assert link_at(text, text.len() - 9) == .Some("platelet:Résumé")
+    let folds: Vec<u64> = [0]
+    l.fold(text, mut folds, 0)
+    assert l.lines[5] is .Replaced && l.lines[6] is .Heading(1)
+    l = of(text, .None)
+    l.fold(text, mut folds, 3)
+    assert folds.is_empty()
+}

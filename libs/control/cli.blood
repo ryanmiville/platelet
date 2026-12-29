@@ -247,10 +247,11 @@ priv fn print(r: Reply) -> u8 needs { std.sys.Stdio } {
     let lines: Vec<str> = []
     match r {
         .Ok { message } => lines.push(message.clone())
-        .Status { version, visible, note, vim_mode, pending, browsing, palette, deleting, appearance, dark, notes, words, folder, listening } => {
+        .Status { version, visible, note, vim_mode, pending, browsing, palette, deleting, appearance, dark, notes, words, folder, listening, save_notice } => {
             lines.push("Platelet $version")
             lines.push("window:     ${if visible { "showing" } else { "hidden" }}")
             lines.push(if note is .Some(n) { "note:       ${n.title} [${n.id}]" } else { "note:       none" })
+            if save_notice is .Some(msg) { lines.push("save:       $msg") }
             if vim_mode is .Some(m) { lines.push("vim:        $m${if pending.is_empty() { "" } else { " (pending $pending)" }}") }
             if browsing is .Some(q) { lines.push("switcher:   open, “$q”") }
             if palette is .Some(q) { lines.push("palette:    open, “$q”") }

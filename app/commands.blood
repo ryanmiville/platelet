@@ -6,6 +6,7 @@ namespace app
 pub fn App.answer(mut a: App, r: control.Request) -> control.Reply needs { Ground } {
     match r.command {
         .Status => a.status()
+        .Editor { tool } => a.tool(tool)
         .Show => {
             a.summon(.Show)
             said("shown")
@@ -20,6 +21,7 @@ pub fn App.answer(mut a: App, r: control.Request) -> control.Reply needs { Groun
         }
         .Open { note } => {
             let id = try { a.store.resolve(note)? } catch { e => return control.refused(e) }
+            if a.unsaved() { return a.save_error() }
             a.open(id)
             a.summon(.Show)
             said("showing $id")
@@ -28,10 +30,11 @@ pub fn App.answer(mut a: App, r: control.Request) -> control.Reply needs { Groun
             if !a.editor.is_open() { return .Error { code: .NotFound, message: "no note is open" } }
             let parsed = vim.parse_keys(keys)
             if parsed.is_empty() { return .Error { code: .Invalid, message: "“$keys” has no keys" } }
-            a.send(.Keys { keys: parsed, now: 0 })
+            a.keys(parsed, 0)
+            if a.unsaved() { return a.save_error() }
             let v = a.editor.vim.engine
             let (line, col) = v.line_col()
-            said("${editor.mode_name(v.mode)} ${line + 1}:${col + 1}")
+            said("${editor.mode_name(v.mode())} ${line + 1}:${col + 1}")
         }
         .Browse { query } => {
             a.summon(.Show)
@@ -58,7 +61,7 @@ pub fn App.answer(mut a: App, r: control.Request) -> control.Reply needs { Groun
             a.summon(.Show)
             a.show_authors(.On)
             let lines: Vec<str> = []
-            for r in a.editor.authors.runs(a.editor.vim.engine.text) { lines.push("${r.from + 1}-${r.to}: ${r.name}") }
+            for r in a.editor.authors.runs(a.editor.vim.engine.text()) { lines.push("${r.from + 1}-${r.to}: ${r.name}") }
             said(if lines.is_empty() { "no agent wrote any of it" } else { std.text.join(lines, "\n") })
         }
         .CloseAuthors => {
@@ -66,7 +69,8 @@ pub fn App.answer(mut a: App, r: control.Request) -> control.Reply needs { Groun
             said("closed")
         }
         .Quit => {
-            a.life = .Leaving
+            a.request_quit()
+            if a.life is .Running { return a.save_error() }
             said("quitting")
         }
         .Settings { tab } => {
@@ -102,6 +106,7 @@ priv fn said(message: str) -> control.Reply { .Ok { message: message.clone() } }
 /// person), then follows what it changed: a change to the open note lands in the editor as an edit
 /// to the note as typed.
 pub fn App.exec(mut a: App, c: control.Command, by: Option<str>) -> control.Reply needs { Ground } {
+    if a.unsaved() && c is .New { show: true, .. } | .Rename { .. } | .Delete { .. } { return a.save_error() }
     let cx = a.context(by)
     let now = std.sys.Clock.now()
     let reply = control.answer(mut cx, c) ?? .Error { code: .Invalid, message: "not a notes command" }
@@ -127,7 +132,7 @@ fn App.context(a: App, by: Option<str>) -> control.Ctx {
         journal: a.journal.clone()
         comments: a.comments.clone()
         prefs: a.prefs.clone()
-        live: control.Live { id: open, text: a.editor.vim.engine.text.clone() }
+        live: control.Live { id: open, text: a.editor.vim.engine.text().to_owned() }
         by: by.clone()
     }
 }
@@ -136,7 +141,7 @@ fn App.context(a: App, by: Option<str>) -> control.Ctx {
 fn App.follow(mut a: App, cx: control.Ctx, now: u64) needs { Ground } {
     // Before the changes land, which it is kept on its words through.
     a.set_comments(cx.comments)
-    for change in cx.live.changes { a.send(.Outside { splices: change.splices.clone(), by: change.by.clone(), now }) }
+    for change in cx.live.changes { a.committed(change.splices, change.by, now) }
     a.keep(cx.prefs)
     a.refresh()
 }
@@ -145,6 +150,7 @@ fn App.follow(mut a: App, cx: control.Ctx, now: u64) needs { Ground } {
 /// command line runs with the app closed, and follows it: the hotkey registers again, a new notes
 /// folder opens, the text is set at its new size.
 pub fn App.set(mut a: App, setting: notes.Setting) -> control.Reply needs { Ground } {
+    if a.unsaved() && !(a.saving is .Blocked { .. }) && setting is .NotesFolder(_) { return a.save_error() }
     if setting is .LaunchAtLogin(on) {
         let reply = control.Login.set(on)
         a.launch_at_login = control.Login.enabled()
@@ -169,7 +175,7 @@ pub fn App.set(mut a: App, setting: notes.Setting) -> control.Reply needs { Grou
     if was.notes_folder != prefs.notes_folder {
         a.paths = a.paths.with_folder(prefs.notes_folder)
         a.store = notes.Store.open(a.paths.notes)
-        a.refresh()
+        if a.saving is .Blocked { .. } { a.retry() } else { a.refresh() }
     }
     said(words)
 }
@@ -194,16 +200,17 @@ priv fn App.status(a: App) -> control.Reply needs { Ground } {
         version: VERSION
         visible: a.shown is .Shown
         note
-        vim_mode: if doc.is_some() && a.prefs.vim { .Some(editor.mode_name(v.mode)) } else { .None }
-        pending: if doc.is_some() { vim.notation(v.pending) } else { "" }
+        vim_mode: if doc.is_some() && a.prefs.vim { .Some(editor.mode_name(v.mode())) } else { .None }
+        pending: if doc.is_some() { vim.notation(v.pending().view_of()) } else { "" }
         browsing: a.switcher.query()
         palette: a.palette.query()
         deleting: if a.confirm is .Asking { title, .. } { .Some(title.clone()) } else { .None }
         appearance: a.prefs.appearance
         dark: a.dark()
         notes: list.len()
-        words: if doc.is_some() { notes.edit.word_count(v.text) } else { 0 }
+        words: if doc.is_some() { notes.edit.word_count(v.text()) } else { 0 }
         folder: a.store.dir.clone()
         listening: a.post.names()
+        save_notice: a.saving.notice()
     }
 }

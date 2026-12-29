@@ -102,7 +102,7 @@ change that touches showing the window, laying out or search, on a `--release` b
 
 The loop is the budget: edit, see it, move on. No guardrail scripts, no lint gate.
 
-- **Set up:** Blood 0.0.19 ([`README.md`](README.md#install)), then `scripts/deps.sh`.
+- **Set up:** Blood 0.0.26 ([`README.md`](README.md#install)), then `scripts/deps.sh`.
 - **Check:** `blood check --all-errors` answers in milliseconds. `blood lint`'s warnings are worth
   fixing; its advice is advice.
 - **Look (agents' default):** `scripts/look.sh [scene…]` builds, draws every scene headless in

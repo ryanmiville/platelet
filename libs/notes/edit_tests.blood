@@ -28,3 +28,36 @@ test "toggling a task changes its box and nothing else, and toggling it again ta
         toggle_task(text, before.len() + 1).is_none() && toggle_task(text, 0).is_none()
     }
 }
+
+test "Markdown markers resume, reset checks and end on an empty item" {
+    assert prefix("  > 9) [X] done").unwrap_or(.{ next: "", empty: true, end: 0 }).next == "> 10) [ ] "
+    assert prefix("- [ ] ") is .Some(p) && p.empty
+    assert prefix("123").is_none()
+    assert prefix("18446744073709551615. end").is_none()
+    assert linked("site", "https://example.org/a(b)") == .Some("[site](https://example.org/a%28b%29)")
+    assert linked("site", "javascript:example()").is_none()
+}
+
+test "line operations keep selections on characters, including backward selections" {
+    verify.property(seed: 57, trials: 800) { mut t =>
+        let text = ""
+        for _ in 0..t.pick(20) { text.push(["\n", "é", "日", "[]", " ", "\t"][t.pick(6)]) }
+        let a = text.floor_char_boundary(t.pick(text.len() + 1))
+        let b = text.floor_char_boundary(t.pick(text.len() + 1))
+        let indented = lines(text, a, b, .Indent)
+        let back = lines(indented.text, indented.anchor, indented.cursor, .Outdent)
+        let up = lines(text, a, b, .Up)
+        let down = lines(text, a, b, .Down)
+        back.text == text && up.text.len() == text.len() && down.text.len() == text.len()
+    }
+}
+
+test "table navigation skips rules and grows a row of empty cells" {
+    let text = "| A | B |\n| --- | --- |\n| x | y |"
+    let .Some(.At(x)) = table_cell(text, 6, false) else { assert false; return }
+    assert text[x.from..x.to] == "x"
+    assert table_cell(text, x.from, true) == .Some(.At(.{ from: 6, to: 7 }))
+    let .Some(.Append { at, row }) = table_cell(text, text.len(), false) else { assert false; return }
+    assert at == text.len()
+    assert table_cell("$text$row", at + 3, false) == .Some(.At(.{ from: at + 7, to: at + 7 }))
+}

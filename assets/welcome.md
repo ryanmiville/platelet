@@ -75,6 +75,14 @@ console.log(`${notes.length} notes`);
 
 Add your own keys in `~/.config/blood-vim/config.toml`. Rather not use Vim? **Turn Off Vim Mode** in `⌘K`.
 
+## Writing Markdown
+
+Press Return to continue a list, quote or checklist. An empty item ends it. Tab and Shift-Tab change the indent or move between table cells. Move lines with `⌥⌘↑` and `⌥⌘↓`.
+
+Type `[[` to find another note and Tab to link it. Paste a URL over selected words to make a link, or copy a selection as formatted text with `⌥⌘C`.
+
+Jump between headings with `⌥⌘[` and `⌥⌘]`, fold a section with `⌥⌘F`, and switch to the full Markdown source with `⇧⌘M`.
+
 ## With an agent
 
 Connect Claude Code, OpenCode or any MCP client with **Copy Agent Setup** in `⌘K`. Agents read, search and edit your notes while you type: their edits merge into yours, what they change glows for a moment while the line you're on stays put, and each of their changes is one step for `u`. A badge beside the title says one is here. They never move your cursor or switch your note.

@@ -3,7 +3,7 @@
 namespace app
 
 /// All of them, as scripts/look.sh reads them.
-priv const SCENES: [str; 66] = ["note", "comment", "comment-to", "comment-long", "comment-image", "comment-images", "comment-sent", "comment-taken", "comment-light", "leave", "leave-held", "leave-light", "errand-failed", "iris", "replace", "agent", "agent-light", "authors", "authors-light", "arriving", "landed", "landed-light", "landed-table", "table", "table-off", "table-light", "code", "code-cursor", "code-light",
+priv const SCENES: [str; 70] = ["note", "formatted", "fold", "source", "link", "comment", "comment-to", "comment-long", "comment-image", "comment-images", "comment-sent", "comment-taken", "comment-light", "leave", "leave-held", "leave-light", "errand-failed", "iris", "replace", "agent", "agent-light", "authors", "authors-light", "arriving", "landed", "landed-light", "landed-table", "table", "table-off", "table-light", "code", "code-cursor", "code-light",
     "diagram", "diagram-source", "diagram-light", "colours", "colours-light", "colours-iris", "colours-iris-light", "image", "image-cursor",
     "task", "insert", "visual", "switcher", "switcher-unread", "switcher-unread-light", "palette", "palette-search", "palette-light", "rename", "record", "record-refused", "delete", "light", "dark",
     "no-counts", "plain", "plain-find", "select-all", "settings", "settings-shortcuts", "settings-agents", "settings-agents-gone", "settings-models", "settings-models-light", "settings-appearance", "settings-light", "large-text"]
@@ -11,6 +11,18 @@ priv const SCENES: [str; 66] = ["note", "comment", "comment-to", "comment-long",
 pub fn App.scene(mut a: App, name: str) needs { Ground } {
     if name.ends_with("light") { a.prefs.appearance = .Light }
     match name {
+        "formatted" => {
+            a.type_keys("3G0ve")
+            a.send(.Paste { text: "https://example.org" })
+            a.type_keys("ggV2j")
+            let _ = a.tool(.Rich)
+        }
+        "fold" => { let _ = a.tool(.Next); let _ = a.tool(.Fold) }
+        "source" => { let _ = a.tool(.Source) }
+        "link" => {
+            let _ = a.exec(.New { title: .Some("Trip to Tokyo"), text: "Packing list", show: false }, .None)
+            a.type_keys("3Go[[Trip")
+        }
         // The cursor on a task: its line shows its source, ↵ checks it.
         "task" => a.type_keys("14G")
         // The other accent, and Replace mode's badge beside the default one.
@@ -172,7 +184,7 @@ priv fn App.write_sample(mut a: App, text: str, keys: str) needs { Ground } {
 priv fn App.land_sample(mut a: App, text: str, ago: f32) needs { Ground } {
     let now = std.sys.Clock.now()
     let then = now - (ago * 1000.0).to_u64() * 1_000_000
-    a.send(.Outside { splices: notes.merge.diff(a.editor.vim.engine.text, text), by: .Some("claude"), now: then })
+    a.send(.Outside { splices: notes.merge.diff(a.editor.vim.engine.text(), text), by: .Some("claude"), now: then })
     a.send(.Frame { now: then, here: false })
     a.send(.Frame { now, here: false })
 }
@@ -201,7 +213,7 @@ priv fn sample_png(w: u32, h: u32) -> Vec<u8> {
 }
 
 pub fn App.type_keys(mut a: App, keys: str) needs { Ground } {
-    a.send(.Keys { keys: vim.parse_keys(keys), now: 0 })
+    a.keys(vim.parse_keys(keys), 0)
 }
 
 priv fn App.type_plain(mut a: App, keys: str) needs { Ground } {

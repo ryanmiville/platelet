@@ -4,7 +4,7 @@ on all of them.
 
 --- a/ui/mac/shell_mac.m
 +++ b/ui/mac/shell_mac.m
-@@ -2364,7 +2364,9 @@ uint64_t blood_ui_open(uint64_t w, uint64_t h, const uint8_t *title, uint64_t ti
+@@ -2786,7 +2786,9 @@
              panel.allowsKey = !s->no_key;
              panel.level = NSFloatingWindowLevel;
              panel.hidesOnDeactivate = NO;

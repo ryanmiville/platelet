@@ -99,7 +99,7 @@ pub fn Editor.paint<Msg>(e: Editor, p: look.Palette, caret: look.Caret, half: st
     let first = s.page.row_at(s.scroll - look.PAGE_TOP)
     let last = first
     while last < s.page.rows.len() && s.page.rows[last].y < s.scroll + s.h { last += 1 }
-    let text = e.vim.engine.text
+    let text = e.vim.engine.text()
     let focused = caret.is_here()
     for l in e.landed { b.tinted(mut v, e, l) }
     for i in first..last { e.marked(b, i, draft, mut v) }
@@ -110,6 +110,9 @@ pub fn Editor.paint<Msg>(e: Editor, p: look.Palette, caret: look.Caret, half: st
         match row.holds {
             .Text { runs } => {
                 let b = b.at(e.coming(row).light())
+                if s.display is .Preview && s.folds.contains(row.line) && (i == 0 || s.page.rows[i - 1].line != row.line) {
+                    b.write(mut v, "›", -look.PAGE * 0.65, row.baseline(), look.PAGE, look.BAR_TEXT, p.accent)
+                }
                 for r in runs { b.run(mut v, text, r, row.baseline()) }
             }
             .Block { ix } => s.shapes(b, ix, row.y, text, e.coming(row), mut v)
@@ -117,7 +120,7 @@ pub fn Editor.paint<Msg>(e: Editor, p: look.Palette, caret: look.Caret, half: st
     }
     for i in first..last { e.underlined(b, i, mut v) }
     // Text selected while typing has no caret, as on a Mac.
-    if focused && e.vim.engine.mode.is_typing() && e.vim.engine.selection().is_empty() {
+    if focused && e.vim.engine.mode().is_typing() && e.vim.engine.selection().is_empty() {
         let at = e.caret()
         if !half.is_empty() { look.composing(mut v, half, ui.Rect.new(b.x + at.x, b.y + at.y, at.w, at.h), .{ face: .Text, size: s.size }, p) } else if caret is .Lit { b.fill(mut v, at, p.text, 0.0) }
     }
@@ -141,11 +144,11 @@ priv fn Editor.behind<Msg>(e: Editor, b: Brush, i: u64, focused: bool, mut v: ui
     let engine = e.vim.engine
     if !focused { return }
     let sel = engine.selection()
-    if engine.mode.is_visual() || engine.mode.is_typing() && !sel.is_empty() {
+    if engine.mode().is_visual() || engine.mode().is_typing() && !sel.is_empty() {
         if e.part(i, sel) is .Some((x, w)) { b.fill(mut v, ui.Rect.new(x, row.y, w, row.h), b.p.tint(b.p.accent, 0.3), 0.0) }
-    } else if engine.mode is .Normal && e.sheet.page.row_of(sel.from) == i {
+    } else if engine.mode() is .Normal && e.sheet.page.row_of(sel.from) == i {
         // A block over the character, a bar where there is none.
-        let (x, w) = e.sheet.page.place(engine.text, i, sel.from)
+        let (x, w) = e.sheet.page.place(engine.text(), i, sel.from)
         b.fill(mut v, if w > 0.0 { ui.Rect.new(x, row.y, w, row.h) } else { look.caret_at(x, 0.0, row.y, row.h, 2.0) }, b.p.tint(b.p.accent, 0.6), 0.0)
     }
 }
@@ -161,7 +164,7 @@ fn Brush.pill<Msg>(b: Brush, mut v: ui.View<Msg>, r: page.Run, y: f32) {
 /// a sliver, so that an empty line shows as selected.
 fn Editor.part(e: Editor, i: u64, range: vim.text.Range) -> Option<(f32, f32)> needs { page.Type } {
     let row = e.sheet.page.rows[i]
-    let text = e.vim.engine.text
+    let text = e.vim.engine.text()
     let last = i + 1 >= e.sheet.page.rows.len()
     let broken = row.at.to < text.len() && text.byte(row.at.to) == '\n'
     let end = if broken || last { row.at.to + 1 } else { row.at.to }
@@ -205,15 +208,15 @@ fn Brush.run<Msg>(b: Brush, mut v: ui.View<Msg>, text: str, r: page.Run, y: f32)
 
 /// Where the thin caret stands while typing, from the page's top left corner in the window.
 pub fn Editor.caret_shown(e: Editor) -> Option<ui.Rect> needs { page.Type } {
-    if !e.is_open() || !e.vim.engine.mode.is_typing() || e.sheet.page.rows.is_empty() { return .None }
+    if !e.is_open() || !e.vim.engine.mode().is_typing() || e.sheet.page.rows.is_empty() { return .None }
     let at = e.caret()
     .Some(ui.Rect.new(look.PAGE + at.x, look.PAGE_TOP - look.snap(e.sheet.scroll) + at.y, at.w, at.h))
 }
 
 /// The same on the page itself.
 priv fn Editor.caret(e: Editor) -> ui.Rect needs { page.Type } {
-    let i = e.sheet.page.row_of(e.vim.engine.cursor)
+    let i = e.sheet.page.row_of(e.vim.engine.cursor())
     let row = e.sheet.page.rows[i]
-    let (x, _) = e.sheet.page.place(e.vim.engine.text, i, e.vim.engine.cursor)
+    let (x, _) = e.sheet.page.place(e.vim.engine.text(), i, e.vim.engine.cursor())
     look.caret_at(x, 0.0, row.y, row.h)
 }

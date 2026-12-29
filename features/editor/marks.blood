@@ -66,7 +66,7 @@ priv fn both(r: vim.text.Range, at: notes.Span) -> vim.text.Range { .{ from: std
 /// Where `range` is on row `i`.
 priv fn Editor.pieces(e: Editor, i: u64, range: vim.text.Range) -> Vec<Piece> needs { page.Type } {
     let row = e.sheet.page.rows[i]
-    let text = e.vim.engine.text
+    let text = e.vim.engine.text()
     let out: Vec<Piece> = []
     match row.holds {
         .Text(_) => {
@@ -123,7 +123,7 @@ fn Editor.underlined<Msg>(e: Editor, b: Brush, i: u64, mut v: ui.View<Msg>) need
 
 /// The comment the cursor is in.
 pub fn Editor.mark_here(e: Editor) -> Option<u64> {
-    let at = e.vim.engine.cursor
+    let at = e.vim.engine.cursor()
     for m in e.marks { if at >= m.at.from && at < m.at.to { return .Some(m.id) } }
     .None
 }
@@ -131,7 +131,7 @@ pub fn Editor.mark_here(e: Editor) -> Option<u64> {
 /// Whether some of the note is selected.
 pub fn Editor.has_selection(e: Editor) -> bool {
     let v = e.vim.engine
-    e.is_open() && (v.mode.is_visual() || v.mode.is_typing() && !v.selection().is_empty())
+    e.is_open() && (v.mode().is_visual() || v.mode().is_typing() && !v.selection().is_empty())
 }
 
 /// What a comment would be on: what is selected, else the cursor's line, or on an empty one the nearest
@@ -139,16 +139,16 @@ pub fn Editor.has_selection(e: Editor) -> bool {
 pub fn Editor.picked(e: Editor) -> Option<vim.text.Range> {
     if !e.is_open() { return .None }
     let v = e.vim.engine
-    let r = if e.has_selection() { v.selection() } else { vim.text.Range { from: vim.text.line_start(v.text, v.cursor), to: vim.text.line_end(v.text, v.cursor) } }
-    let (from, to) = (r.from, std.num.min(r.to, v.text.len()))
-    if !e.has_selection() && v.text[from..to].trim().is_empty() {
-        let before = v.text[..from].trim_end().len()
-        let at = if before > 0 { before } else { v.text.len() - v.text.trim_start().len() }
-        from = vim.text.line_start(v.text, at)
-        to = vim.text.line_end(v.text, at)
+    let r = if e.has_selection() { v.selection() } else { vim.text.Range { from: vim.text.line_start(v.text(), v.cursor()), to: vim.text.line_end(v.text(), v.cursor()) } }
+    let (from, to) = (r.from, std.num.min(r.to, v.text().len()))
+    if !e.has_selection() && v.text()[from..to].trim().is_empty() {
+        let before = v.text()[..from].trim_end().len()
+        let at = if before > 0 { before } else { v.text().len() - v.text().trim_start().len() }
+        from = vim.text.line_start(v.text(), at)
+        to = vim.text.line_end(v.text(), at)
     }
-    while from < to && is_blank(v.text.byte(from)) { from += 1 }
-    while to > from && is_blank(v.text.byte(to - 1)) { to -= 1 }
+    while from < to && is_blank(v.text().byte(from)) { from += 1 }
+    while to > from && is_blank(v.text().byte(to - 1)) { to -= 1 }
     if from == to { .None } else { .Some(.{ from, to }) }
 }
 

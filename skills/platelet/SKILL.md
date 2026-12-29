@@ -145,6 +145,10 @@ platelet keymap                    # the user's own Vim mappings
 
 `platelet keys "Gohello<Esc>"` types into the editor as the user would. It's for driving or testing the app. Use `edit` or `append` to change a note.
 
+`platelet editor <action>` drives the same commands as the palette. Use `indent`, `outdent`, `move-up`, `move-down`, `previous-heading`, `next-heading`, `fold`, `source`, `note-link` or `copy-rich` only when asked to operate the window. Typing `[[` and a title followed by `<Tab>` accepts the matching note.
+
+Check `save_notice` in `platelet --json status` after a save error. Read the live draft before repeating any edit. `platelet editor retry-save` retries without retyping. `platelet editor save-copy` creates and opens a separate recovered note, leaving the original alone.
+
 ## Rules
 
 - Change only what was asked. Keep the user's wording, order and formatting elsewhere.

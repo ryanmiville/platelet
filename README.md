@@ -123,6 +123,17 @@ npx skills add ryanmiville/platelet --skill platelet --global
 | `⌥.` | Show or hide Platelet from anywhere (Settings, or `platelet set hotkey`) |
 | `↵` | On a task: check or uncheck it. On a link: open it (Normal mode; `⌘↵` with Vim off, or click the box) |
 | `⌘A` `⌘C` `⌘X` `⌘V` `⌘Z` `⇧⌘Z` | Select all, copy, cut, paste, undo, redo |
+| `↵` while typing | Continue a list, task or quote. Press again on an empty item to finish. Vim’s `o` and `O` also carry the marker |
+| `⇥` `⇧⇥` | Indent or outdent a list or selection. In a table, select the next or previous cell. Tab in the last cell adds a row |
+| `⌘]` `⌘[` | Indent or outdent the current line or selection by two spaces |
+| `⌥⌘↑` `⌥⌘↓` | Move lines up or down |
+| `⌥⌘[` `⌥⌘]` | Go to the previous or next heading |
+| `⌥⌘F` | Fold or unfold the current section. Moving into a folded section opens it. Editing the note clears folds |
+| `⇧⌘M` | Toggle source for this note until you switch notes |
+| `[[` | Link another note by title. Use ↑↓ to choose and Tab or Return to insert. A selection can be wrapped with **Insert Note Link** in ⌘K |
+| `⌘V` on selected words | Turn them into a link when the clipboard holds a URL |
+| `⌥⌘C` | Copy a selection as formatted text. macOS also gets the Markdown as plain text. Linux needs `xclip` for HTML |
+| `⌘S` | Retry a failed save |
 | `⌘F` `⌘G` `⇧⌘G` | Find in the note, then the next or previous match |
 | `⌘K` | Command palette: every action (rename, copy, add an image, themes, settings, quit…), by fuzzy search, with its shortcut (↑↓ or `⌃P` `⌃N`, ↵). `⇥` sets the picked action's shortcut |
 | `⌘P` | Find a note (↑↓ or `⌃P` `⌃N`, ↵) |
@@ -145,6 +156,20 @@ in Settings → General, or run `platelet set launch-at-login on`. Turn it off w
 Off macOS `⌘` is `Ctrl`, and there is no menu bar icon or global hotkey: bind `platelet toggle` in your desktop's
 settings.
 
+## If a save fails
+
+Platelet saves each edit by replacing the note atomically. If it can’t write, it keeps the text
+open, shows a warning at the foot of the window and retries even while hidden. **Draft kept** means
+a copy in `recovery.json` in the app’s data folder will be restored on the next launch. If the
+draft can only be kept in memory, Platelet refuses to quit. Keep it open and use **Copy Note as
+Markdown** in ⌘K to put the text somewhere safe.
+
+Independent changes on disk merge automatically. When the same passage changed in both versions,
+or the original file disappeared, Platelet leaves the file alone. Restore the file and use
+**Retry Save**, or use **Save a Copy** in ⌘K to keep your draft as a separate note. Switching
+notes waits until the draft is safe. An unreadable recovery file stays in place. Back it up before
+repairing it or moving it aside, then retry.
+
 ## Where things are kept
 
 Notes, settings and the socket are in `~/Library/Application Support/platelet` on macOS and
@@ -166,12 +191,12 @@ your notes and settings where they are.
 
 ### From source
 
-Needs [Blood](https://github.com/anomalyco/blood) 0.0.19 and Clang 16 or newer. The toolchain runs
+Needs [Blood](https://github.com/anomalyco/blood) 0.0.26 and Clang 16 or newer. The toolchain runs
 on macOS 15 or newer (Apple Silicon) and on x86-64 Linux.
 
 ```sh
-git clone --depth 1 --branch v0.0.19 https://github.com/anomalyco/blood /tmp/blood
-sh /tmp/blood/tools/install/install.sh --version 0.0.19    # into ~/.blood
+git clone --depth 1 --branch v0.0.26 https://github.com/anomalyco/blood /tmp/blood
+sh /tmp/blood/tools/install/install.sh --version 0.0.26    # into ~/.blood
 export PATH="$HOME/.blood/bin:$PATH"
 ```
 

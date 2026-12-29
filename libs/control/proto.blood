@@ -103,6 +103,7 @@ pub enum Command {
     Task { note: Option<str>, number: u64 }
     /// Types Vim keys into the editor (`ggdd`, `ciwhello<Esc>`).
     Keys { keys: str }
+    Editor { tool: notes.Tool }
     /// The user's own Vim mappings, and the file they're in.
     Keymap
     /// Opens the note switcher (⌘P), searching `query`.
@@ -130,7 +131,7 @@ pub enum Command {
 pub fn Command.needs_app(c: Command) -> bool {
     match c {
         .Status | .Show | .Hide | .Quit | .Toggle | .CloseBrowser | .ClosePalette | .Authors | .CloseAuthors | .Listen { .. } => true
-        .Open { .. } | .Keys { .. } | .Browse { .. } | .Palette { .. } | .Settings { .. } => true
+        .Open { .. } | .Keys { .. } | .Editor { .. } | .Browse { .. } | .Palette { .. } | .Settings { .. } => true
         _ => false
     }
 }
@@ -237,6 +238,8 @@ pub enum Reply {
         folder: str
         /// The agents listening for comments, the newest first.
         listening: Vec<str> = []
+        /// Only populated when the open note or its recovery copy needs attention.
+        save_notice: Option<str> = .None
     }
     Notes { notes: Vec<notes.Summary> }
     Note { id: str, title: str, text: str, version: str }

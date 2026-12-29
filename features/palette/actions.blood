@@ -6,6 +6,7 @@ namespace palette
 pub enum Action {
     /// ↵ on the cursor's line: check the task, or open the link.
     Activate
+    Editor { tool: notes.Tool }
     New
     Find
     /// Name the open note, in the palette's own field.
@@ -58,6 +59,7 @@ pub enum Action {
 pub fn Action.id(a: Action) -> str {
     match a {
         .Activate => "activate"
+        .Editor { tool } => tool.id()
         .New => "new"
         .Find => "find"
         .Rename => "rename"
@@ -113,6 +115,9 @@ pub struct Showing {
     /// Whether a note is open, and whether it is a Markdown file outside the notes folder, which
     /// Platelet neither renames nor deletes.
     pub note: bool
+    pub unsaved: bool
+    pub selected: bool
+    pub source: bool
     pub file: bool
     pub on_line: Option<OnLine>
     /// `None` on a blank line, where there is nothing to comment on.
@@ -175,6 +180,20 @@ pub fn actions(now: Showing) -> Vec<Item> {
         out.push(.{ action: .Undo, section: section.clone(), title: "Undo", icon: .Undo, keys: now.vim_key("u"), words: "revert back" })
         out.push(.{ action: .Redo, section: section.clone(), title: "Redo", icon: .Redo, keys: now.vim_key("⌃r"), words: "again" })
         if !now.file { out.push(.{ action: .Delete, section: section.clone(), title: "Delete Note…", icon: .Trash, words: "remove trash" }) }
+    }
+    for b in notes.BINDABLE {
+        let .Some(tool) = b.tool else { continue }
+        if !now.note && !(tool is .Retry && now.unsaved) { continue }
+        if tool is .Retry && !now.unsaved || tool is .Rich && !now.selected { continue }
+        let icon: look.Icon = match tool {
+            .SaveCopy | .Rich => .Copy
+            .Link => .Link
+            .Source => .Eye
+            .Previous | .Next | .Fold => .Type
+            _ => .Pencil
+        }
+        let title = if tool is .Source { if now.source { "Show Live Preview" } else { "Show Markdown Source" } } else { b.title.clone() }
+        out.push(.{ action: .Editor { tool }, section: b.section.clone(), title, icon, words: b.id.clone() })
     }
     section = "Notes Folder"
     out.push(.{ action: .ShowFolder, section: section.clone(), title: "Show Notes Folder", icon: .Folder, words: "finder files reveal markdown open" })

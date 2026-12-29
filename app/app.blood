@@ -113,6 +113,9 @@ pub struct App {
     pub menu_bar: MenuBar = .Off
     /// Snapshot for drawing Settings; refresh when the window regains focus.
     pub launch_at_login: bool = false
+    pub completion: Completion = .Off
+    pub feedback: Option<str> = .None
+    pub saving: Saving = .Ready
     pub watch: Watch = .Idle
     /// When the files others may write were last looked at.
     looked_ms: u64 = 0
@@ -202,7 +205,7 @@ pub fn App.update(mut a: App, move m: Msg) needs { Ground } {
         .Menu { choice } => a.choose(choice)
         .Tick => a.frame()
         .Socket => {}
-        .Quit => a.life = .Leaving
+        .Quit => a.request_quit()
     }
 }
 

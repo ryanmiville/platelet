@@ -77,3 +77,13 @@ void platelet_menu_row(uint64_t tag, const uint8_t *title, uint64_t title_len, c
 void platelet_menu_done(void) {
     @autoreleasepool { g_item.menu = g_menu; }
 }
+
+// One pasteboard item lets the receiving app choose formatted text or the Markdown source.
+uint64_t platelet_rich(const uint8_t *plain, uint64_t plain_len, const uint8_t *html, uint64_t html_len) {
+    NSPasteboardItem *item = [NSPasteboardItem new];
+    if (![item setData:[NSData dataWithBytes:html length:html_len] forType:NSPasteboardTypeHTML] ||
+        ![item setString:text(plain, plain_len) forType:NSPasteboardTypeString]) return 0;
+    NSPasteboard *pb = NSPasteboard.generalPasteboard;
+    [pb clearContents];
+    return [pb writeObjects:@[item]] ? 1 : 0;
+}

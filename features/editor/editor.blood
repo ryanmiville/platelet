@@ -13,8 +13,10 @@ pub struct Doc {
     pub id: str
     /// What the header shows (the id, or an unnamed note's first line).
     pub title: str
-    /// The text on disk: the editor's text differing from it means a save is due.
+    /// Last confirmed disk version, used as the merge base.
     pub saved: str
+    /// Last text accounted for by authors and comments, including unsaved edits.
+    pub tracked: str
 }
 
 @derive(Eq, Show)
@@ -47,6 +49,9 @@ pub struct Editor {
 }
 
 pub enum Event {
+    Saved { text: str }
+    Tool { tool: notes.Tool }
+    Complete { from: u64, title: str }
     /// Show this note, whose lines `authors` wrote.
     Load { id: str, text: str, authors: notes.Authors }
     /// Another program changed the open note: these changes to the text as typed, by the agent
@@ -150,27 +155,32 @@ pub fn Editor.doc(e: Editor) -> Option<Doc> { if e.phase is .Open(d) { .Some(d.c
 pub fn Editor.is_open(e: Editor) -> bool { e.phase is .Open(_) }
 
 /// Whether Vim is on.
-pub fn Editor.has_vim(e: Editor) -> bool { !(e.vim.engine.mode is .Plain) }
+pub fn Editor.has_vim(e: Editor) -> bool { !(e.vim.engine.mode() is .Plain) }
 
 /// What Enter would do: in Normal mode or with Vim off, with no keys pending, on a task's line or a
 /// link.
 pub fn Editor.target(e: Editor) -> Option<Target> {
     let v = e.vim.engine
-    if !e.is_open() || !(v.mode is .Normal | .Plain) || !v.pending.is_empty() { return .None }
+    if !e.is_open() || !(v.mode() is .Normal | .Plain) || !v.pending().is_empty() { return .None }
+    if notes.live.link_at(v.text(), v.cursor()) is .Some(url) { return .Some(.Link { url }) }
     let line = v.line_col().0
-    for t in notes.edit.tasks(v.text) {
-        if notes.line_of(v.text, t.offset) == line { return .Some(.Task { at: t.offset, done: t.done }) }
+    for t in notes.edit.tasks(v.text()) {
+        if notes.line_of(v.text(), t.offset) == line { return .Some(.Task { at: t.offset, done: t.done }) }
     }
-    let .Some(url) = notes.live.link_at(v.text, v.cursor) else { return .None }
-    .Some(.Link { url })
+    .None
 }
 
 pub fn step(mut e: Editor, move ev: Event) -> Vec<Effect> needs { page.Type, vim.Clipboard } {
     let fx: Vec<Effect> = []
     match move ev {
+        .Saved { text } => if e.phase is .Open { doc } {
+            let d = doc.clone()
+            d.saved = text
+            e.phase = .Open(d)
+        }
         .Load { id, text, authors } => {
             let title = notes.title.display(id, text)
-            e.phase = .Open { doc: Doc { id, title, saved: text.clone() } }
+            e.phase = .Open { doc: Doc { id, title, saved: text.clone(), tracked: text.clone() } }
             e.authors = authors
             e.alone()
             e.sheet.album = Album {}
@@ -208,10 +218,10 @@ pub fn step(mut e: Editor, move ev: Event) -> Vec<Effect> needs { page.Type, vim
         }
         .Credits { to } => e.credits = if e.authors.is_empty() { .Off } else { to }
         .Frame { now, here } => {
-            e.flash.step(e.vim.engine.yanked, now)
+            e.flash.step(e.vim.engine.yanked(), now)
             e.come_in(now)
             e.breathe(now)
-            if here && e.read(now) { if e.phase is .Open { doc } { fx.push(.SaveAuthors { id: doc.id.clone(), text: doc.saved.clone() }) } }
+            if here && e.read(now) { if e.phase is .Open { doc } { fx.push(.SaveAuthors { id: doc.id.clone(), text: doc.tracked.clone() }) } }
         }
         .Commented { comments } => e.set_marks(comments)
         .Wheel { dy } => {
@@ -231,31 +241,46 @@ priv fn Editor.edit(mut e: Editor, move ev: Event) -> Vec<Effect> needs { page.T
             if now > e.last_key && now - e.last_key > MAP_TIMEOUT && e.vim.could_map() { e.vim.settle() }
             e.last_key = now
             for k in keys {
-                let _ = e.vim.feed(k)
+                e.key(k)
                 e.answer_view()
             }
             e.follow_cursor()
-            fx = e.saved(.None)
+            fx = e.changed(.None)
         }
         .Insert { text } => {
             for c in text.chars() {
-                let _ = e.vim.feed(if c == '\n' { .Enter } else if c == '\t' { .Tab } else { .Char { c } })
+                e.key(if c == '\n' { .Enter } else if c == '\t' { .Tab } else { .Char { c } })
                 e.answer_view()
             }
             e.follow_cursor()
-            fx = e.saved(.None)
+            fx = e.changed(.None)
+        }
+        .Tool { tool } => {
+            e.operate(tool)
+            e.follow_cursor()
+            fx = e.changed(.None)
+        }
+        .Complete { from, title } => {
+            let v = e.vim.engine
+            let to = v.cursor()
+            while to < v.text().len() && to < v.cursor() + 2 && v.text().byte(to) == ']' { to += 1 }
+            e.replace(from, to, "$title]]")
+            e.follow_cursor()
+            fx = e.changed(.None)
         }
         .Paste { text } => {
             let v = e.vim.engine
             let sel = v.selection()
-            let (from, to) = if v.mode is .Normal { (v.cursor, v.cursor) } else { (sel.from, sel.to) }
-            e.vim.set_text(vim.text.spliced(e.vim.engine.text, from, to, text))
-            e.vim.set_cursor(from + text.len())
+            let (from, to) = if v.mode() is .Normal { (v.cursor(), v.cursor()) } else { (sel.from, sel.to) }
+            let replacement = if from < to && !e.in_code() {
+                notes.edit.linked(v.text()[from..to], text) ?? text.clone()
+            } else { text.clone() }
+            e.replace(from, to, replacement)
             e.follow_cursor()
-            fx = e.saved(.None)
+            fx = e.changed(.None)
         }
         .StartTyping => {
-            if !e.vim.engine.mode.is_typing() { let _ = e.vim.feed_builtin(.Char('i')) }
+            if !e.vim.engine.mode().is_typing() { let _ = e.vim.feed_builtin(.Char('i')) }
             e.follow_cursor()
         }
         .Run { command } => {
@@ -263,28 +288,28 @@ priv fn Editor.edit(mut e: Editor, move ev: Event) -> Vec<Effect> needs { page.T
             if command is .SelectAll {
                 // What was in sight stays so.
                 e.lay()
-                e.sheet.seen = e.vim.engine.cursor
+                e.sheet.seen = e.vim.engine.cursor()
             } else { e.follow_cursor() }
-            fx = e.saved(.None)
+            fx = e.changed(.None)
         }
         .Unselect => {
             let v = e.vim.engine
-            if v.mode.is_visual() { let _ = e.vim.feed_builtin(.Esc) } else if v.mode.is_typing() { e.vim.set_cursor(v.cursor) }
+            if v.mode().is_visual() { let _ = e.vim.feed_builtin(.Esc) } else if v.mode().is_typing() { e.vim.set_cursor(v.cursor()) }
             e.lay()
         }
         .Read { by, now } => e.guest.read(by, now)
         .Outside { splices, by, now } => {
             // What was typed is the person's, before the change lands on it.
-            fx = e.saved(.None)
+            fx = e.changed(.None)
             let edits: Vec<vim.Edit> = []
             for s in splices { edits.push(.{ at: s.at, del: s.del, ins: s.ins.clone() }) }
-            if vim.fits(edits, e.vim.engine.text) { e.land(edits, by, now) }
-            for f in e.saved(by) { fx.push(f.clone()) }
+            if vim.fits(edits, e.vim.engine.text()) { e.land(edits, by, now) }
+            for f in e.changed(by) { fx.push(f.clone()) }
         }
         .Renamed { id } => {
             if e.doc() is .Some(d) {
                 let title = notes.title.display(id, d.saved)
-                e.phase = .Open { doc: Doc { id, title, saved: d.saved } }
+                e.phase = .Open { doc: Doc { id, title, saved: d.saved, tracked: d.tracked } }
             }
         }
         .Activate => match e.target() {
@@ -293,17 +318,17 @@ priv fn Editor.edit(mut e: Editor, move ev: Event) -> Vec<Effect> needs { page.T
             .None => {}
         }
         .Press { x, y, clicks, extend } => {
-            let typing = e.vim.engine.mode.is_typing()
+            let typing = e.vim.engine.mode().is_typing()
             // With Vim off, a box is there to be clicked.
-            if !e.has_vim() && !extend && e.sheet.box_at(e.vim.engine.text, x, y) is .Some(t) { return e.check(t.offset, !t.done) }
-            let .Some(at) = e.sheet.byte_at(e.vim.engine.text, x, y, typing) else { return fx }
+            if !e.has_vim() && !extend && e.sheet.box_at(e.vim.engine.text(), x, y) is .Some(t) { return e.check(t.offset, !t.done) }
+            let .Some(at) = e.sheet.byte_at(e.vim.engine.text(), x, y, typing) else { return fx }
             if typing {
-                let .Some(on) = e.sheet.byte_at(e.vim.engine.text, x, y, false) else { return fx }
+                let .Some(on) = e.sheet.byte_at(e.vim.engine.text(), x, y, false) else { return fx }
                 e.press_typing(at, on, clicks, extend)
                 e.lay()
                 return fx
             }
-            if e.vim.engine.mode.is_visual() { let _ = e.vim.feed_builtin(.Esc) }
+            if e.vim.engine.mode().is_visual() { let _ = e.vim.feed_builtin(.Esc) }
             e.vim.set_cursor(at)
             e.drag = .Some(at)
             if clicks == 2 { e.press_keys("viw") } else if clicks >= 3 { e.press_keys("V") }
@@ -311,14 +336,14 @@ priv fn Editor.edit(mut e: Editor, move ev: Event) -> Vec<Effect> needs { page.T
         }
         .Drag { x, y } => {
             let .Some(from) = e.drag else { return fx }
-            let typing = e.vim.engine.mode.is_typing()
-            let .Some(at) = e.sheet.byte_at(e.vim.engine.text, x, y, typing) else { return fx }
-            if typing && at != e.vim.engine.cursor {
+            let typing = e.vim.engine.mode().is_typing()
+            let .Some(at) = e.sheet.byte_at(e.vim.engine.text(), x, y, typing) else { return fx }
+            if typing && at != e.vim.engine.cursor() {
                 e.vim.extend(at)
                 e.follow_cursor()
             }
-            if at != from && e.vim.engine.mode is .Normal { let _ = e.vim.feed_builtin(.Char('v')) }
-            if e.vim.engine.mode.is_visual() && at != e.vim.engine.cursor {
+            if at != from && e.vim.engine.mode() is .Normal { let _ = e.vim.feed_builtin(.Char('v')) }
+            if e.vim.engine.mode().is_visual() && at != e.vim.engine.cursor() {
                 e.vim.set_cursor(at)
                 e.follow_cursor()
             }
@@ -327,7 +352,7 @@ priv fn Editor.edit(mut e: Editor, move ev: Event) -> Vec<Effect> needs { page.T
         .Attached { paths } => {
             e.insert_pictures(paths)
             e.follow_cursor()
-            fx = e.saved(.None)
+            fx = e.changed(.None)
         }
         _ => {}
     }
@@ -336,6 +361,9 @@ priv fn Editor.edit(mut e: Editor, move ev: Event) -> Vec<Effect> needs { page.T
 
 /// Another note, or none: nobody is in it, and nothing is on its way in.
 priv fn Editor.alone(mut e: Editor) {
+    e.sheet.display = .Preview
+    e.sheet.folds = []
+    e.sheet.made.fresh = false
     e.landed = []
     e.guest = .Away
     e.marks = []
@@ -347,7 +375,7 @@ priv fn Editor.alone(mut e: Editor) {
 /// A press while typing: `at` is the gap nearest it, `on` the character under it. Twice selects the
 /// word, three times the line.
 priv fn Editor.press_typing(mut e: Editor, at: u64, on: u64, clicks: u32, extend: bool) {
-    let text = e.vim.engine.text.clone()
+    let text = e.vim.engine.text().to_owned()
     e.drag = .None
     if clicks >= 2 {
         let r = if clicks == 2 { e.vim.engine.word_at(on) } else { vim.text.Range { from: vim.text.line_start(text, on), to: vim.text.line_end(text, on) } }
@@ -361,11 +389,11 @@ priv fn Editor.press_typing(mut e: Editor, at: u64, on: u64, clicks: u32, extend
 
 /// Checks the task whose `[` is at `at`, or unchecks it.
 priv fn Editor.check(mut e: Editor, at: u64, done: bool) -> Vec<Effect> needs { page.Type } {
-    if notes.edit.set_task(e.vim.engine.text, at, done) is .Some(s) {
-        e.vim.set_text(vim.text.spliced(e.vim.engine.text, s.at, s.at + s.del, s.ins))
+    if notes.edit.set_task(e.vim.engine.text(), at, done) is .Some(s) {
+        e.vim.set_text(vim.text.spliced(e.vim.engine.text(), s.at, s.at + s.del, s.ins))
     }
     e.lay()
-    e.saved(.None)
+    e.changed(.None)
 }
 
 priv fn Editor.press_keys(mut e: Editor, keys: str) needs { vim.Clipboard } {
@@ -382,27 +410,27 @@ priv fn Editor.insert_pictures(mut e: Editor, paths: [str]) {
         if i > 0 { lines.push("\n") }
         lines.push(notes.image_line(paths[i]))
     }
-    let from = vim.text.line_start(v.text, v.cursor)
-    let to = vim.text.line_end(v.text, v.cursor)
-    let blank = v.text[from..to].trim().is_empty()
-    let typing = v.mode.is_typing()
+    let from = vim.text.line_start(v.text(), v.cursor())
+    let to = vim.text.line_end(v.text(), v.cursor())
+    let blank = v.text()[from..to].trim().is_empty()
+    let typing = v.mode().is_typing()
     let ins = "${if blank { "" } else { "\n" }}$lines${if typing { "\n" } else { "" }}"
     let at = if blank { from } else { to }
     let after = at + ins.len()
-    e.vim.set_text(vim.text.spliced(e.vim.engine.text, at, to, ins))
-    e.vim.set_cursor(if typing { after } else { vim.text.line_start(e.vim.engine.text, after) })
+    e.vim.set_text(vim.text.spliced(e.vim.engine.text(), at, to, ins))
+    e.vim.set_cursor(if typing { after } else { vim.text.line_start(e.vim.engine.text(), after) })
 }
 
-/// The saved copy brought up to the text, whose change since is `by`'s (`None`: the person's): a
+/// The tracked copy brought up to the text, whose change since is `by`'s (`None`: the person's): a
 /// save when they differ.
-priv fn Editor.saved(mut e: Editor, by: Option<str>) -> Vec<Effect> {
-    let text = e.vim.engine.text.clone()
+priv fn Editor.changed(mut e: Editor, by: Option<str>) -> Vec<Effect> {
+    let text = e.vim.engine.text().to_owned()
     let .Open(d) = e.phase else { return [] }
-    if d.saved == text { return [] }
-    e.authors.follow(d.saved, text, by)
+    if d.tracked == text { return [] }
+    e.authors.follow(d.tracked, text, by)
     let id = d.id.clone()
     let title = notes.title.display(id, text)
-    e.phase = .Open { doc: Doc { id: id.clone(), title, saved: text.clone() } }
+    e.phase = .Open { doc: Doc { id: id.clone(), title, saved: d.saved.clone(), tracked: text.clone() } }
     [.Save { id, text }]
 }
 

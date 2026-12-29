@@ -1,0 +1,51 @@
+namespace notes.live
+
+/// Raw source has no substitutions or embedded blocks.
+pub fn source(text: str) -> Live {
+    let out = Live {}
+    for _ in 0..notes.line_count(text) { out.lines.push(.Text) }
+    out
+}
+
+/// Navigation uses the same heading rules as preview, including fenced example text.
+pub fn Live.destination(l: Live, here: u64, tool: notes.Tool) -> Option<u64> {
+    let previous: Option<u64> = .None
+    for n in 0..l.lines.len() {
+        if !(l.lines[n] is .Heading { .. }) { continue }
+        if n > here && tool is .Next { return .Some(n) }
+        if n < here || n == here && tool is .Fold { previous = .Some(n) }
+    }
+    if tool is .Next { .None } else { previous }
+}
+
+/// Hiding a section never removes its source. Moving there by a search or a
+/// line number opens it. A sibling or shallower heading ends the fold.
+pub fn Live.fold(mut l: Live, text: str, mut folds: Vec<u64>, cursor: u64) {
+    let all = rows(text)
+    let kept: Vec<u64> = []
+    for n in folds {
+        if n >= l.lines.len() { continue }
+        let .Heading(level) = l.lines[n] else { continue }
+        let end = n + 1
+        while end < l.lines.len() {
+            if l.lines[end] is .Heading(k) && k <= level { break }
+            end += 1
+        }
+        if end == n + 1 || n < cursor && cursor < end { continue }
+        kept.push(n)
+        for i in n + 1..end { l.lines[i] = .Replaced }
+        let from = all[n + 1].at.from
+        let to = all[end - 1].at.to
+        l.blocks = l.blocks.filter { b => b.at().from < from || b.at().from > to }
+    }
+    folds = kept
+}
+
+pub fn Live.code_at(l: Live, line: u64, at: u64) -> bool {
+    if l.lines[line] is .Code { return true }
+    for s in l.styles {
+        if s.at.from > at { break }
+        if s.style is .Code && at <= s.at.to { return true }
+    }
+    false
+}

@@ -78,6 +78,6 @@ fn App.choose(mut a: App, c: Choice) needs { Ground } {
             a.open_switcher("")
         }
         .Settings => a.send_settings(.Open { page: .None })
-        .Quit => a.life = .Leaving
+        .Quit => a.request_quit()
     }
 }

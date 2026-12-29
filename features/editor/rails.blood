@@ -71,7 +71,7 @@ fn Editor.read_due(e: Editor) -> Due {
 }
 
 fn Editor.rails<Msg>(e: Editor, b: Brush, mut v: ui.View<Msg>) needs { page.Type } {
-    let text = e.vim.engine.text
+    let text = e.vim.engine.text()
     if e.credits is .On {
         for run in e.authors.runs(text) {
             if e.rows_of(run.from, run.to) is .Some((from, to)) {

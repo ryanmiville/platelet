@@ -1,0 +1,200 @@
+/// One open editor, one outstanding draft. Only a confirmed write (or a read
+/// of the same text) advances Doc.saved. While pending, keep the editor alive.
+namespace app
+
+@derive(Copy, Eq)
+pub enum Protection { Memory, OnDisk }
+
+pub enum Saving {
+    Ready
+    Pending { why: str, protection: Protection }
+    Conflict { protection: Protection }
+    Missing { protection: Protection }
+    /// The note is saved but its recovery copy still needs removing.
+    Retiring { why: str }
+    /// A previous recovery file could not be read. Never overwrite it.
+    Blocked { why: str }
+}
+
+/// Deciding what to do never touches the file system. In particular, retiring
+/// a recovery file and retrying a write are different operations.
+priv enum SaveEvent {
+    RestoreFailed { why: str }
+    Restored
+    WriteFailed { error: notes.Error, protection: Protection }
+    Overlap { protection: Protection }
+    Confirmed
+    Cleared
+    ClearFailed { why: str }
+    Retry
+    Quit
+}
+
+priv enum SaveEffect { None, Restore, Commit, Clear, Show, Leave }
+
+priv fn Saving.step(mut s: Saving, event: SaveEvent) -> SaveEffect {
+    match event {
+        .RestoreFailed { why } => s = .Blocked { why: why.clone() }
+        .Restored => s = .Pending { why: "restoring draft", protection: .OnDisk }
+        .WriteFailed { error, protection } => s = if error is .NotFound { .. } {
+            .Missing { protection }
+        } else { .Pending { why: error.message(), protection } }
+        .Overlap { protection } => s = .Conflict { protection }
+        .Confirmed => if !(s is .Ready) { return .Clear }
+        .Cleared => s = .Ready
+        .ClearFailed { why } => s = .Retiring { why: why.clone() }
+        .Retry => return match s {
+            .Ready => .None
+            .Blocked { .. } => .Restore
+            .Retiring { .. } => .Clear
+            .Pending { .. } | .Missing { .. } | .Conflict { .. } => .Commit
+        }
+        .Quit => return if s.protection() == .Some(.Memory) { .Show } else { .Leave }
+    }
+    .None
+}
+
+fn App.save_event(mut a: App, event: SaveEvent) needs { Ground } {
+    match a.saving.step(event) {
+        .None => {}
+        .Restore => if !a.restore_draft() { let _ = a.saving.step(.Cleared); a.refresh() }
+        .Commit => if a.editor.doc() is .Some(d) { a.persist(d.id, d.tracked, true) }
+        .Clear => {
+            try { notes.Draft.clear(a.paths.data)? } catch { e => {
+                if !(a.saving is .Retiring { .. }) { std.Log.warn(e.message()) }
+                let _ = a.saving.step(.ClearFailed { why: e.message() })
+                return
+            } }
+            let _ = a.saving.step(.Cleared)
+        }
+        .Show => a.summon(.Show)
+        .Leave => a.life = .Leaving
+    }
+}
+
+fn App.unsaved(a: App) -> bool { !(a.saving is .Ready) }
+
+priv fn Saving.protection(s: Saving) -> Option<Protection> {
+    match s {
+        .Pending { protection, .. } | .Conflict { protection } | .Missing { protection } => .Some(protection)
+        .Ready | .Retiring { .. } | .Blocked { .. } => .None
+    }
+}
+
+fn Saving.notice(s: Saving) -> Option<str> {
+    match s {
+        .Ready => .None
+        .Retiring { .. } => .Some("Note saved · Couldn’t remove recovery.json")
+        .Blocked { .. } => .Some("Check recovery.json · Retry Save in ⌘K")
+        .Pending { protection: .Memory, .. } | .Conflict { protection: .Memory } | .Missing { protection: .Memory } => .Some("Unsaved · Keep open or copy note in ⌘K")
+        .Missing { .. } => .Some("File missing · Save a Copy in ⌘K")
+        .Conflict { .. } => .Some("Conflict · Save a Copy in ⌘K")
+        .Pending { .. } => .Some("Draft kept · Retrying save…")
+    }
+}
+
+fn App.save_error(a: App) -> control.Reply {
+    let message = match a.saving {
+        .Blocked { why } => return .Error { code: .Failed, message: "$why. Check recovery.json and retry the save." }
+        .Retiring { why } => return .Error { code: .Failed, message: "The note was saved. $why. Retry to clear the recovery copy." }
+        .Pending { why, .. } => why.clone()
+        .Missing { .. } => "the original file is missing"
+        .Conflict { .. } => "the file changed in the same place"
+        .Ready => "nothing to save"
+    }
+    .Error { code: .Failed, message: "$message. Check the open draft before editing again. Use Retry Save or Save a Copy in the command palette." }
+}
+
+fn App.request_quit(mut a: App) needs { Ground } {
+    a.retry()
+    a.save_event(.Quit)
+}
+
+fn App.restore_draft(mut a: App) -> bool needs { Ground } {
+    let pending = try { notes.Draft.load(a.paths.data)? } catch { e => {
+        if !a.unsaved() { std.Log.warn(e.message()) }
+        a.save_event(.RestoreFailed { why: e.message() })
+        return true
+    } }
+    let .Some(d) = pending else { return false }
+    if d.dir != a.store.dir {
+        a.save_event(.RestoreFailed { why: "restore the original notes folder to recover the draft in ${d.dir}" })
+        return true
+    }
+    a.prefs.show(d.id)
+    a.save_prefs()
+    a.send(.Load { id: d.id.clone(), text: d.text.clone(), authors: d.authors.clone() })
+    a.send(.Saved { text: d.base.clone() })
+    a.show_comments()
+    a.save_event(.Restored)
+    a.retry()
+    true
+}
+
+/// External changes enter the undo history without writing them straight back.
+fn App.accept_disk(mut a: App, id: str, text: str) needs { Ground } {
+    let before = a.editor.vim.engine.text().to_owned()
+    if before != text {
+        a.committed(notes.merge.diff(before, text), .None, std.sys.Clock.now())
+    } else { a.acknowledge(id, text) }
+}
+
+/// Apply edits already on disk through the same undo and authorship path as typing.
+fn App.committed(mut a: App, edits: Vec<notes.merge.Splice>, by: Option<str>, now: u64) needs { Ground } {
+    a.completion = .Off
+    let before = a.editor.vim.engine.text().to_owned()
+    for fx in editor.step(mut a.editor, .Outside { splices: edits.clone(), by: by.clone(), now }) {
+        if fx is .Save { id, text } {
+            a.follow_comments(id, before, text)
+            a.acknowledge(id, text)
+        }
+    }
+    a.find_pictures()
+}
+
+priv fn App.acknowledge(mut a: App, id: str, text: str) needs { Ground } {
+    let _ = editor.step(mut a.editor, .Saved { text: text.clone() })
+    a.journal.set_authors(id, text, a.editor.authors)
+    a.save_event(.Confirmed)
+}
+
+fn App.retry(mut a: App) needs { Ground } { a.save_event(.Retry) }
+
+fn App.persist(mut a: App, id: str, text: str, retrying: bool = false) needs { Ground } {
+    let .Some(d) = a.editor.doc() else { return }
+    if a.saving is .Blocked { .. } { return }
+    let draft = notes.Draft { dir: a.store.dir.clone(), id: id.clone(), base: d.saved.clone(), text: text.clone(), authors: a.editor.authors.clone() }
+    let kept = retrying && a.saving.protection() == .Some(.OnDisk)
+    let next = try { draft.commit()? } catch {
+        notes.merge.Clash {} => {
+            a.save_event(.Overlap { protection: if kept { .OnDisk } else { a.protect(draft) } })
+            return
+        }
+        e => {
+            if !a.unsaved() { std.Log.warn(e.message()) }
+            a.save_event(.WriteFailed { error: e, protection: if kept { .OnDisk } else { a.protect(draft) } })
+            return
+        }
+    }
+    if next == text { a.acknowledge(id, text) } else { a.accept_disk(id, next) }
+}
+
+priv fn App.protect(a: App, d: notes.Draft) -> Protection needs { std.sys.Fs, std.Log } {
+    try { d.keep(a.paths.data)? } catch { e => {
+        if a.saving.protection() != .Some(.Memory) { std.Log.warn(e.message()) }
+        return .Memory
+    } }
+    .OnDisk
+}
+
+fn App.save_copy(mut a: App) -> control.Reply needs { Ground } {
+    let .Some(d) = a.editor.doc() else { return a.save_error() }
+    let id = try { a.store.create(.Some("Recovered note"), d.tracked)? } catch { e => return control.refused(e) }
+    a.journal.set_authors(id, d.tracked, a.editor.authors)
+    if a.unsaved() {
+        try { notes.Draft.clear(a.paths.data)? } catch { e => return control.refused(e) }
+        a.save_event(.Cleared)
+    }
+    a.open(id)
+    said("saved a copy as $id")
+}

@@ -182,6 +182,10 @@ pub fn parse(args: [str]) -> Option<Parsed> needs { std.sys.Stdio, std.sys.Env, 
             let n = w.need("which task? give its number (`$PROGRAM tasks` lists them)")?
             .Task { note, number: std.text.parse_u64(n.trim()) ?? fail Usage { why: "“$n” isn't a task number" } }
         }
+        "editor" => {
+            let name = w.need("which editor action?")?
+            .Editor { tool: notes.Tool.parse(name) ?? fail Usage { why: "unknown editor action “$name”" } }
+        }
         "keys" => .Keys { keys: w.need("which keys?")? }
         "keymap" => .Keymap
         "browse" => if w.switch("--close") { .CloseBrowser } else { .Browse { query: w.rest() } }

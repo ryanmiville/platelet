@@ -297,7 +297,7 @@ priv fn Editor.anchor(e: Editor) -> Option<Anchor> {
     let rows = e.sheet.page.rows
     if rows.is_empty() { return .None }
     let top = e.sheet.scroll - look.PAGE_TOP
-    let at = e.vim.engine.cursor
+    let at = e.vim.engine.cursor()
     let r = rows[e.sheet.page.row_of(at)]
     if r.y + r.h > top && r.y < top + e.sheet.h { return .Some(Anchor { at, y: r.y - e.sheet.scroll }) }
     let r = rows[e.sheet.page.row_at(top + look.EDGE)]
@@ -314,23 +314,23 @@ priv fn Editor.hold(mut e: Editor, a: Anchor) {
 
 /// Makes edits of someone else's (the agent `by`, or another program) to the text as typed, at `now`.
 fn Editor.land(mut e: Editor, edits: [vim.Edit], by: Option<str>, now: u64) needs { page.Type }
-    requires vim.fits(edits, e.vim.engine.text)
+    requires vim.fits(edits, e.vim.engine.text())
 {
     e.lay()
-    let was = e.vim.engine.text.clone()
+    let was = e.vim.engine.text().to_owned()
     let before = e.sheet.at_rest().clone()
     let held = e.anchor()
     let shifts = shifts_of(edits)
     e.vim.apply_outside(edits)
     e.lay_after(shifts)
-    let text = e.vim.engine.text.clone()
+    let text = e.vim.engine.text().to_owned()
     let new = landed_of(was, before, text)
     if by is .Some(name) && !new.is_empty() { e.guest.wrote(name, new[new.len() - 1].caret(text), now) }
     for l in move new { e.landed.push(move l) }
     e.landed.sort_by({ a, b => a.from.cmp(b.from) })
     e.arrange()
     if held is .Some(a) { e.hold(Anchor { at: carried(a.at, shifts), y: a.y }) }
-    e.sheet.seen = e.vim.engine.cursor
+    e.sheet.seen = e.vim.engine.cursor()
 }
 
 /// Where its writer's caret ends up: after the last of its words.
@@ -363,7 +363,7 @@ pub enum Due { Never, Now, At { at: u64 } }
 
 /// `here`: the person is there to see it.
 pub fn Editor.due(e: Editor, here: bool) -> Due {
-    if !e.landed.is_empty() || e.flash.is_due(e.vim.engine.yanked) { .Now } else { e.guest.due().or(e.marks_due()).or(if here { e.read_due() } else { .Never }) }
+    if !e.landed.is_empty() || e.flash.is_due(e.vim.engine.yanked()) { .Now } else { e.guest.due().or(e.marks_due()).or(if here { e.read_due() } else { .Never }) }
 }
 
 /// The sooner of two.

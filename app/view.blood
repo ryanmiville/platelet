@@ -26,7 +26,15 @@ pub fn view(w: Win, a: App, now_ms: u64, mut v: ui.View<Msg>) needs { page.Type,
     v.col("base", ui.Box { w: .Fill, h: .Fill }) { mut v =>
         a.header(p, v.hover_within(root()), mut v)
         v.stack("page", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { clip_children: true }) }) { mut v => a.editor.paint(p, if a.covered() { .Away } else { caret }, a.half, a.drafted(), 1.0 / std.f32.max(a.window.scale, 1.0), mut v) }
-        v.col("status", ui.Box { w: .Fill, h: .Fixed { pt: look.STATUS } }) { mut v => a.editor.status(p, a.prefs.counts, mut v) }
+        v.col("status", ui.Box { w: .Fill, h: .Fixed { pt: look.STATUS } }) { mut v =>
+            let warning = if a.unsaved() { a.saving.notice() } else { a.feedback.clone() }
+            let hint = if warning.is_some() { warning.clone() } else { a.completion.hint() }
+            if hint is .Some(message) {
+                let short = look.cut(message, a.window.w - 2.0 * look.PAGE, look.BAR_TEXT)
+                let ink = if warning.is_some() { p.danger } else { p.accent }
+                let _ = look.words(mut v, look.PAGE, (look.STATUS - 6.0) / 2.0, short, look.BAR_TEXT, ink)
+            } else { a.editor.status(p, a.prefs.counts, mut v) }
+        }
     }
     let over = p.on(p.raised)
     v.scope("switcher", { move ev => .Switcher { ev } }) { mut v => switcher.view(a.switcher, look.popover_w(a.window.w), now_ms, a.prefs.shortcut("delete"), a.prefs.shortcut("new"), caret, a.half, over, mut v) }
@@ -49,7 +57,7 @@ pub fn App.covered(a: App) -> bool { a.switcher.is_open() || a.palette.is_open()
 /// Whether a caret shows: typing in the note, or a popover's field.
 pub fn App.is_typing(a: App) -> bool {
     if !a.window.focused || a.confirm is .Asking { .. } || a.palette.is_recording() { return false }
-    a.covered() || a.editor.is_open() && a.editor.vim.engine.mode.is_typing()
+    a.covered() || a.editor.is_open() && a.editor.vim.engine.mode().is_typing()
 }
 
 /// An I-beam over text to press, else the arrow (buttons too, as on a Mac).

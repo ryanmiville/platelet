@@ -3,7 +3,7 @@ first window. Leave its activation policy alone.
 
 --- a/ui/mac/shell_mac.m
 +++ b/ui/mac/shell_mac.m
-@@ -2204,7 +2204,11 @@ static void ensure_app_initialized(NSString *title) {
+@@ -2619,7 +2619,11 @@
      if (g_app_inited) return;
      [NSApplication sharedApplication];
      NSWindow.allowsAutomaticWindowTabbing = NO;

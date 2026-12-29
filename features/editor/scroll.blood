@@ -36,12 +36,12 @@ fn Editor.answer_view(mut e: Editor) needs { page.Type, vim.Clipboard } {
             e.vim.answer(.None)
             continue
         }
-        let from = e.sheet.text_row(e.sheet.page.row_of(if ask is .Place { byte, .. } { byte } else { e.vim.engine.cursor }))
+        let from = e.sheet.text_row(e.sheet.page.row_of(if ask is .Place { byte, .. } { byte } else { e.vim.engine.cursor() }))
         if ask is .Rows { count, down } {
             let to = e.sheet.walk(from, count, down)
             e.vim.answer(.Some(.{ from: e.sheet.page.rows[from].at.from, row: .{ from: to.from, to: to.to } }))
             e.lay()
-            e.sheet.reveal(e.sheet.text_row(e.sheet.page.row_of(e.vim.engine.cursor)))
+            e.sheet.reveal(e.sheet.text_row(e.sheet.page.row_of(e.vim.engine.cursor())))
             continue
         }
         let to = e.sheet.landing(ask, from)
@@ -53,19 +53,19 @@ fn Editor.answer_view(mut e: Editor) needs { page.Type, vim.Clipboard } {
         e.lay()
         // Moving the cursor can redraw what is above it at another height (a table is source while
         // the cursor is in it), so the row is put back where it was meant to be.
-        let now = e.sheet.text_row(e.sheet.page.row_of(e.vim.engine.cursor))
+        let now = e.sheet.text_row(e.sheet.page.row_of(e.vim.engine.cursor()))
         if ask is .Scroll { .. } | .Nudge { .. } | .Place { .. } { e.sheet.scroll = e.sheet.clamped(e.sheet.page.rows[now].y - y) }
         // Where the scroll left it is where it waits: only moving it from there shows it again.
-        if to.rest == .Shown { e.sheet.reveal(now) } else { e.sheet.seen = e.vim.engine.cursor }
+        if to.rest == .Shown { e.sheet.reveal(now) } else { e.sheet.seen = e.vim.engine.cursor() }
     }
 }
 
 /// Lays the note out and scrolls just far enough to show the cursor, unless it rests out of sight.
 fn Editor.follow_cursor(mut e: Editor) needs { page.Type } {
-    let moved = e.sheet.seen != e.vim.engine.cursor || e.sheet.made.text != e.vim.engine.text
+    let moved = e.sheet.seen != e.vim.engine.cursor() || e.sheet.made.text != e.vim.engine.text()
     e.lay()
-    e.sheet.seen = e.vim.engine.cursor
-    if !e.sheet.page.rows.is_empty() && moved { e.sheet.reveal(e.sheet.text_row(e.sheet.page.row_of(e.vim.engine.cursor))) }
+    e.sheet.seen = e.vim.engine.cursor()
+    if !e.sheet.page.rows.is_empty() && moved { e.sheet.reveal(e.sheet.text_row(e.sheet.page.row_of(e.vim.engine.cursor()))) }
     e.sheet.settle()
 }
 

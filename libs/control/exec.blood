@@ -44,7 +44,7 @@ priv fn Ctx.text(cx: Ctx, id: str) -> str needs { std.sys.Fs } fails { notes.Err
 /// The note `query` names (the active note for `None`).
 priv fn Ctx.named(cx: Ctx, query: Option<str>) -> str needs { std.sys.Fs } fails { notes.Error } {
     if query is .Some(q) { return cx.store.resolve(q)? }
-    if cx.prefs.active is .Some(id) && cx.store.exists(id) { return id.clone() }
+    if cx.prefs.active is .Some(id) && (cx.is_open(id) || cx.store.exists(id)) { return id.clone() }
     fail .Invalid("no note is open: name one (`$PROGRAM list` shows them)")
 }
 
@@ -55,13 +55,18 @@ priv fn Ctx.change(mut cx: Ctx, id: str, now: str, splices: Vec<notes.merge.Spli
     requires notes.merge.fits(splices, now) {
     let next = notes.merge.apply(now, splices)
     if !splices.is_empty() {
+        // A command can report failure directly. Commit before acknowledging the
+        // change in the editor, resolving a comment or recording a new version.
+        if cx.store.read(id)? != now {
+            return .Error { code: .Conflict, message: "the file and the editor differ. Wait for the open note to sync and read it again." }
+        }
+        cx.store.write(id, next)?
         // An agent's edit where a comment is does what that asked.
         if cx.by.is_some() && cx.comments.answered(id, splices) is .Some(c) { let _ = cx.comments.resolve(c) }
         if cx.is_open(id) {
             cx.live.text = next.clone()
             cx.live.changes.push(Change { splices: splices.clone(), by: cx.by.clone() })
         } else {
-            cx.store.write(id, next)?
             cx.comments.follow(id, splices, next)
             let authors = cx.journal.authors(id, now)
             authors.follow(now, next, cx.by)
@@ -89,8 +94,9 @@ priv fn Ctx.landed(mut cx: Ctx, id: u64, base: str, text: str) -> Reply needs { 
         notes.merge.Clash {} => fail .Invalid("you changed those words meanwhile, so its answer was left out")
     }
     for s in mut splices { s.at += c.from }
-    let _ = cx.comments.resolve(id)
-    cx.change(c.note, now, splices, "edited")?
+    let reply = cx.change(c.note, now, splices, "edited")?
+    if reply is .Wrote { .. } { let _ = cx.comments.resolve(id) }
+    reply
 }
 
 /// `text` at the end of `now`, on a line of its own, ending with a line break.

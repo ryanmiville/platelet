@@ -112,7 +112,7 @@ struct LastVisual { anchor: u64, cursor: u64, mode: Mode }
 
 /// Feed it keys ([[Engine.feed]]); read back the text, cursor and mode.
 ///
-/// Its `priv` fields can be read anywhere, and only the commands here change them.
+/// Only commands here can change its text, cursor and mode. Views borrow them below.
 pub struct Engine {
     priv text: str
     /// A byte offset. In Normal and Visual mode it sits on a character (or on an empty line); in
@@ -332,3 +332,9 @@ fn Engine.replace(mut v: Engine, from: u64, to: u64, with: str) {
     }
     v.text = vim.text.spliced(v.text, from, to, with)
 }
+
+pub fn Engine.text(v: Engine) -> view str from { v } { v.text }
+pub fn Engine.cursor(v: Engine) -> u64 { v.cursor }
+pub fn Engine.mode(v: Engine) -> Mode { v.mode }
+pub fn Engine.pending(v: Engine) -> view Vec<Key> from { v } { v.pending }
+pub fn Engine.yanked(v: Engine) -> Option<Yank> { v.yanked }

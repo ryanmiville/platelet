@@ -43,7 +43,7 @@ fn Brush.tinted<Msg>(b: Brush, mut v: ui.View<Msg>, e: Editor, l: Landed) needs 
                 let r: vim.text.Range = .{ from: l.from + s.from, to: l.from + s.to }
                 match rows[i].holds {
                     .Text(_) => if e.part(i, r) is .Some((x, w)) { b.words(mut v, ui.Rect.new(x, rows[i].y, w, rows[i].h), on) }
-                    .Block { ix } => if e.sheet.drawn[ix] is .Table { table } { b.cell_words(mut v, e.vim.engine.text, table, r, rows[i].y, on) } else { b.block(mut v, rows[i].y, rows[i].h, on) }
+                    .Block { ix } => if e.sheet.drawn[ix] is .Table { table } { b.cell_words(mut v, e.vim.engine.text(), table, r, rows[i].y, on) } else { b.block(mut v, rows[i].y, rows[i].h, on) }
                 }
             }
         }
@@ -99,7 +99,7 @@ fn Editor.guest_caret<Msg>(e: Editor, b: Brush, mut v: ui.View<Msg>) needs { pag
 
 /// Where a caret at the byte `at` stands on the page, and where the words of its line end.
 priv fn Editor.pen(e: Editor, at: u64) -> (ui.Rect, f32) needs { page.Type } {
-    let text = e.vim.engine.text
+    let text = e.vim.engine.text()
     let i = e.sheet.page.row_of(at)
     let row = e.sheet.page.rows[i]
     if row.holds is .Block { ix } && e.sheet.drawn[ix] is .Table { table } && !table.rows.is_empty() {

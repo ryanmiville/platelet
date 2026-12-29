@@ -1,0 +1,47 @@
+namespace notes
+
+/// Note links never fall back to fuzzy resolution or interpret paths outside the store.
+pub fn link_id(all: [Summary], name: str) -> Option<str> {
+    for n in all { if n.id == name { return .Some(n.id.clone()) } }
+    let key = std.text.lower(name)
+    let found: Option<str> = .None
+    for n in all {
+        if std.text.lower(n.title) == key || std.text.lower(n.id) == key {
+            if found.is_some() { return .None }
+            found = .Some(n.id.clone())
+        }
+    }
+    found
+}
+
+/// A visible title can belong to several unnamed files. Use the actual file
+/// name for ambiguous titles so accepting a suggestion always leads back to it.
+pub struct LinkName { pub title: str, pub target: str }
+
+pub fn link_names(all: [Summary]) -> Vec<LinkName> {
+    let seen: Set<str> = Set.new()
+    let ambiguous: Set<str> = Set.new()
+    for n in all {
+        let title = std.text.lower(n.title)
+        let id = std.text.lower(n.id)
+        if !seen.insert(title.clone()) { let _ = ambiguous.insert(title.clone()) }
+        if id != title && !seen.insert(id.clone()) { let _ = ambiguous.insert(id.clone()) }
+    }
+    let out: Vec<LinkName> = []
+    for n in all {
+        let title = n.title
+        let target = if ambiguous.contains(std.text.lower(title)) || title.contains("]") || title.contains("[") { n.id.clone() } else { title.clone() }
+        if !target.contains("]") && !target.contains("[") { out.push(.{ title: title.clone(), target }) }
+    }
+    out
+}
+
+pub fn link_matches(all: [LinkName], query: str) -> Vec<str> {
+    let hits: Vec<(u64, str)> = []
+    for n in all {
+        let score = notes.search.fuzzy(query, n.title) ?? notes.search.fuzzy(query, n.target) ?? continue
+        hits.push((score, n.target.clone()))
+    }
+    hits.sort_by { a, b => b.0.cmp(a.0) }
+    [h.1.clone() for h in hits]
+}

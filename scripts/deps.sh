@@ -8,8 +8,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-tag=v0.0.19
-packages=(abi color diff image svg syntax toml ui verify xml)
+tag=v0.0.26
+packages=(abi color diff gpu image motion svg syntax toml ui verify xml)
 
 stamp="$tag ${packages[*]} $(cat patches/*.patch scripts/deps.sh | cksum)"
 [ "$(cat pkg/.stamp 2>/dev/null)" != "$stamp" ] || exit 0
@@ -28,7 +28,7 @@ rm -rf pkg
 mkdir pkg
 for package in "${packages[@]}"; do cp -R "$kept/pkg/$package" "pkg/$package"; done
 # What Platelet has no use for: other platforms, programs, and the packages' own tests.
-rm -rf pkg/abi/export_tests pkg/ui/{android,web,win,terminal,examples,inbox}
+rm -rf pkg/abi/export_tests pkg/ui/{android,ios,web,win,terminal,examples,inbox}
 find pkg -name '*_tests.blood' -delete
 find pkg -name package.blood -exec sed -i.bak '/name: "tests"/d' {} +
 find pkg -name '*.bak' -delete

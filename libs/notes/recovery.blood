@@ -1,0 +1,55 @@
+/// A failed save keeps its original base, even through more typing and a restart.
+/// The location is part of the draft so switching notes folders cannot redirect it.
+namespace notes
+
+@derive(Eq, std.Json)
+pub struct Draft {
+    pub dir: str
+    pub id: str
+    pub base: str
+    pub text: str
+    pub authors: Authors = Authors {}
+}
+
+priv fn recovery_path(data: str) -> str { std.path.join(data, "recovery.json") }
+
+pub fn Draft.keep(d: Draft, data: str) needs { std.sys.Fs } fails { Error } {
+    save_file(recovery_path(data), std.json.encode(d))?
+}
+
+/// Only absence means there is nothing to recover.
+pub fn Draft.load(data: str) -> Option<Draft> needs { std.sys.Fs } fails { Error } {
+    let path = recovery_path(data)
+    let raw = try { std.sys.Fs.read_text(path)? } catch {
+        std.sys.IoError { kind: .NotFound, .. } => return .None
+        std.sys.IoError { kind, path } => fail io("read", std.sys.IoError { kind, path })
+        std.Malformed { .. } => fail .Invalid("can't read $path as text")
+    }
+    let draft = std.json.decode<Draft>(raw) ?? fail .Invalid("can't read draft in $path")
+    let _ = Store.open(draft.dir).path(draft.id)?
+    if draft.authors.lines.any({ who => who > draft.authors.names.len() }) ||
+        draft.authors.lines.len() != draft.authors.unread.len() {
+        fail .Invalid("invalid line authors in $path")
+    }
+    .Some(draft)
+}
+
+pub fn Draft.clear(data: str) needs { std.sys.Fs } fails { Error } {
+    try { std.sys.Fs.remove(recovery_path(data))? } catch {
+        std.sys.IoError { kind: .NotFound, .. } => return
+        std.sys.IoError { kind, path } => fail io("remove", std.sys.IoError { kind, path })
+    }
+}
+
+/// Never retry a blind replacement. A new disk version is merged first. A missing
+/// or unreadable file, or two edits in the same place, leaves both versions intact.
+pub fn Draft.commit(d: Draft) -> str needs { std.sys.Fs } fails { Error, notes.merge.Clash } {
+    let store = Store.open(d.dir)
+    let disk = store.read(d.id)?
+    if disk == d.text { return disk }
+    let next = if disk == d.base { d.text.clone() } else {
+        notes.merge.apply(d.text, notes.merge.merge(d.base, d.text, disk)?)
+    }
+    if next != disk { store.write(d.id, next)? }
+    next
+}
